@@ -18,10 +18,23 @@ model, token pricing, and BYOK routes.
 V4 forwards an allow-listed `modelParams` object to the selected provider. The
 field names and accepted values therefore differ by model family.
 
+### BU 4.0 reasoning
+
+| Model strings | Path | Accepted values |
+| --- | --- | --- |
+| `bu-4.0-mini`, `bu-4.0`, `bu-4.0-pro` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh` |
+
+All three default to `high` and support standard processing only. They do not
+support fast or priority service tiers. Use
+`modelParams: {"reasoning": {"effort": "medium"}}` to select another effort.
+See [BU 4.0 models](/cloud/agent/models#bu-40-models) for availability and routing.
+
+### Other V4 models
+
 | Model strings | Path | Accepted values |
 | --- | --- | --- |
 | `gpt-6-luna`, `gpt-6-sol` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
-| `gpt-6-astra`, `gpt-6.1-sol` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `gpt-6-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
 | `gpt-5.5` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh` |
 | `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `claude-opus-4.7`, `claude-opus-4.8`, `claude-opus-5`, `claude-opus-5-5`, `claude-sonnet-5` | `output_config.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
@@ -33,26 +46,31 @@ field names and accepted values therefore differ by model family.
 | `deepseek-v4.1-flash` | `thinking.type` | `enabled`, `disabled` |
 | `deepseek-v4.1-flash` | `reasoning_effort` | `low`, `high`, `max` |
 | `mimo-v2.6-pro`, `mimo-v2.6-flash` | `thinking.type` | `enabled`, `disabled` |
-| `gpt-5.5`, `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-luna` | `service_tier` | `default`, `fast`, `priority` |
+| `gpt-5.5`, `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6-luna` | `service_tier` | `default`, `fast`, `priority` |
 
 `glm-5.2`, `glm-5.3-flash`, `grok-4.5`, `grok-4.6`,
-`deepseek-v4-flash-vision`, `kimi-k3`, `minimax-m3`, and `claude-fable-5`
+`kimi-k3`, `minimax-m3`, and `claude-fable-5`
 do not currently accept V4 `modelParams`. The `bu-ultrafast` and `bu-fast`
-presets also reject it.
+presets also reject it; see [BU Ultrafast](/cloud/agent/ultrafast).
 
 `service_tier: fast` and `priority` bill at OpenAI's Fast-mode token rates
 (2x to 2.5x Standard) and need a direct OpenAI route; on other routes the
 request returns 422.
 
 <Note>
-  Omitting both `model` and `modelParams` uses `gpt-6-luna` with
-  `reasoning.effort: high`. For an explicit model, omitting `modelParams` applies
+  Omitting `model` uses your project's default: BU 4.0 for US projects created
+  on or after 16 November 2026. See [Models](/cloud/agent/models) for older
+  projects, EU and Bedrock-only defaults. Omitting `modelParams` applies
+  the selected model's defaults, including High reasoning for BU 4.0 models.
+
+  For an explicit model, omitting `modelParams` applies
   that model's defaults: `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-6-sol`,
-  `gpt-6.1-sol`, and `gpt-6-astra` use `reasoning.effort: xhigh`;
+  `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6-astra`, and `gpt-6.2-astra` use
+  `reasoning.effort: xhigh`;
   `claude-opus-5`, `claude-sonnet-5`, and `claude-opus-5-5` use
   `thinking: {type: adaptive, display: summarized}`; MiMo and
-  `deepseek-v4.1-flash` use `thinking.type: disabled`. Astra and GPT-6.1 Sol
-  do not accept `none` or `minimal`. Send an empty
+  `deepseek-v4.1-flash` use `thinking.type: disabled`. GPT-6 Astra, GPT-6.2
+  Astra, GPT-6.1 Sol and GPT-6.2 Sol do not accept `none` or `minimal`. Send an empty
   object (`"modelParams": {}`) to opt out and use the provider's defaults.
 </Note>
 
@@ -97,8 +115,8 @@ curl -X POST https://api.browser-use.com/api/v4/runs \
 
 Add `"service_tier": "priority"` (or its alias `"fast"`) to `modelParams` for
 faster OpenAI responses. It works with `gpt-5.5`, `gpt-5.6`, `gpt-5.6-sol`,
-`gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`, and
-`gpt-6.1-sol`. Fast mode bills tokens at 2x the model's Standard rate (2.5x
+`gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`,
+`gpt-6.1-sol`, and `gpt-6.2-sol`. Fast mode bills tokens at 2x the model's Standard rate (2.5x
 for `gpt-5.5`).
 
 `modelParams` replaces the model's default parameters, so include the reasoning
@@ -193,6 +211,9 @@ to the provider's native control.
   Bring Your Own Key**. V4 automatically uses a matching key; there is no
   request flag. `modelParams` works the same with Browser Use-managed and
   customer-managed keys.
+
+BU 4.0 models always use Browser Use's platform route; a project's own provider
+keys are not used for them.
 
 ## V2 and V3 examples
 

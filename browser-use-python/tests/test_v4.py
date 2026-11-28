@@ -15,7 +15,13 @@ from pydantic import SecretStr
 
 from browser_use_sdk._core import http as http_module
 from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient
-from browser_use_sdk.v4 import InlineSecretSource, OnePasswordSecretSource, SecretBinding
+from browser_use_sdk.v4 import (
+    InlineSecretSource,
+    OnePasswordSecretSource,
+    RunBrowserSettings,
+    RunJudgeSettings,
+    SecretBinding,
+)
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
 from browser_use_sdk.v4.resources.extensions import AsyncExtensions, Extensions
 from browser_use_sdk.v4.resources.runs import AsyncRuns, Runs
@@ -55,6 +61,7 @@ def _queued_message(status: str = "pending") -> dict[str, Any]:
         "sessionId": SESSION_ID,
         "runId": None,
         "mode": "queue",
+        "needsConfirmation": False,
         "status": status,
         "text": "also check the careers page",
         "createdAt": "2026-01-01T00:00:00Z",
@@ -144,6 +151,7 @@ def test_browsers_create() -> None:
 
     browser = browsers.create(
         proxy_country_code="DE",
+        network_policy_id=SESSION_ID,
         metadata={"flow": "quickstart"},
         pdf_renderer_enabled=False,
         solve_captchas=False,
@@ -155,6 +163,7 @@ def test_browsers_create() -> None:
         "/browsers",
         {
             "proxyCountryCode": "de",
+            "networkPolicyId": SESSION_ID,
             "metadata": {"flow": "quickstart"},
             "pdfRendererEnabled": False,
             "solveCaptchas": False,
@@ -509,6 +518,27 @@ def test_runs_create_sends_camel_case_body() -> None:
     assert str(created.id) == RUN_ID
 
 
+@pytest.mark.parametrize(("settings", "wire"), [
+    ({}, {}),
+    ({"proxyCountryCode": None}, {"proxyCountryCode": None}),
+    ({"proxyCountryCode": "de"}, {"proxyCountryCode": "de"}),
+    ({"record": True}, {"record": True}),
+    ({"networkPolicyId": None}, {"networkPolicyId": None}),
+    ({"networkPolicyId": SESSION_ID, "solveCaptchas": False},
+     {"networkPolicyId": SESSION_ID, "solveCaptchas": False}),
+    ({"profileId": None, "screenWidth": None, "extensionIds": None}, {}),
+])
+def test_runs_create_typed_settings_send_only_set_fields(settings: dict[str, Any], wire: dict[str, Any]) -> None:
+    created = {"id": RUN_ID, "status": "queued", "model": "minimax-m3", "sessionId": SESSION_ID,
+               "workspaceId": WORKSPACE_ID, "eventsUrl": f"https://api.browser-use.com/api/v4/runs/{RUN_ID}/events"}
+    http = FakeSyncHttp([created])
+    runs = Runs(http)  # type: ignore[arg-type]
+
+    runs.create("t", browser_settings=RunBrowserSettings.model_validate(settings))
+
+    assert http.calls[0][2] == {"task": "t", "browserSettings": wire}
+
+
 def test_runs_create_serializes_onepassword_binding() -> None:
     http = FakeSyncHttp(
         [
@@ -576,8 +606,8 @@ def test_runs_list_cursor_pagination() -> None:
     second = runs.list(session_id=SESSION_ID, cursor=first.next_cursor, limit=1)
     assert not second.has_more
 
-    assert http.calls[0][3] == {"sessionId": SESSION_ID, "cursor": None, "limit": 1}
-    assert http.calls[1][3] == {"sessionId": SESSION_ID, "cursor": "cur-2", "limit": 1}
+    assert http.calls[0][3] == {"sessionId": SESSION_ID, "cursor": None, "limit": 1, "metadata": None}
+    assert http.calls[1][3] == {"sessionId": SESSION_ID, "cursor": "cur-2", "limit": 1, "metadata": None}
 
 
 def test_runs_events_delta() -> None:

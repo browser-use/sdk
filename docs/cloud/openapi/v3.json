@@ -385,7 +385,7 @@
                     "Browsers"
                 ],
                 "summary": "List Browser Sessions",
-                "description": "Get paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /api/v2/browsers/{id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
+                "description": "Get paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
                 "operationId": "list_browser_sessions_browsers_get",
                 "security": [
                     {
@@ -499,7 +499,7 @@
                     "Browsers"
                 ],
                 "summary": "Create Browser Session",
-                "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged at $0.02/hour for all users.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
+                "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
                 "operationId": "create_browser_session_browsers_post",
                 "security": [
                     {
@@ -786,6 +786,117 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SessionNotFoundError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/browsers/{session_id}/proxy": {
+            "get": {
+                "tags": [
+                    "Browsers"
+                ],
+                "summary": "Get Browser Proxy",
+                "operationId": "get_browser_proxy_browsers__session_id__proxy_get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Session Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BrowserProxyView"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Browsers"
+                ],
+                "summary": "Update Browser Proxy",
+                "operationId": "update_browser_proxy_browsers__session_id__proxy_patch",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Session Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "anyOf": [
+                                    {
+                                        "$ref": "#/components/schemas/UpdateBrowserProxyRequest"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Request"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BrowserProxyView"
                                 }
                             }
                         }
@@ -1983,6 +2094,46 @@
                 "title": "BrowserExtensionView",
                 "description": "An extension installed in a browser session."
             },
+            "BrowserProxyView": {
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "managed",
+                            "direct",
+                            "custom"
+                        ],
+                        "title": "Mode"
+                    },
+                    "country": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Country"
+                    },
+                    "exitIp": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Exitip"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "mode"
+                ],
+                "title": "BrowserProxyView"
+            },
             "BrowserSessionItemView": {
                 "properties": {
                     "id": {
@@ -2089,7 +2240,7 @@
                             }
                         ],
                         "title": "Recording URL",
-                        "description": "Presigned URL to download the session recording. Only populated on `GET /api/v2/browsers/{id}`; always `null` in list responses."
+                        "description": "Presigned URL to download the session recording. Only populated on `GET /browsers/{session_id}`; always `null` in list responses."
                     },
                     "metadata": {
                         "additionalProperties": {
@@ -2279,7 +2430,7 @@
                             }
                         ],
                         "title": "Recording URL",
-                        "description": "Presigned URL to download the session recording, if recording was enabled. Only populated on GET /api/v2/browsers/{session_id}: the upload starts when the browser stops, so it is never ready in the stop response."
+                        "description": "Presigned URL to download the session recording, if recording was enabled. Only populated on GET /browsers/{session_id}: the upload starts when the browser stops, so it is never ready in the stop response."
                     },
                     "recordingAvailable": {
                         "type": "boolean",
@@ -2406,7 +2557,7 @@
                     "timeout": {
                         "type": "integer",
                         "title": "Timeout",
-                        "description": "The timeout for the session in minutes. All users can use up to 240 minutes (4 hours). Browser sessions are charged $0.02/hour.",
+                        "description": "The timeout for the session in minutes. All users can use up to 240 minutes (4 hours). Browser sessions are charged per browser-hour at your account rate.",
                         "default": 60,
                         "ge": 1,
                         "le": 240
@@ -2467,7 +2618,7 @@
                             }
                         ],
                         "title": "Custom Proxy",
-                        "description": "Custom proxy settings to use for the session. If not provided, our proxies will be used."
+                        "description": "Custom proxy settings to use for the session. If not provided, our proxies will be used. Custom proxies are an enterprise feature: contact sales@browser-use.com to enable them."
                     },
                     "enableRecording": {
                         "type": "boolean",
@@ -2511,7 +2662,7 @@
                         "anyOf": [
                             {
                                 "type": "string",
-                                "maxLength": 255,
+                                "maxLength": 2048,
                                 "minLength": 1
                             },
                             {
@@ -2525,7 +2676,7 @@
                         "anyOf": [
                             {
                                 "type": "string",
-                                "maxLength": 255,
+                                "maxLength": 8192,
                                 "minLength": 1
                             },
                             {
@@ -2540,6 +2691,50 @@
                         "title": "Ignore Certificate Errors",
                         "description": "Ignore TLS certificate errors. Enable this if your proxy uses a self-signed or untrusted certificate (e.g. Burp Suite, corporate proxies).",
                         "default": false
+                    },
+                    "protocol": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "http",
+                                    "https"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Protocol",
+                        "description": "Protocol of the connection to the proxy. Use https for a proxy that accepts only TLS. Defaults to https on port 443 and to http on other ports."
+                    },
+                    "caBundle": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 16384,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "CA Bundle",
+                        "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+                    },
+                    "caBundleUrl": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 2048,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "CA Bundle URL",
+                        "description": "HTTPS URL of PEM certificates that Browser Use downloads and trusts in the same way as caBundle. Send either caBundle or caBundleUrl."
                     }
                 },
                 "type": "object",
@@ -3979,6 +4174,71 @@
                 "type": "object",
                 "title": "TooManyConcurrentActiveSessionsError",
                 "description": "Error response when user has too many concurrent active sessions"
+            },
+            "UpdateBrowserProxyRequest": {
+                "properties": {
+                    "mode": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "managed",
+                                    "direct",
+                                    "custom"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Mode"
+                    },
+                    "country": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Country"
+                    },
+                    "target": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Target"
+                    },
+                    "rotate": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Rotate"
+                    },
+                    "customProxy": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/CustomProxy"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "type": "object",
+                "title": "UpdateBrowserProxyRequest"
             },
             "UpdateBrowserSessionRequest": {
                 "properties": {

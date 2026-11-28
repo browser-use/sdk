@@ -5,12 +5,20 @@ icon: "earth"
 ---
 
 Browser Use's EU deployment runs agents and browsers in Frankfurt, Germany.
-It uses the same Cloud codebase and V4 API as the US deployment, with separate
-workload storage and a smaller set of supported features.
+Use the V4 API with separate EU workload storage.
 
 Use your existing account and project. Create an EU API key and point your
-client at the EU endpoint. You do not need to bring your own model key:
-managed **GPT-6 Luna**, **GPT-5.6 Luna** and **GPT-5.6 Sol** are available.
+client at the EU endpoint. OpenAI models are available, including **GPT-6 Luna**
+and **GPT-6.1 Sol**. You do not need to bring your own model key.
+
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/eu-workload-boundary-light-mobile.svg" />
+  <img src="/cloud/images/eu-workload-boundary-light.svg" alt="Agents, browsers and stored workload data stay in EU. Account administration and billing remain shared in the US." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/eu-workload-boundary-dark-mobile.svg" />
+  <img src="/cloud/images/eu-workload-boundary-dark.svg" alt="Agents, browsers and stored workload data stay in EU. Account administration and billing remain shared in the US." noZoom />
+</picture>
 
 | | EU | US |
 | --- | --- | --- |
@@ -24,7 +32,7 @@ managed **GPT-6 Luna**, **GPT-5.6 Luna** and **GPT-5.6 Sol** are available.
 
 1. Open the [EU dashboard](https://cloud.eu.browser-use.com) and sign in with
    your existing account. You can also use **Configuration → Organization →
-   EU deployment → Switch to EU deployment** in the US dashboard.
+   Deployment → Switch to EU deployment** in the US dashboard.
 2. Select your project. The same project's credit balance funds US and EU usage.
 3. Start an agent with Luna or Sol, or open **Browsers** to launch a browser.
 4. For API access, create a key in the EU dashboard's **API Keys** section.
@@ -84,7 +92,7 @@ curl --fail-with-body https://api.eu.browser-use.com/api/v4/runs \
 The REST call returns a run ID. Poll `GET /api/v4/runs/{id}/status` on the same
 EU host until its status is `completed`, `failed` or `cancelled`, then read
 `GET /api/v4/runs/{id}` for the result. To use Sol,
-set `model` to `gpt-5.6-sol`. Omitting both `model` and `modelParams` uses
+set `model` to `gpt-6.1-sol`. Omitting both `model` and `modelParams` uses
 GPT-6 Luna with High reasoning. Explicit GPT-5.6 Luna and Sol selections remain supported.
 
 The normal [session](/cloud/agent/sessions),
@@ -130,7 +138,7 @@ that code. Run that client in Europe if your requirements include its location.
 | Agent execution and cloud browsers | Frankfurt AWS infrastructure. |
 | Prompts, run history, screenshots, recordings, workspace uploads/downloads and saved browser profiles | EU database/object storage when retained. Profiles include saved browser state such as cookies. |
 | Regional API keys and stored model keys | Regional EU storage. US API keys do not authenticate EU API requests. |
-| Managed Luna/Sol model requests | OpenRouter's EU gateway, restricted to Azure EU with provider fallback disabled and zero-data-retention routing required. |
+| OpenAI model requests | OpenAI's EU service. |
 | Enabled application and browser-host logs | Frankfurt CloudWatch/host journals, forwarded to Datadog EU. Operational logs may contain identifiers, URLs or error details. |
 
 ### What is shared or can leave the EU
@@ -152,8 +160,7 @@ can visit websites outside Europe. Your client receives API results and
 downloads wherever it runs. A European proxy exit does not establish the
 location of a website or all of a proxy provider's processing. You are
 responsible for choosing suitable destinations, custom proxies and model
-providers when bringing your own key. A customer OpenAI key uses the direct
-OpenAI route, not the managed Azure EU route.
+providers when bringing your own key.
 
 The dashboard uses Vercel and shared authentication. Its global edge and
 vendor metadata processing should not be treated as an EU-only boundary. For
@@ -166,16 +173,22 @@ security team before sending sensitive data.
   error rather than sending work to the US. Browser/profile endpoints under
   `/api/v2`, `/api/v3` and `/api/v4` are supported; the version number alone
   does not determine availability. Use V4 for new integrations.
-- **Managed models are Luna and Sol.** Other supported OpenAI models require
-  a stored OpenAI key in the EU project. Anthropic, Gemini, DeepSeek and GLM
-  agent models are unavailable on this deployment.
+- **OpenAI models are available through OpenAI's EU service.** See the
+  [models guide](/cloud/agent/models) for model IDs. Anthropic, Gemini, DeepSeek
+  and GLM agent models are unavailable on this deployment.
 - **Marketplace and Vercel-managed billing projects are unavailable.** Use a
   project billed directly through Browser Use.
-- **Managed proxy countries must be EU member states.** New browsers default
-  to Germany (`de`); `us`, `gb` and `ch` are not accepted. Setting
-  `proxyCountryCode` to `null` disables the managed proxy. Standalone browser
-  custom proxies are unavailable; V4 agent custom proxies are customer-managed.
+- **Managed proxies default to Germany (`de`).** You can choose another
+  `proxyCountryCode`, including outside the EU, or set it to `null` to disable
+  the managed proxy. Custom proxies for standalone browsers and V4 agent runs
+  are customer-managed and an enterprise feature (contact
+  [sales@browser-use.com](mailto:sales@browser-use.com)). A non-EU country or a custom proxy sends the browser's
+  traffic out through that location, so keep an EU country when traffic must
+  leave from the EU. When the agent changes its own browser's proxy country
+  during a run, it can choose only EU member states.
 - **Automatic CAPTCHA solving and browser response caching are disabled.**
+- **No [proxy endpoint](/cloud/browser/proxy-endpoint).**
+  `proxy.browser-use.com` accepts only US API keys.
 - **Some optional agent features are unavailable**, including AgentMail,
   connected integrations, external browser attachment, payment tools,
   schedules, webhooks, 1Password/secret bindings, judge evaluation and the hosted web-search tool.
@@ -184,6 +197,49 @@ security team before sending sensitive data.
   policies are separate from region selection. Switching regions does not
   enable zero data retention, erase previous US data, or establish HIPAA
   compliance. Contact support for a retention or compliance assessment.
+
+## Retention and HIPAA
+
+Regional hosting, automatic cleanup, and HIPAA support are separate controls.
+Shared account and billing metadata remain in the US.
+
+Enable the shared ZDR project policy from **Settings → Privacy & compliance** in the US dashboard.
+Confirm deletion of past US and EU session data.
+EU cleanup refreshes the shared policy before deleting eligible regional data.
+Both regions use the same cleanup rules, active-run safeguards, and profile exception.
+A policy refresh failure stops deletion for that project.
+Cleanup checks run every 15 minutes, but active runs and upload safeguards can delay deletion.
+Older file versions become eligible for removal after one day.
+Storage removes those versions asynchronously.
+See [Zero Data Retention](/cloud/zero-data-retention) for activation steps and deletion limits.
+
+Browser Use cleanup and model-provider retention also have separate scopes.
+OpenAI's current Cloud configuration uses Private Retention with Private Safety Processing.
+OpenAI confirmed that this setting replaces its earlier standard ZDR coverage for the Cloud project.
+OpenAI retains encrypted safety records and destroys their decryption keys after 30 days.
+This does not guarantee deletion of every copy after 30 days.
+The policy permits human review when the law requires it.
+
+EU image inputs require separate approval for enhanced ZDR or enhanced Modified Abuse Monitoring.
+The current setup lacks that approval.
+OpenAI can retain flagged images for manual review.
+OpenAI does not guarantee that this review stays in Europe or follows the 30-day window.
+Use only text inputs when relying on the current OpenAI EU approval.
+Eligible text requests need a Europe-region project and `eu.api.openai.com`.
+OpenAI requires both controls to keep inference and stored customer content in Europe.
+An endpoint alone does not establish the provider project's region.
+The retention setting does not change that region.
+The `store=false` setting disables saved responses, but safety logging continues.
+
+OpenAI HIPAA support is active for the Cloud organization.
+Provider HIPAA activation does not enable Browser Use EU HIPAA execution.
+HIPAA projects currently require approved Bedrock model routes.
+The EU deployment currently uses OpenAI's direct EU service and blocks HIPAA projects.
+Enabling HIPAA for a shared project blocks its EU agent execution.
+
+AWS Global Bedrock profiles for OpenAI models can process requests outside Europe.
+They do not provide Europe-only processing.
+EU Bedrock Claude routes require separate integration and verification before Browser Use can offer them here.
 
 ## Built for EU workloads
 

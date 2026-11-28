@@ -33,6 +33,29 @@ export it:
 export BROWSER_USE_API_KEY=your_key
 ```
 
+## Check your key (no install)
+
+This one request starts a cloud browser that stops itself after 5 minutes. Open
+the `liveUrl` it returns to watch it.
+
+```bash
+curl -sS https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"timeout": 5}'
+```
+
+To stop it early, put the returned `id` in place of `BROWSER_ID`:
+
+```bash
+curl -sS -X PATCH https://api.browser-use.com/api/v4/browsers/BROWSER_ID \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}'
+```
+
+A `401` means the key is wrong or not exported in this shell.
+
 ## Install the SDK
 
 Use Python 3.10 or newer for the Python SDK. Skip installation if you use curl.
@@ -74,6 +97,11 @@ curl https://api.browser-use.com/api/v4/runs \
   -d '{"task":"Find the top Hacker News story"}'
 ```
 </CodeGroup>
+
+These examples omit `model` and `modelParams`. US projects created on or after
+16 November 2026 use BU 4.0 with High reasoning. Older US projects keep their
+existing default, and EU defaults are unchanged. See
+[Models](/cloud/agent/models) for the full default and availability rules.
 
 ## Use Browser Infrastructure
 
@@ -130,6 +158,18 @@ try {
 
 For curl and additional connection options, follow the
 [Browser Infrastructure quickstart](/cloud/browser/quickstart#launch-and-connect).
+
+## Send feedback
+
+When your integration runs, or fails, have your coding agent send us one message, good or bad:
+
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nBuilt: ...\nTested: ...\nWorked: ...\nProblems: ...\nMissing: ..."}'
+```
+
+Use `kind: feature_request` or `kind: bug` when that fits better. No keys, passwords or customer data. See [Send feedback](/cloud/guides/feedback).
 
 <Card title="Copy for an LLM" icon="sparkles" href="https://docs.browser-use.com/llms.txt">
   Give your coding agent the compact API V4 context.
