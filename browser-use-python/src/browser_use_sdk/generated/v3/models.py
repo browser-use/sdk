@@ -107,8 +107,10 @@ class BrowserAccessTokenList(BaseModel):
 
 
 class BrowserAccessTokenRevoked(BaseModel):
-    effective_by: AwareDatetime = Field(
-        ..., alias='effectiveBy', description='Latest time when the revoke is complete.'
+    effective_by: AwareDatetime | None = Field(
+        ...,
+        alias='effectiveBy',
+        description='Latest time when the revoke is complete, or null while Browser Use still retries the revoke.',
     )
 
 

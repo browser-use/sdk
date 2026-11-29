@@ -97,6 +97,14 @@ await client.browsers.stop(browser.id);
 | `cdpTokenTtlSeconds` | `null` | Life of the token in seconds, 60 to 86400. With `null`, the token is valid until the browser stops. |
 | `closeConnectionsOnExpiry` | `false` | With `false`, expiry stops new connections, and open connections continue. With `true`, expiry also closes open connections. |
 
+`closeConnectionsOnExpiry` has no effect for a token of an API key with an
+expiry time. The token and its open connections end at the latest when the key
+expires.
+
+Browser Use keeps the last 128 expired tokens of each kind for each browser.
+When more tokens expire, the open connections of the oldest expired token
+close, also with `closeConnectionsOnExpiry` set to `false`.
+
 A short token life does not stop Browser Use agents or other Browser Use
 services for the browser. Each agent run and each service operation makes its
 own short token in memory.
@@ -144,6 +152,9 @@ for now.
 
 After a revoke of the token in `cdpUrl`, the next `GET` with the same API key
 returns a new `cdpUrl`.
+
+After a revoke of all tokens, the live preview of an MCP connector can stay
+dead for at most 15 minutes.
 
 A revoke stops new connections and closes the open connections of the revoked
 tokens. A revoke is complete in 2 seconds in the normal case, and in 100 seconds

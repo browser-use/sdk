@@ -467,18 +467,18 @@ export interface paths {
         };
         /**
          * List Browser Access Tokens
-         * @description Lists the live tokens of a browser without their secret values: customer, viewer, and system tokens. Expired tokens are not in the list. A browser allows at most 64 viewers for each 5 minutes. This route answers 404 while the feature is off.
+         * @description Lists the live tokens of a browser without their secret values: customer, viewer, and system tokens. Expired tokens are not in the list. A browser has at most 64 live viewer tokens. This route answers 404 while the feature is off.
          */
         get: operations["list_browser_access_tokens_browsers__session_id__access_tokens_get"];
         put?: never;
         /**
          * Create Browser Access Token
-         * @description Makes a customer token for the CDP URL of a running browser. The token, cdpUrl, and liveUrl appear only in this answer. Without ttlSeconds the token is valid until the browser stops. A browser has at most 16 live customer tokens and 512 customer tokens between 2 revokes of all tokens. A browser allows at most 64 viewers for each 5 minutes. This route answers 404 while the feature is off.
+         * @description Makes a customer token for the CDP URL of a running browser. The token, cdpUrl, and liveUrl appear only in this answer. Without ttlSeconds the token is valid until the browser stops. A browser has at most 32 live customer tokens. A browser has at most 64 live viewer tokens. This route answers 404 while the feature is off.
          */
         post: operations["create_browser_access_token_browsers__session_id__access_tokens_post"];
         /**
          * Revoke Browser Access Tokens
-         * @description Revokes each customer and viewer token of a browser and closes their open connections, also the connections of tokens that expired. A revoke is complete inside 2 seconds in the normal case and inside 100 seconds in each case; effectiveBy is the latest time. This route answers 404 while the feature is off.
+         * @description Revokes each customer and viewer token of a browser and closes their open connections, also the connections of tokens that expired. A revoke is complete inside 2 seconds in the normal case and inside 100 seconds in each case; effectiveBy is the latest time, or null while the revoke is still open. This route answers 404 while the feature is off.
          */
         delete: operations["revoke_browser_access_tokens_browsers__session_id__access_tokens_delete"];
         options?: never;
@@ -498,7 +498,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke Browser Access Token
-         * @description Revokes one token by its id, also an expired one, and closes its open connections. A viewer token answers 409: viewer tokens end only with a revoke of all tokens. A revoke of a system token stops our services for this browser, for example agent tasks, secure tokens, and uploads. A revoke is complete inside 2 seconds in the normal case and inside 100 seconds in each case; effectiveBy is the latest time. This route answers 404 while the feature is off.
+         * @description Revokes one token by its id, also an expired one, and closes its open connections. A viewer token answers 409: viewer tokens end only with a revoke of all tokens. A revoke of a system token stops our services for this browser, for example agent tasks, secure tokens, and uploads. A revoke is complete inside 2 seconds in the normal case and inside 100 seconds in each case; effectiveBy is the latest time, or null while the revoke is still open. This route answers 404 while the feature is off.
          */
         delete: operations["revoke_browser_access_token_browsers__session_id__access_tokens__token_id__delete"];
         options?: never;
@@ -949,9 +949,9 @@ export interface components {
         BrowserAccessTokenRevoked: {
             /**
              * Format: date-time
-             * @description Latest time when the revoke is complete.
+             * @description Latest time when the revoke is complete, or null while Browser Use still retries the revoke.
              */
-            effectiveBy: string;
+            effectiveBy: string | null;
         };
         /**
          * BrowserDownloadFile
