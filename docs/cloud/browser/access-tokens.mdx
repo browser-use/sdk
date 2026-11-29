@@ -8,6 +8,20 @@ The `cdpUrl` and `liveUrl` of a browser hold an access token. Each person or
 program with the token can control the browser. Use access tokens to limit the
 life of a token, to give a separate token to each person, and to stop access.
 
+## One URL for each API key
+
+Browser Use computes the token in `cdpUrl` from your API key and the browser.
+Browser Use stores no token: the service keeps only a hash of each token.
+
+- Create, `GET`, and list return the same `cdpUrl` for the same API key.
+- A different API key gets a different token and a different `cdpUrl`.
+- A new browser gets a new token, also with the same API key.
+- If the token service cannot give a token for a browser, `cdpUrl` and
+  `liveUrl` are `null`. Read the browser again.
+
+A dashboard session or an OAuth app has no API key. It gets no `cdpUrl` from
+`GET` or list. It makes a token with `POST /browsers/{id}/access-tokens`.
+
 ## Example
 
 <CodeGroup>
@@ -84,7 +98,8 @@ await client.browsers.stop(browser.id);
 | `closeConnectionsOnExpiry` | `false` | With `false`, expiry stops new connections, and open connections continue. With `true`, expiry also closes open connections. |
 
 A short token life does not stop Browser Use agents or other Browser Use
-services for the browser. They use a separate system token.
+services for the browser. Each agent run and each service operation makes its
+own short token in memory.
 
 ## Make a token
 
@@ -98,12 +113,12 @@ are optional.
 | `closeConnectionsOnExpiry` | Same as the create field. The default is `false`. |
 
 The response is `201` with `id`, `token`, `cdpUrl`, `liveUrl`, and `expiresAt`.
-Only this response shows the token. `liveUrl` is `null` if the project hides
+Only this response shows the token. Browser Use cannot show it again, because
+it stores only a hash. `liveUrl` is `null` if the project hides
 the live view. `expiresAt` is `null` for a token that is valid until the browser
 stops.
 
-A browser has at most 16 customer tokens that are not expired. Between 2
-revokes of all tokens, a browser can have at most 512 customer tokens. Above a
+A browser has at most 32 customer tokens that are not expired. Above the
 limit, the API returns `429`.
 
 ## List tokens
@@ -117,39 +132,66 @@ for now.
 | --- | --- |
 | `customer` | The token of the create response, and the tokens that you make. |
 | `viewer` | A live view token of the dashboard or of a v3 live link. |
-| `system` | The token of Browser Use services for this browser. |
+| `system` | A token of a Browser Use agent run or of a Browser Use service operation. |
 
 ## Revoke tokens
 
 - `DELETE /browsers/{id}/access-tokens/{tokenId}` revokes 1 token. It also
   revokes an expired token.
 - `DELETE /browsers/{id}/access-tokens` revokes all customer and viewer tokens.
-  It also closes the open connections of expired tokens. It does not revoke the
-  system token.
+  It also closes the open connections of expired tokens. It does not revoke
+  system tokens.
+
+After a revoke of the token in `cdpUrl`, the next `GET` with the same API key
+returns a new `cdpUrl`.
 
 A revoke stops new connections and closes the open connections of the revoked
 tokens. A revoke is complete in 2 seconds in the normal case, and in 100 seconds
 in all cases. The response is `200` with `effectiveBy`, the time by which the
-revoke is complete:
+revoke is complete. `effectiveBy` is `null` while Browser Use still retries
+the revoke:
 
 ```json
 { "effectiveBy": "2026-11-28T10:00:02Z" }
 ```
 
+## Delete or expiry of an API key
+
+When you delete an API key, or when it expires, the tokens of that key stop.
+New connections fail, and open connections close. The browser keeps running,
+and the tokens of other API keys keep working.
+
+- In the normal case, the connections close in about 2 seconds.
+- If the token service is down, each connection closes at most 90 seconds
+  later. The revoke completes when the service is back.
+- If the revoke call fails while the token service is up, the tokens can work
+  until Browser Use fixes the cause or the browser stops. An alert tells
+  Browser Use within 5 minutes.
+
+The delete response has `browserAccessEndedBy`, the time by which each
+connection of the key is closed, or `null` while a revoke is still open.
+
+## After the browser stops
+
+A token can never reach another browser after its browser stops. Browser Use
+also refuses the token: in about 1 second after a normal stop, and in at most
+125 seconds after the loss of a host.
+
 <Warning>
-  You can revoke the system token by its `id`. Then Browser Use services stop
-  working for that browser, for example agent tasks, autofill, secure tokens,
-  uploads, and the cleanup when the browser stops.
+  You can revoke a system token by its `id`. The revoke of an agent run token
+  stops each process of that run for this browser, and the run cannot use the
+  browser again. A service operation token lives at most 5 minutes.
 </Warning>
 
 ## Viewer tokens
 
-The dashboard live view and v3 live links use viewer tokens. You cannot revoke
+The dashboard live view and v3 live links use viewer tokens. Each viewer token
+lives at most 5 minutes, and the viewer page renews it. You cannot revoke
 1 viewer token: `DELETE` with a viewer token `id` returns `409`. Viewer tokens
-end only when you revoke all tokens, or when you rotate the v3 live URL key.
+end when you revoke all tokens, when you rotate the v3 live URL key, or when
+the API key of the v3 live link ends.
 
-Each browser allows at most 64 different live viewers in each 5 minutes. More
-viewers get `429`.
+Each browser allows at most 64 live viewer tokens. More viewers get `429`.
 
 ## Errors
 
