@@ -4,6 +4,7 @@ import { HttpClient } from "../src/core/http.js";
 import { Browsers, Integrations, NetworkPolicies, Profiles, Runs, Sessions } from "../src/v4.js";
 
 const SESSION_ID = "00000000-0000-0000-0000-000000000002";
+const TOKEN_ID = "m.00000000-0000-0000-0000-000000000003";
 
 // Request shaping the wire depends on: query renames, a null body field and the PUT verb.
 // Plain path passthroughs are covered by vibe.test.ts's endpoint map.
@@ -101,6 +102,55 @@ it.each([
     body: '{"mode":"custom","customProxy":{"host":"proxy.example.com","port":443,"protocol":"https","caBundle":"pem"},"future":true}',
   },
   {
+    name: "browsers.createAccessToken forwards token limits and extra fields",
+    call: (http: HttpClient) => new Browsers(http).createAccessToken(SESSION_ID, {
+      label: "support",
+      ttlSeconds: 900,
+      closeConnectionsOnExpiry: true,
+      scopes: ["browser:read"],
+      allowedCidrs: ["203.0.113.0/24"],
+      future: true,
+    }),
+    method: "POST",
+    url: `/browsers/${SESSION_ID}/access-tokens`,
+    body: '{"label":"support","ttlSeconds":900,"closeConnectionsOnExpiry":true,"scopes":["browser:read"],"allowedCidrs":["203.0.113.0/24"],"future":true}',
+  },
+  {
+    name: "browsers.createAccessToken posts without a body for the defaults",
+    call: (http: HttpClient) => new Browsers(http).createAccessToken(SESSION_ID),
+    method: "POST",
+    url: `/browsers/${SESSION_ID}/access-tokens`,
+    body: undefined,
+  },
+  {
+    name: "browsers.listAccessTokens reads the tokens",
+    call: (http: HttpClient) => new Browsers(http).listAccessTokens(SESSION_ID),
+    method: "GET",
+    url: `/browsers/${SESSION_ID}/access-tokens`,
+    body: undefined,
+  },
+  {
+    name: "browsers.revokeAccessToken deletes one token",
+    call: (http: HttpClient) => new Browsers(http).revokeAccessToken(SESSION_ID, TOKEN_ID),
+    method: "DELETE",
+    url: `/browsers/${SESSION_ID}/access-tokens/${TOKEN_ID}`,
+    body: undefined,
+  },
+  {
+    name: "browsers.revokeAllAccessTokens posts the revoke-all action",
+    call: (http: HttpClient) => new Browsers(http).revokeAllAccessTokens(SESSION_ID),
+    method: "POST",
+    url: `/browsers/${SESSION_ID}/access-tokens/revoke-all`,
+    body: undefined,
+  },
+  {
+    name: "browsers.listAccessEvents passes the limit and the cursor",
+    call: (http: HttpClient) => new Browsers(http).listAccessEvents(SESSION_ID, { limit: 5, cursor: "c1" }),
+    method: "GET",
+    url: `/browsers/${SESSION_ID}/access-events?limit=5&cursor=c1`,
+    body: undefined,
+  },
+  {
     name: "sessions.compact posts without a body",
     call: (http: HttpClient) => new Sessions(http).compact(SESSION_ID),
     method: "POST",
@@ -137,4 +187,23 @@ it.each([
   await call(http);
 
   expect(seen).toEqual({ method, url: `https://api.example.com${url}`, body });
+});
+
+it.each([
+  { name: "sends", options: { idempotencyKey: "mint-1" }, header: "mint-1" },
+  { name: "omits", options: undefined, header: null },
+])("browsers.createAccessToken $name the Idempotency-Key header", async ({ options, header }) => {
+  let headers: HeadersInit | undefined;
+  const http = new HttpClient({
+    apiKey: "test",
+    baseUrl: "https://api.example.com",
+    fetch: async (_input, init) => {
+      headers = init?.headers;
+      return new Response("{}", { status: 201 });
+    },
+  });
+
+  await new Browsers(http).createAccessToken(SESSION_ID, { scopes: ["browser:read"] }, options);
+
+  expect(new Headers(headers).get("Idempotency-Key")).toBe(header);
 });

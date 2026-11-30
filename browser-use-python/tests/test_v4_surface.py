@@ -9,6 +9,10 @@ import pytest
 
 from browser_use_sdk.v4 import (
     AsyncBrowserUse,
+    BrowserAccessEventList,
+    BrowserAccessTokenCreated,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserProxyMode,
     BrowserProxyView,
     BrowserUse,
@@ -197,6 +201,47 @@ _POLICY = {
 _PROXY = {"mode": "custom", "country": None, "exitIp": "192.0.2.1"}
 _POLICY_PATH = f"/network-policies/{SESSION_ID}"
 _PROXY_PATH = f"/browsers/{SESSION_ID}/proxy"
+_TOKEN_ID = "m.00000000-0000-0000-0000-000000000031"
+_TOKENS_PATH = f"/browsers/{SESSION_ID}/access-tokens"
+_TOKEN_ITEM = {
+    "id": _TOKEN_ID,
+    "label": "support",
+    "kind": "customer",
+    "scopes": ["browser:read"],
+    "allowedCidrs": ["203.0.113.0/24"],
+    "createdAt": "2026-11-30T10:00:00Z",
+    "expiresAt": None,
+    "closeConnectionsOnExpiry": False,
+}
+_TOKEN_CREATED = {
+    **_TOKEN_ITEM,
+    "token": "synthetic-token",
+    "cdpUrl": "https://id.cdp.example.com?token=synthetic-token",
+    "cdpBaseUrl": "https://id.cdp.example.com",
+    "liveUrl": None,
+}
+_REVOKED = {"effectiveBy": None}
+_ACCESS_EVENT = {
+    "id": "019ab3f2-7c1e-7a5e-8d4b-2f1f6a0c9e77",
+    "type": "browser.connection.refused",
+    "createdAt": "2026-11-30T10:00:00Z",
+    "browserId": SESSION_ID,
+    "tokenId": _TOKEN_ID,
+    "tokenKind": "customer",
+    "tokenScopes": ["browser:read"],
+    "actor": None,
+    "request": None,
+    "connection": {
+        "id": "c0a8012f-5d3e",
+        "ip": "198.51.100.9",
+        "userAgent": "Mozilla/5.0",
+        "protocol": "websocket",
+        "reason": "ip_not_allowed",
+        "count": 3,
+        "durationMs": None,
+        "deniedCommands": None,
+    },
+}
 
 
 @pytest.mark.parametrize(
@@ -273,6 +318,68 @@ _PROXY_PATH = f"/browsers/{SESSION_ID}/proxy"
             id="browsers-update-proxy",
         ),
         pytest.param(
+            lambda c: c.browsers.create_access_token(
+                SESSION_ID,
+                label="support",
+                ttl_seconds=900,
+                close_connections_on_expiry=True,
+                scopes=["browser:read"],
+                allowed_cidrs=["203.0.113.0/24"],
+                future=True,
+            ),
+            _TOKEN_CREATED,
+            (
+                "POST",
+                _TOKENS_PATH,
+                {
+                    "label": "support",
+                    "ttlSeconds": 900,
+                    "closeConnectionsOnExpiry": True,
+                    "scopes": ["browser:read"],
+                    "allowedCidrs": ["203.0.113.0/24"],
+                    "future": True,
+                },
+                None,
+            ),
+            BrowserAccessTokenCreated,
+            id="browsers-create-access-token",
+        ),
+        pytest.param(
+            lambda c: c.browsers.create_access_token(SESSION_ID),
+            _TOKEN_CREATED,
+            ("POST", _TOKENS_PATH, None, None),
+            BrowserAccessTokenCreated,
+            id="browsers-create-access-token-defaults",
+        ),
+        pytest.param(
+            lambda c: c.browsers.list_access_tokens(SESSION_ID),
+            {"items": [{**_TOKEN_ITEM, "lastUsedAt": None}]},
+            ("GET", _TOKENS_PATH, None, None),
+            BrowserAccessTokenList,
+            id="browsers-list-access-tokens",
+        ),
+        pytest.param(
+            lambda c: c.browsers.revoke_access_token(SESSION_ID, _TOKEN_ID),
+            _REVOKED,
+            ("DELETE", f"{_TOKENS_PATH}/{_TOKEN_ID}", None, None),
+            BrowserAccessTokenRevoked,
+            id="browsers-revoke-access-token",
+        ),
+        pytest.param(
+            lambda c: c.browsers.revoke_all_access_tokens(SESSION_ID),
+            {"effectiveBy": "2026-11-30T10:05:02Z"},
+            ("POST", f"{_TOKENS_PATH}/revoke-all", None, None),
+            BrowserAccessTokenRevoked,
+            id="browsers-revoke-all-access-tokens",
+        ),
+        pytest.param(
+            lambda c: c.browsers.list_access_events(SESSION_ID, limit=5, cursor="c1"),
+            {"items": [_ACCESS_EVENT], "nextCursor": "c2", "hasMore": False},
+            ("GET", f"/browsers/{SESSION_ID}/access-events", None, {"limit": 5, "cursor": "c1"}),
+            BrowserAccessEventList,
+            id="browsers-list-access-events",
+        ),
+        pytest.param(
             lambda c: c.sessions.compact(SESSION_ID),
             {"sessionId": SESSION_ID, "requested": True},
             ("POST", f"/sessions/{SESSION_ID}/compact", None, None),
@@ -315,3 +422,27 @@ def test_v4_client_requests(
 
     assert http.calls == [expected_call]
     assert result == (model.model_validate(response) if model else None)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    ("idempotency_key", "expected_headers"),
+    [("mint-1", {"Idempotency-Key": "mint-1"}), (None, None)],
+)
+def test_create_access_token_idempotency_header(
+    idempotency_key: str | None,
+    expected_headers: dict[str, str] | None,
+    asynchronous: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if asynchronous:
+        http = FakeAsyncHttp([_TOKEN_CREATED])
+        monkeypatch.setattr(client_module, "AsyncHttpClient", lambda **kwargs: http)
+        client = AsyncBrowserUse(api_key="test")
+        asyncio.run(client.browsers.create_access_token(SESSION_ID, idempotency_key=idempotency_key))
+    else:
+        http = FakeSyncHttp([_TOKEN_CREATED])
+        monkeypatch.setattr(client_module, "SyncHttpClient", lambda **kwargs: http)
+        BrowserUse(api_key="test").browsers.create_access_token(SESSION_ID, idempotency_key=idempotency_key)
+
+    assert http.headers == [expected_headers]

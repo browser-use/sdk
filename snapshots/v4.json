@@ -3058,6 +3058,366 @@
         }
       }
     },
+    "/browsers/{session_id}/access-tokens": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Create Browser Access Token",
+        "description": "Makes an access token for a running browser. Only this answer shows token, cdpUrl, and liveUrl. Without ttlSeconds, the token is valid until the browser stops. A browser has at most 32 live tokens of the kind customer. Needs the key scope v4:browser-tokens:create. This route answers 404 while the feature is off.",
+        "operationId": "create_browser_access_token_browsers__session_id__access_tokens_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A repeat with the same key and the same body returns the same token, with the header Idempotent-Replayed: true.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[ -~]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBrowserAccessTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenCreated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`, `api_key_required`, or `browser_access_denied`"
+          },
+          "404": {
+            "description": "`browser_not_found`, or the feature is off"
+          },
+          "409": {
+            "description": "`browser_stopped`, `browser_protected`, `token_control_unavailable`, `idempotency_key_reused`, or `token_ended`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`token_limit_reached`, or the rate limit of the project"
+          },
+          "503": {
+            "description": "`token_service_unavailable`; the answer has Retry-After"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "List Browser Access Tokens",
+        "description": "Lists the live tokens of a browser without their secret values. The list has no pages. Needs the key scope v4:browser-tokens:read. This route answers 404 while the feature is off.",
+        "operationId": "list_browser_access_tokens_browsers__session_id__access_tokens_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`, `api_key_required`, or `browser_access_denied`"
+          },
+          "404": {
+            "description": "`browser_not_found`, or the feature is off"
+          },
+          "409": {
+            "description": "`browser_stopped`, `browser_protected`, or `token_control_unavailable`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`token_service_unavailable`; the answer has Retry-After"
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Revoke Browser Access Token",
+        "description": "Revokes one token and closes its open connections. The edge closes the open connections inside 2 seconds in the normal case. effectiveBy is the latest time, or null while Browser Use still retries the revoke. Needs the key scope v4:browser-tokens:delete. This route answers 404 while the feature is off.",
+        "operationId": "revoke_browser_access_token_browsers__session_id__access_tokens__token_id__delete",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 162,
+              "pattern": "^[a-z]\\.[A-Za-z0-9._:-]{1,160}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenRevoked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`, `api_key_required`, or `browser_access_denied`"
+          },
+          "404": {
+            "description": "`browser_not_found` or `token_not_found`, or the feature is off"
+          },
+          "409": {
+            "description": "`browser_stopped`, `browser_protected`, `token_control_unavailable`, or `token_not_revocable`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`token_service_unavailable`; the answer has Retry-After"
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens/revoke-all": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Revoke All Browser Access Tokens",
+        "description": "Revokes each customer token and each viewer token of a browser and closes their open connections. The edge closes the open connections inside 2 seconds in the normal case. effectiveBy is the latest time, or null while Browser Use still retries the revoke. Needs the key scope v4:browser-tokens:delete. This route answers 404 while the feature is off.",
+        "operationId": "revoke_all_browser_access_tokens_browsers__session_id__access_tokens_revoke_all_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenRevoked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`, `api_key_required`, or `browser_access_denied`"
+          },
+          "404": {
+            "description": "`browser_not_found`, or the feature is off"
+          },
+          "409": {
+            "description": "`browser_stopped`, `browser_protected`, or `token_control_unavailable`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`token_service_unavailable`; the answer has Retry-After"
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-events": {
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "List Browser Access Events",
+        "description": "Lists the access events of a browser in the order in which Browser Use stored them. A poll continues at nextCursor and reads each event one time. The route also answers for a stopped browser. Browser Use keeps an event for 90 days. Needs the key scope v4:browser-tokens:read. This route answers 404 while the feature is off.",
+        "operationId": "list_browser_access_events_browsers__session_id__access_events_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "A nextCursor value of an earlier answer.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessEventList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`, `api_key_required`, or `browser_access_denied`"
+          },
+          "404": {
+            "description": "`browser_not_found`, or the feature is off"
+          },
+          "409": {
+            "description": "`browser_protected` or `token_control_unavailable`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`token_service_unavailable`; the answer has Retry-After"
+          }
+        }
+      }
+    },
     "/profiles": {
       "get": {
         "tags": [
@@ -7406,6 +7766,583 @@
         "type": "object",
         "title": "NetworkPolicyNotFoundError",
         "description": "Error response when a network policy is not found"
+      },
+      "BrowserTokenScope": {
+        "type": "string",
+        "enum": [
+          "browser:read",
+          "browser:write"
+        ],
+        "title": "BrowserTokenScope",
+        "description": "browser:read permits watch only. browser:write permits full control and includes browser:read."
+      },
+      "CreateBrowserAccessTokenRequest": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[ -~]*$",
+            "description": "Printable ASCII label for the token list."
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "Life of the token in seconds. Absent: valid until the browser stops."
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean",
+            "default": false,
+            "description": "Close the open connections of the token when it expires. Else expiry stops only new connections."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserTokenScope"
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true,
+            "description": "Token scopes. Absent: browser:write."
+          },
+          "allowedCidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Public IPv4 or IPv6 addresses or CIDR ranges that can connect with the token. Absent: each address can connect."
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "title": "CreateBrowserAccessTokenRequest"
+      },
+      "BrowserAccessTokenCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Public ID for the list and the revoke; not a secret."
+          },
+          "token": {
+            "type": "string",
+            "description": "Secret token. It appears only in this answer."
+          },
+          "cdpUrl": {
+            "type": "string",
+            "description": "CDP URL with the token in the query."
+          },
+          "cdpBaseUrl": {
+            "type": "string",
+            "description": "CDP URL with no token, for a client that sends Authorization: Bearer <token>."
+          },
+          "liveUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Live view URL with the token; null when the project hides the live view."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "customer, viewer, or system."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Token scopes in sorted order: browser:read, browser:write."
+          },
+          "allowedCidrs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IP allow list in CIDR form; null when each address can connect."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End of the token; null when it is valid until the browser stops."
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean",
+            "description": "Effective value; true when the API key has an expiry."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "token",
+          "cdpUrl",
+          "cdpBaseUrl",
+          "liveUrl",
+          "label",
+          "kind",
+          "scopes",
+          "allowedCidrs",
+          "createdAt",
+          "expiresAt",
+          "closeConnectionsOnExpiry"
+        ],
+        "title": "BrowserAccessTokenCreated"
+      },
+      "BrowserAccessTokenItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Public ID of the token."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "customer, viewer, or system."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Token scopes in sorted order: browser:read, browser:write."
+          },
+          "allowedCidrs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IP allow list in CIDR form; null when each address can connect."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End of the token; null when it is valid until the browser stops."
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean",
+            "description": "Effective value; true when the API key has an expiry."
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time of the last browser.connection.opened event of the token."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "scopes",
+          "allowedCidrs",
+          "createdAt",
+          "expiresAt",
+          "closeConnectionsOnExpiry",
+          "lastUsedAt"
+        ],
+        "title": "BrowserAccessTokenItem"
+      },
+      "BrowserAccessTokenList": {
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserAccessTokenItem"
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BrowserAccessTokenList"
+      },
+      "BrowserAccessTokenRevoked": {
+        "properties": {
+          "effectiveBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time by which the edge closes each connection of the token, or null while Browser Use still retries the revoke."
+          }
+        },
+        "type": "object",
+        "required": [
+          "effectiveBy"
+        ],
+        "title": "BrowserAccessTokenRevoked"
+      },
+      "BrowserAccessEventActor": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "api_key, user, or service."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "label"
+        ],
+        "title": "BrowserAccessEventActor"
+      },
+      "BrowserAccessEventRequest": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "X-Request-ID of the API call."
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userAgent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ip",
+          "userAgent"
+        ],
+        "title": "BrowserAccessEventRequest"
+      },
+      "BrowserAccessEventConnection": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID of the connection at the edge; null for a joined event."
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client address, only when the edge trusts it."
+          },
+          "userAgent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "description": "websocket or http."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the edge refused or closed the connection, such as ip_not_allowed or token_revoked."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of requests that a joined event stands for; else 1."
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Life of a closed connection."
+          },
+          "deniedCommands": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of CDP commands that the filter refused on a closed read connection."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ip",
+          "userAgent",
+          "protocol",
+          "reason",
+          "count",
+          "durationMs",
+          "deniedCommands"
+        ],
+        "title": "BrowserAccessEventConnection"
+      },
+      "BrowserAccessEventItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of the event; a receiver uses it to drop a repeat."
+          },
+          "type": {
+            "type": "string",
+            "description": "Event type, such as browser.token.created or browser.connection.refused; later versions can add types."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "browserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tokenId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokenKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokenScopes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserAccessEventActor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set for a token event."
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserAccessEventRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set for a token event."
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserAccessEventConnection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set for a connection event."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "createdAt",
+          "browserId",
+          "tokenId",
+          "tokenKind",
+          "tokenScopes",
+          "actor",
+          "request",
+          "connection"
+        ],
+        "title": "BrowserAccessEventItem"
+      },
+      "BrowserAccessEventList": {
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserAccessEventItem"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Position after the last item; null only when the browser has no event."
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "True when a later event exists now."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "title": "BrowserAccessEventList"
       }
     },
     "securitySchemes": {

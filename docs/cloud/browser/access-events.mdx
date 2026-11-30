@@ -1,0 +1,191 @@
+---
+title: Access events
+description: "See each token change and each connection to a browser, by polling or by webhook."
+icon: "scroll-text"
+---
+
+Browser Use records an access event for each change of an
+[access token](/cloud/browser/access-tokens) and for each connection to a
+browser. You read the events with a cursor, or you receive them at a
+[signed webhook](#webhook).
+
+## Event types
+
+| Type | When |
+|------|------|
+| `browser.token.created` | A create by the token API. |
+| `browser.token.revoked` | A revoke of one token. |
+| `browser.tokens.revoked_all` | A revoke of all tokens. |
+| `browser.connection.opened` | A WebSocket connection with a valid token starts, or HTTP requests with a valid token arrive. |
+| `browser.connection.closed` | That WebSocket connection ends. |
+| `browser.connection.refused` | A request for the browser is refused. |
+
+Connection events exist for each token kind, also for the tokens of Browser
+Use services. So you see each connection to your browser. Later versions can
+add types: ignore a type that you do not know.
+
+## Event shape
+
+The cursor route and the webhook use the same shape:
+
+```json
+{
+  "id": "019ab3f2-7c1e-7a5e-8d4b-2f1f6a0c9e77",
+  "type": "browser.connection.refused",
+  "createdAt": "2026-11-30T10:00:00Z",
+  "browserId": "7c1e4c5a-0b0e-4a5e-8d4b-2f1f6a0c9e77",
+  "tokenId": "m.4f8a2c1e-1d0b-4b7e-9c0a-6f2e8d5b3a10",
+  "tokenKind": "customer",
+  "tokenScopes": ["browser:read"],
+  "actor": null,
+  "request": null,
+  "connection": {
+    "id": "c0a8012f-5d3e",
+    "ip": "198.51.100.9",
+    "userAgent": "Mozilla/5.0 ...",
+    "protocol": "websocket",
+    "reason": "ip_not_allowed",
+    "count": 3,
+    "durationMs": null,
+    "deniedCommands": null
+  }
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `id` | The ID of the event. Use it to drop a repeat. |
+| `type` | A type of the table above. |
+| `createdAt` | The time of the event. |
+| `browserId` | The browser. |
+| `tokenId` | The public ID of the token. It is `null` for `browser.tokens.revoked_all` and for a refusal with no valid token. |
+| `tokenKind` | `customer`, `viewer`, or `system`; or `null`. |
+| `tokenScopes` | The [scopes](/cloud/browser/token-scopes) of the token, or `null`. |
+| `actor` | For a token event: `type` (`api_key`, `user`, or `service`), `id`, and `label`. |
+| `request` | For a token event: `id` (the `X-Request-ID` of the API call), `ip`, and `userAgent`. |
+| `connection` | For a connection event: the fields below. |
+
+| Field of `connection` | Meaning |
+|-----------------------|---------|
+| `id` | The ID of the connection. `opened` and `closed` of one connection have the same ID. It is `null` for a joined event. |
+| `ip` | The client address. It is `null` for a connection of a Browser Use service and for a summary event. |
+| `userAgent` | The `User-Agent` header, at most 256 characters. |
+| `protocol` | `websocket` or `http`. |
+| `reason` | Why the connection was refused or closed. See the lists below. |
+| `count` | The number of requests that a joined event stands for; else 1. |
+| `durationMs` | For `closed`: the life of the connection. |
+| `deniedCommands` | For `closed` of a read connection: the number of CDP commands that were refused. |
+
+Values of `reason`:
+
+- For `refused`: `token_missing`, `token_invalid`, `token_expired`,
+  `token_revoked`, `ip_not_allowed`, `scope_denied`, `connection_limit`,
+  `read_unavailable`, `many_refusals`.
+- For `closed`: `client_closed`, `browser_closed`, `token_revoked`,
+  `token_expired`, `browser_stopped`, `service_unavailable`,
+  `protocol_violation`.
+
+An event never holds a token, a URL query, or a path.
+
+## Read events with a cursor
+
+<CodeGroup>
+```python Python
+cursor = None
+while True:
+    page = client.browsers.list_access_events(browser.id, limit=100, cursor=cursor)
+    for event in page.items:
+        handle(event)
+    cursor = page.next_cursor
+    if not page.has_more:
+        break
+# Keep `cursor`. The next poll with it returns only later events.
+```
+```typescript TypeScript
+let cursor: string | null = null;
+while (true) {
+  const page = await client.browsers.listAccessEvents(browser.id, { limit: 100, cursor });
+  for (const event of page.items) handle(event);
+  cursor = page.nextCursor;
+  if (!page.hasMore) break;
+}
+// Keep `cursor`. The next poll with it returns only later events.
+```
+</CodeGroup>
+
+- `limit` is 1 to 100. The default is 50.
+- With no `cursor`, the list starts at the first stored event.
+- The order is the order in which Browser Use stored the events. A poll that
+  continues at `nextCursor` reads each event one time and skips none.
+- The order is not `createdAt`. A connection event is stored some seconds
+  after its `createdAt`, so `createdAt` can go back from one item to the next.
+- With `hasMore: false`, the answer still has `nextCursor`. It is `null` only
+  when the browser has no event.
+- The route also answers for a stopped browser. Browser Use keeps an event for
+  90 days.
+
+## Joined events
+
+Browser Use joins equal events, so that a flood of requests cannot flood your
+event list or your webhook. A joined event has `count` above 1.
+
+- **HTTP requests.** HTTP requests with a valid token make one `opened` event
+  with `protocol: "http"` for a token in 60 seconds. They make no `closed`
+  event.
+- **Many connections.** One token gets separate events for 60 connections in
+  a minute. The rest of that minute is one `opened` event with `count` and no
+  `connection.id`.
+- **Refusals.** Equal refusals inside 60 seconds are one event. Refusals are
+  equal when the browser, the reason, the address, and the token are the same.
+- **Many refusals.** Above 20 `refused` events for a browser in a minute, the
+  rest is one event with the reason `many_refusals`, `count`, and no address.
+  Requests with no valid token and requests with a valid token have separate
+  counts. So cheap requests with no token cannot hide the refusal of a stolen
+  token.
+
+## Limits
+
+- A connection event is in the list some seconds after the connection.
+- In rare cases Browser Use can lose a connection event, such as when a
+  server stops with an error. A lost event never changes access. Token events
+  are not lost: a token is never live without its `browser.token.created`
+  event.
+- Browser Use remembers a revoked token for 120 seconds and a limited number
+  of expired tokens. A later use of such a token has the reason
+  `token_invalid` and `tokenId: null`.
+- A request for a browser ID that does not exist makes no event.
+
+## Webhook
+
+A [webhook](/cloud/guides/webhooks) can receive each access event of the
+project. Turn on **Browser access events** for the webhook in the dashboard. A
+webhook without this switch gets no access event.
+
+A delivery has the same envelope as each other webhook event. `payload` is the
+event of this page with no change:
+
+```json
+{
+  "type": "browser.connection.refused",
+  "timestamp": "2026-11-30T10:00:03Z",
+  "payload": {
+    "id": "019ab3f2-7c1e-7a5e-8d4b-2f1f6a0c9e77",
+    "type": "browser.connection.refused",
+    "...": "the other fields of the event"
+  }
+}
+```
+
+Verify each delivery with the
+[signature check](/cloud/guides/webhooks#signature-verification) of the
+webhook guide. The check is the same for each event type.
+
+- **Repeats.** A receiver can get an event 2 times. Use `payload.id` to drop
+  a repeat.
+- **Retries.** Browser Use makes up to 5 attempts for a delivery. The answers
+  `400`, `401`, `403`, `404`, and `410` end the delivery.
+- **Gaps.** After the last attempt, the event is still in the cursor route for
+  90 days. A receiver that was down reads the gap there.
+- **Rate.** A project gets at most 600 access events in a minute by webhook.
+  Later events arrive in a later minute. An event that waited for more than 1
+  hour does not go to the webhook. It stays in the cursor route.

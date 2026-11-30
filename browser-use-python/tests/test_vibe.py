@@ -6,8 +6,10 @@ has a corresponding SDK method.
 
 from __future__ import annotations
 
+import importlib
 import inspect
 import json
+import re
 import typing
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
@@ -129,6 +131,11 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("get", "/browsers/{session_id}"): ("browsers", "get"),
     ("patch", "/browsers/{session_id}"): ("browsers", "stop"),
     ("get", "/browsers/{session_id}/downloads"): ("browsers", "downloads"),
+    ("post", "/browsers/{session_id}/access-tokens"): ("browsers", "create_access_token"),
+    ("get", "/browsers/{session_id}/access-tokens"): ("browsers", "list_access_tokens"),
+    ("delete", "/browsers/{session_id}/access-tokens/{token_id}"): ("browsers", "revoke_access_token"),
+    ("post", "/browsers/{session_id}/access-tokens/revoke-all"): ("browsers", "revoke_all_access_tokens"),
+    ("get", "/browsers/{session_id}/access-events"): ("browsers", "list_access_events"),
     ("get", "/browsers/{session_id}/proxy"): ("browsers", "get_proxy"),
     ("patch", "/browsers/{session_id}/proxy"): ("browsers", "update_proxy"),
     # network policies
@@ -336,6 +343,20 @@ class TestV3Coverage:
             assert inspect.iscoroutinefunction(method), (
                 f"{cls.__name__}.{method_name} should be async"
             )
+
+
+@pytest.mark.parametrize(("spec_path", "version"), [(_V2_SPEC, "v2"), (_V3_SPEC, "v3")])
+def test_v2_and_v3_have_no_browser_token_api(spec_path: Path, version: str) -> None:
+    browsers = importlib.import_module(f"browser_use_sdk.{version}.resources.browsers")
+    token_name = re.compile(r"access[-_]?(token|event)", re.IGNORECASE)
+
+    names = [
+        *_load_spec(spec_path)["paths"],
+        *vars(browsers.Browsers),
+        *vars(browsers.AsyncBrowsers),
+    ]
+
+    assert [name for name in names if token_name.search(name)] == []
 
 
 class TestV4Coverage:

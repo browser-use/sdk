@@ -830,6 +830,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/browsers/{session_id}/access-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Access Tokens
+         * @description Lists the live tokens of a browser without their secret values. The list has no pages. Needs the key scope v4:browser-tokens:read. This route answers 404 while the feature is off.
+         */
+        get: operations["list_browser_access_tokens_browsers__session_id__access_tokens_get"];
+        put?: never;
+        /**
+         * Create Browser Access Token
+         * @description Makes an access token for a running browser. Only this answer shows token, cdpUrl, and liveUrl. Without ttlSeconds, the token is valid until the browser stops. A browser has at most 32 live tokens of the kind customer. Needs the key scope v4:browser-tokens:create. This route answers 404 while the feature is off.
+         */
+        post: operations["create_browser_access_token_browsers__session_id__access_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Browser Access Token
+         * @description Revokes one token and closes its open connections. The edge closes the open connections inside 2 seconds in the normal case. effectiveBy is the latest time, or null while Browser Use still retries the revoke. Needs the key scope v4:browser-tokens:delete. This route answers 404 while the feature is off.
+         */
+        delete: operations["revoke_browser_access_token_browsers__session_id__access_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke All Browser Access Tokens
+         * @description Revokes each customer token and each viewer token of a browser and closes their open connections. The edge closes the open connections inside 2 seconds in the normal case. effectiveBy is the latest time, or null while Browser Use still retries the revoke. Needs the key scope v4:browser-tokens:delete. This route answers 404 while the feature is off.
+         */
+        post: operations["revoke_all_browser_access_tokens_browsers__session_id__access_tokens_revoke_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Access Events
+         * @description Lists the access events of a browser in the order in which Browser Use stored them. A poll continues at nextCursor and reads each event one time. The route also answers for a stopped browser. Browser Use keeps an event for 90 days. Needs the key scope v4:browser-tokens:read. This route answers 404 while the feature is off.
+         */
+        get: operations["list_browser_access_events_browsers__session_id__access_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profiles": {
         parameters: {
             query?: never;
@@ -2766,6 +2850,146 @@ export interface components {
              * @default Network policy not found
              */
             detail: string;
+        };
+        /**
+         * BrowserTokenScope
+         * @description browser:read permits watch only. browser:write permits full control and includes browser:read.
+         * @enum {string}
+         */
+        BrowserTokenScope: "browser:read" | "browser:write";
+        /** CreateBrowserAccessTokenRequest */
+        CreateBrowserAccessTokenRequest: {
+            /** @description Printable ASCII label for the token list. */
+            label?: string;
+            /** @description Life of the token in seconds. Absent: valid until the browser stops. */
+            ttlSeconds?: number;
+            /**
+             * @description Close the open connections of the token when it expires. Else expiry stops only new connections.
+             * @default false
+             */
+            closeConnectionsOnExpiry: boolean;
+            /** @description Token scopes. Absent: browser:write. */
+            scopes?: components["schemas"]["BrowserTokenScope"][];
+            /** @description Public IPv4 or IPv6 addresses or CIDR ranges that can connect with the token. Absent: each address can connect. */
+            allowedCidrs?: string[];
+        };
+        /** BrowserAccessTokenCreated */
+        BrowserAccessTokenCreated: {
+            /** @description Public ID for the list and the revoke; not a secret. */
+            id: string;
+            /** @description Secret token. It appears only in this answer. */
+            token: string;
+            /** @description CDP URL with the token in the query. */
+            cdpUrl: string;
+            /** @description CDP URL with no token, for a client that sends Authorization: Bearer <token>. */
+            cdpBaseUrl: string;
+            /** @description Live view URL with the token; null when the project hides the live view. */
+            liveUrl: string | null;
+            label: string | null;
+            /** @description customer, viewer, or system. */
+            kind: string;
+            /** @description Token scopes in sorted order: browser:read, browser:write. */
+            scopes: string[];
+            /** @description IP allow list in CIDR form; null when each address can connect. */
+            allowedCidrs: string[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description End of the token; null when it is valid until the browser stops. */
+            expiresAt: string | null;
+            /** @description Effective value; true when the API key has an expiry. */
+            closeConnectionsOnExpiry: boolean;
+        };
+        /** BrowserAccessTokenItem */
+        BrowserAccessTokenItem: {
+            /** @description Public ID of the token. */
+            id: string;
+            label: string | null;
+            /** @description customer, viewer, or system. */
+            kind: string;
+            /** @description Token scopes in sorted order: browser:read, browser:write. */
+            scopes: string[];
+            /** @description IP allow list in CIDR form; null when each address can connect. */
+            allowedCidrs: string[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description End of the token; null when it is valid until the browser stops. */
+            expiresAt: string | null;
+            /** @description Effective value; true when the API key has an expiry. */
+            closeConnectionsOnExpiry: boolean;
+            /** @description Time of the last browser.connection.opened event of the token. */
+            lastUsedAt: string | null;
+        };
+        /** BrowserAccessTokenList */
+        BrowserAccessTokenList: {
+            items: components["schemas"]["BrowserAccessTokenItem"][];
+        };
+        /** BrowserAccessTokenRevoked */
+        BrowserAccessTokenRevoked: {
+            /** @description Time by which the edge closes each connection of the token, or null while Browser Use still retries the revoke. */
+            effectiveBy: string | null;
+        };
+        /** BrowserAccessEventActor */
+        BrowserAccessEventActor: {
+            /** @description api_key, user, or service. */
+            type: string;
+            id: string | null;
+            label: string | null;
+        };
+        /** BrowserAccessEventRequest */
+        BrowserAccessEventRequest: {
+            /** @description X-Request-ID of the API call. */
+            id: string | null;
+            ip: string | null;
+            userAgent: string | null;
+        };
+        /** BrowserAccessEventConnection */
+        BrowserAccessEventConnection: {
+            /** @description ID of the connection at the edge; null for a joined event. */
+            id: string | null;
+            /** @description Client address, only when the edge trusts it. */
+            ip: string | null;
+            userAgent: string | null;
+            /** @description websocket or http. */
+            protocol: string;
+            /** @description Why the edge refused or closed the connection, such as ip_not_allowed or token_revoked. */
+            reason: string | null;
+            /** @description Number of requests that a joined event stands for; else 1. */
+            count: number;
+            /** @description Life of a closed connection. */
+            durationMs: number | null;
+            /** @description Number of CDP commands that the filter refused on a closed read connection. */
+            deniedCommands: number | null;
+        };
+        /** BrowserAccessEventItem */
+        BrowserAccessEventItem: {
+            /**
+             * Format: uuid
+             * @description ID of the event; a receiver uses it to drop a repeat.
+             */
+            id: string;
+            /** @description Event type, such as browser.token.created or browser.connection.refused; later versions can add types. */
+            type: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            browserId: string;
+            tokenId: string | null;
+            tokenKind: string | null;
+            tokenScopes: string[] | null;
+            /** @description Set for a token event. */
+            actor: components["schemas"]["BrowserAccessEventActor"] | null;
+            /** @description Set for a token event. */
+            request: components["schemas"]["BrowserAccessEventRequest"] | null;
+            /** @description Set for a connection event. */
+            connection: components["schemas"]["BrowserAccessEventConnection"] | null;
+        };
+        /** BrowserAccessEventList */
+        BrowserAccessEventList: {
+            items: components["schemas"]["BrowserAccessEventItem"][];
+            /** @description Position after the last item; null only when the browser has no event. */
+            nextCursor: string | null;
+            /** @description True when a later event exists now. */
+            hasMore: boolean;
         };
     };
     responses: never;
@@ -4962,6 +5186,320 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_browser_access_tokens_browsers__session_id__access_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenList"];
+                };
+            };
+            /** @description `insufficient_scope`, `api_key_required`, or `browser_access_denied` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_not_found`, or the feature is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_stopped`, `browser_protected`, or `token_control_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `token_service_unavailable`; the answer has Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_browser_access_token_browsers__session_id__access_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeat with the same key and the same body returns the same token, with the header Idempotent-Replayed: true. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateBrowserAccessTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenCreated"];
+                };
+            };
+            /** @description `insufficient_scope`, `api_key_required`, or `browser_access_denied` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_not_found`, or the feature is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_stopped`, `browser_protected`, `token_control_unavailable`, `idempotency_key_reused`, or `token_ended` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `token_limit_reached`, or the rate limit of the project */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `token_service_unavailable`; the answer has Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_browser_access_token_browsers__session_id__access_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenRevoked"];
+                };
+            };
+            /** @description `insufficient_scope`, `api_key_required`, or `browser_access_denied` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_not_found` or `token_not_found`, or the feature is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_stopped`, `browser_protected`, `token_control_unavailable`, or `token_not_revocable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `token_service_unavailable`; the answer has Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_all_browser_access_tokens_browsers__session_id__access_tokens_revoke_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenRevoked"];
+                };
+            };
+            /** @description `insufficient_scope`, `api_key_required`, or `browser_access_denied` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_not_found`, or the feature is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_stopped`, `browser_protected`, or `token_control_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `token_service_unavailable`; the answer has Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_browser_access_events_browsers__session_id__access_events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description A nextCursor value of an earlier answer. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessEventList"];
+                };
+            };
+            /** @description `insufficient_scope`, `api_key_required`, or `browser_access_denied` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_not_found`, or the feature is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `browser_protected` or `token_control_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description `token_service_unavailable`; the answer has Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

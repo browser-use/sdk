@@ -70,6 +70,15 @@ export interface HttpClientOptions {
 
 const MAX_RETRY_AFTER_MS = 10_000;
 const SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached";
+const TOKEN_LIMIT_CODE = "token_limit_reached";
+
+async function errorJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
 
 export class HttpClient {
   private readonly apiKey: string;
@@ -201,8 +210,11 @@ export class HttpClient {
 
         // GETs are safe to replay after a temporary upstream failure. Writes
         // retain only the existing 429 retry: a 5xx may follow a successful write.
+        // A browser at its token limit stays there until a revoke, so that 429 is final.
+        let errorBody = response.status === 429 ? await errorJson(response) : undefined;
+        const tokenLimit = (errorBody as { code?: unknown } | null | undefined)?.code === TOKEN_LIMIT_CODE;
         const shouldRetry =
-          (response.status === 429 ||
+          ((response.status === 429 && !tokenLimit) ||
             (isGet && [502, 503, 504].includes(response.status))) &&
           attempt < this.maxRetries;
         const delay = shouldRetry ? retryDelay(response, attempt) : undefined;
@@ -214,12 +226,7 @@ export class HttpClient {
           continue;
         }
 
-        let errorBody: unknown;
-        try {
-          errorBody = await response.json();
-        } catch {
-          /* ignore parse errors */
-        }
+        if (response.status !== 429) errorBody = await errorJson(response);
         const raw =
           typeof errorBody === "object" && errorBody !== null
             ? "message" in errorBody

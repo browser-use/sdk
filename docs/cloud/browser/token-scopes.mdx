@@ -1,0 +1,124 @@
+---
+title: Token scopes
+description: "Make a token that can only watch a browser, enforced by the server."
+icon: "shield-check"
+---
+
+A token scope says what the holder of one
+[access token](/cloud/browser/access-tokens) can do in the browser. Browser Use
+enforces it at the CDP URL, for a raw CDP connection and for the live view.
+
+| Token scope | Permits |
+|-------------|---------|
+| `browser:write` | Full control: each CDP command, each HTTP path, each port of the browser, and the live view with input. |
+| `browser:read` | Watch only: the screen stream, the tab list, and the URL and title of each tab. No input, no navigation, no script, no cookie, and no storage. |
+
+- The default is `["browser:write"]`.
+- `browser:write` includes `browser:read`. A token with both scopes has full
+  control.
+- The token of an API key in `cdpUrl` of `POST /api/v4/browsers` always has
+  `browser:write`.
+- An unknown scope name gets `422`.
+
+<Note>
+  A token scope is not a key scope. A key scope, such as
+  `v4:browser-tokens:create`, says which API key can manage tokens. See
+  [API key scopes](/cloud/browser/access-tokens#api-key-scopes).
+</Note>
+
+## Read tokens
+
+A read token is a token with `browser:read` and without `browser:write`.
+
+<CodeGroup>
+```python Python
+token = client.browsers.create_access_token(browser.id, scopes=["browser:read"])
+print(token.scopes)  # ["browser:read"]
+```
+```typescript TypeScript
+const token = await client.browsers.createAccessToken(browser.id, { scopes: ["browser:read"] });
+console.log(token.scopes); // ["browser:read"]
+```
+</CodeGroup>
+
+### Watch in the live view
+
+`liveUrl` of a read token has `readOnly=true`. The viewer shows the tab that
+the browser shows. The person who watches cannot click, type, or change the
+tab.
+
+`readOnly=true` is only a display mode of the viewer. The server enforces the
+scope: a read token cannot send input also when a person removes `readOnly`
+from the URL.
+
+### Watch over raw CDP
+
+A read connection accepts only these CDP commands. Each other command gets the
+CDP error `-32000` with `scope_denied` in `error.data.code`, and it does not
+reach the browser.
+
+| Command | Permitted parameters |
+|---------|----------------------|
+| `Browser.getVersion` | none |
+| `Target.getTargets` | none |
+| `Target.setDiscoverTargets` | `discover` |
+| `Target.getTargetInfo` | `targetId` of a page |
+| `Target.attachToTarget` | `targetId` of a page, and `flatten: true` |
+| `Target.detachFromTarget` | `sessionId` of this connection |
+| `Page.enable` | none |
+| `Page.startScreencast` | `format: "jpeg"`, `quality`, `maxWidth` and `maxHeight` (at most 2560), `everyNthFrame` |
+| `Page.screencastFrameAck` | `sessionId` |
+| `Page.stopScreencast` | none |
+
+A command with another parameter is refused. A read connection gets only these
+events: `Target.targetCreated`, `Target.targetDestroyed`,
+`Target.targetInfoChanged`, `Target.attachedToTarget`,
+`Target.detachedFromTarget`, `BrowserUse.activeTargetChanged`,
+`Page.screencastFrame`, `Page.screencastVisibilityChanged`,
+`Page.frameNavigated`, `Page.loadEventFired`, and `Page.domContentEventFired`.
+
+Other rules of a read connection:
+
+- **Pages only.** A read token sees only targets of the type `page`. It sees
+  no worker, no service worker, and no extension page.
+- **HTTP.** Only `GET` of `/json/version`, `/json/list`, and `/json`. Each
+  other path or method gets `403` with `scope_denied`.
+- **Ports.** Only the CDP port. Each other port of the browser gets `403`
+  with `scope_denied`.
+- **Messages.** Only text messages of at most 64 KiB, with no compression.
+  A message that is not one valid CDP command closes the connection.
+- **Playwright and Puppeteer do not work with a read token.** They send
+  commands that a read connection refuses. Use the live view or a small CDP
+  client.
+
+### Limits
+
+| Limit | Value | Above the limit |
+|-------|-------|-----------------|
+| Open connections of one read token | 4 | `429` with `connection_limit` |
+| Open read connections of one browser | 8 | `429` with `connection_limit` |
+| New WebSocket connections of one limited token in a minute | 60 | `429` with `connection_limit` |
+| Attached sessions on one connection | 8 | CDP error `scope_denied` |
+| Screen streams on one connection | 1 | CDP error `scope_denied` |
+| Commands with no answer yet on one connection | 64 | CDP error `scope_denied` |
+| Messages in a second on one connection | 200 | The connection closes. |
+
+A limited token is a read token, or a token with an
+[IP allow list](/cloud/browser/ip-allow-list). The limits keep room for your
+automation: with each read connection open, a `browser:write` client still
+connects.
+
+### What a read token does not protect
+
+- The holder sees each thing that the screen shows.
+- The holder sees the URL and the title of each tab, also of a background
+  tab. A URL can hold a secret, such as a password reset link.
+- The holder sees the URL of each frame of a tab that it watches.
+- A screen stream uses CPU of the browser.
+
+### Browsers that do not support read connections
+
+A read connection needs a browser that started after the release of this
+feature. For an older browser, the create of a read token still answers `201`.
+Each connection with that token then gets `503` with `read_unavailable`. Start
+a new browser to use read tokens.

@@ -164,6 +164,11 @@ function v4EndpointToSdkMethod(
   if (method === "get" && path === "/browsers/{session_id}") return { resource: "browsers", method: "get" };
   if (method === "patch" && path === "/browsers/{session_id}") return { resource: "browsers", method: "stop" };
   if (method === "get" && path === "/browsers/{session_id}/downloads") return { resource: "browsers", method: "downloads" };
+  if (method === "post" && path === "/browsers/{session_id}/access-tokens") return { resource: "browsers", method: "createAccessToken" };
+  if (method === "get" && path === "/browsers/{session_id}/access-tokens") return { resource: "browsers", method: "listAccessTokens" };
+  if (method === "delete" && path === "/browsers/{session_id}/access-tokens/{token_id}") return { resource: "browsers", method: "revokeAccessToken" };
+  if (method === "post" && path === "/browsers/{session_id}/access-tokens/revoke-all") return { resource: "browsers", method: "revokeAllAccessTokens" };
+  if (method === "get" && path === "/browsers/{session_id}/access-events") return { resource: "browsers", method: "listAccessEvents" };
   if (method === "get" && path === "/browsers/{session_id}/proxy") return { resource: "browsers", method: "getProxy" };
   if (method === "patch" && path === "/browsers/{session_id}/proxy") return { resource: "browsers", method: "updateProxy" };
 
@@ -294,6 +299,18 @@ describe("V4 SDK coverage", () => {
 
   it("should have waitForCompletion() helper on runs", () => {
     expect(typeof client.runs.waitForCompletion).toBe("function");
+  });
+});
+
+describe.each([
+  { version: "v2" as const, client: new BrowserUseV2({ apiKey: "test" }) },
+  { version: "v3" as const, client: new BrowserUseV3({ apiKey: "test" }) },
+])("$version has no browser token API", ({ version, client }) => {
+  it("has no token route in the spec and no token method on browsers", () => {
+    const isTokenName = (name: string) => /access-?(token|event)/i.test(name);
+    expect(Object.keys(loadSpec(version).paths).filter(isTokenName)).toEqual([]);
+    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(client.browsers));
+    expect(methods.filter(isTokenName)).toEqual([]);
   });
 });
 

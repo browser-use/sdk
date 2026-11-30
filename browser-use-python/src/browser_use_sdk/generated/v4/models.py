@@ -1535,6 +1535,205 @@ class NetworkPolicyNotFoundError(BaseModel):
     detail: str | None = Field('Network policy not found', title='Detail')
 
 
+class BrowserTokenScope(Enum):
+    browser_read = 'browser:read'
+    browser_write = 'browser:write'
+
+
+class CreateBrowserAccessTokenRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    label: str | None = Field(
+        None,
+        description='Printable ASCII label for the token list.',
+        max_length=64,
+        pattern='^[ -~]*$',
+    )
+    ttl_seconds: int | None = Field(
+        None,
+        alias='ttlSeconds',
+        description='Life of the token in seconds. Absent: valid until the browser stops.',
+        ge=60,
+        le=86400,
+    )
+    close_connections_on_expiry: bool | None = Field(
+        False,
+        alias='closeConnectionsOnExpiry',
+        description='Close the open connections of the token when it expires. Else expiry stops only new connections.',
+    )
+    scopes: List[BrowserTokenScope] | None = Field(
+        None,
+        description='Token scopes. Absent: browser:write.',
+        max_length=2,
+        min_length=1,
+    )
+    allowed_cidrs: List[str] | None = Field(
+        None,
+        alias='allowedCidrs',
+        description='Public IPv4 or IPv6 addresses or CIDR ranges that can connect with the token. Absent: each address can connect.',
+        max_length=16,
+        min_length=1,
+    )
+
+
+class BrowserAccessTokenCreated(BaseModel):
+    id: str = Field(
+        ..., description='Public ID for the list and the revoke; not a secret.'
+    )
+    token: str = Field(..., description='Secret token. It appears only in this answer.')
+    cdp_url: str = Field(
+        ..., alias='cdpUrl', description='CDP URL with the token in the query.'
+    )
+    cdp_base_url: str = Field(
+        ...,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token, for a client that sends Authorization: Bearer <token>.',
+    )
+    live_url: str | None = Field(
+        ...,
+        alias='liveUrl',
+        description='Live view URL with the token; null when the project hides the live view.',
+    )
+    label: str | None = None
+    kind: str = Field(..., description='customer, viewer, or system.')
+    scopes: List[str] = Field(
+        ..., description='Token scopes in sorted order: browser:read, browser:write.'
+    )
+    allowed_cidrs: List[str] | None = Field(
+        ...,
+        alias='allowedCidrs',
+        description='IP allow list in CIDR form; null when each address can connect.',
+    )
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    expires_at: AwareDatetime | None = Field(
+        ...,
+        alias='expiresAt',
+        description='End of the token; null when it is valid until the browser stops.',
+    )
+    close_connections_on_expiry: bool = Field(
+        ...,
+        alias='closeConnectionsOnExpiry',
+        description='Effective value; true when the API key has an expiry.',
+    )
+
+
+class BrowserAccessTokenItem(BaseModel):
+    id: str = Field(..., description='Public ID of the token.')
+    label: str | None = None
+    kind: str = Field(..., description='customer, viewer, or system.')
+    scopes: List[str] = Field(
+        ..., description='Token scopes in sorted order: browser:read, browser:write.'
+    )
+    allowed_cidrs: List[str] | None = Field(
+        ...,
+        alias='allowedCidrs',
+        description='IP allow list in CIDR form; null when each address can connect.',
+    )
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    expires_at: AwareDatetime | None = Field(
+        ...,
+        alias='expiresAt',
+        description='End of the token; null when it is valid until the browser stops.',
+    )
+    close_connections_on_expiry: bool = Field(
+        ...,
+        alias='closeConnectionsOnExpiry',
+        description='Effective value; true when the API key has an expiry.',
+    )
+    last_used_at: AwareDatetime | None = Field(
+        ...,
+        alias='lastUsedAt',
+        description='Time of the last browser.connection.opened event of the token.',
+    )
+
+
+class BrowserAccessTokenList(BaseModel):
+    items: List[BrowserAccessTokenItem]
+
+
+class BrowserAccessTokenRevoked(BaseModel):
+    effective_by: AwareDatetime | None = Field(
+        ...,
+        alias='effectiveBy',
+        description='Time by which the edge closes each connection of the token, or null while Browser Use still retries the revoke.',
+    )
+
+
+class BrowserAccessEventActor(BaseModel):
+    type: str = Field(..., description='api_key, user, or service.')
+    id: str | None = None
+    label: str | None = None
+
+
+class BrowserAccessEventRequest(BaseModel):
+    id: str | None = Field(..., description='X-Request-ID of the API call.')
+    ip: str | None = None
+    user_agent: str | None = Field(..., alias='userAgent')
+
+
+class BrowserAccessEventConnection(BaseModel):
+    id: str | None = Field(
+        ..., description='ID of the connection at the edge; null for a joined event.'
+    )
+    ip: str | None = Field(
+        ..., description='Client address, only when the edge trusts it.'
+    )
+    user_agent: str | None = Field(..., alias='userAgent')
+    protocol: str = Field(..., description='websocket or http.')
+    reason: str | None = Field(
+        ...,
+        description='Why the edge refused or closed the connection, such as ip_not_allowed or token_revoked.',
+    )
+    count: int = Field(
+        ..., description='Number of requests that a joined event stands for; else 1.'
+    )
+    duration_ms: int | None = Field(
+        ..., alias='durationMs', description='Life of a closed connection.'
+    )
+    denied_commands: int | None = Field(
+        ...,
+        alias='deniedCommands',
+        description='Number of CDP commands that the filter refused on a closed read connection.',
+    )
+
+
+class BrowserAccessEventItem(BaseModel):
+    id: UUID = Field(
+        ..., description='ID of the event; a receiver uses it to drop a repeat.'
+    )
+    type: str = Field(
+        ...,
+        description='Event type, such as browser.token.created or browser.connection.refused; later versions can add types.',
+    )
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    browser_id: UUID = Field(..., alias='browserId')
+    token_id: str | None = Field(..., alias='tokenId')
+    token_kind: str | None = Field(..., alias='tokenKind')
+    token_scopes: List[str] | None = Field(..., alias='tokenScopes')
+    actor: BrowserAccessEventActor | None = Field(
+        ..., description='Set for a token event.'
+    )
+    request: BrowserAccessEventRequest | None = Field(
+        ..., description='Set for a token event.'
+    )
+    connection: BrowserAccessEventConnection | None = Field(
+        ..., description='Set for a connection event.'
+    )
+
+
+class BrowserAccessEventList(BaseModel):
+    items: List[BrowserAccessEventItem]
+    next_cursor: str | None = Field(
+        ...,
+        alias='nextCursor',
+        description='Position after the last item; null only when the browser has no event.',
+    )
+    has_more: bool = Field(
+        ..., alias='hasMore', description='True when a later event exists now.'
+    )
+
+
 class BrowserSessionItemView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",

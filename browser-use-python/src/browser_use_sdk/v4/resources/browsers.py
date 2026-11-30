@@ -5,6 +5,10 @@ from typing import TYPE_CHECKING, Any, Literal
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    BrowserAccessEventList,
+    BrowserAccessTokenCreated,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserDownloadListResponse,
     BrowserProxyView,
     BrowserSessionItemView,
@@ -94,6 +98,33 @@ def _build_proxy_body(
         body["customProxy"] = custom_proxy.model_dump(by_alias=True, exclude_none=True, mode="json")
     body.update(extra)
     return body or None
+
+
+def _build_access_token_body(
+    label: str | None,
+    ttl_seconds: int | None,
+    close_connections_on_expiry: bool | None,
+    scopes: list[str] | None,
+    allowed_cidrs: list[str] | None,
+    extra: dict[str, Any],
+) -> dict[str, Any] | None:
+    body: dict[str, Any] = {}
+    if label is not None:
+        body["label"] = label
+    if ttl_seconds is not None:
+        body["ttlSeconds"] = ttl_seconds
+    if close_connections_on_expiry is not None:
+        body["closeConnectionsOnExpiry"] = close_connections_on_expiry
+    if scopes is not None:
+        body["scopes"] = scopes
+    if allowed_cidrs is not None:
+        body["allowedCidrs"] = allowed_cidrs
+    body.update(extra)
+    return body or None
+
+
+def _idempotency_headers(idempotency_key: str | None) -> dict[str, str] | None:
+    return None if idempotency_key is None else {"Idempotency-Key": idempotency_key}
 
 
 class Browsers:
@@ -223,6 +254,71 @@ class Browsers:
             )
         )
 
+    def create_access_token(
+        self,
+        session_id: str | UUID,
+        *,
+        label: str | None = None,
+        ttl_seconds: int | None = None,
+        close_connections_on_expiry: bool | None = None,
+        scopes: list[str] | None = None,
+        allowed_cidrs: list[str] | None = None,
+        idempotency_key: str | None = None,
+        **extra: Any,
+    ) -> BrowserAccessTokenCreated:
+        """Create an access token for a browser; only this answer shows the token."""
+        body = _build_access_token_body(
+            label, ttl_seconds, close_connections_on_expiry, scopes, allowed_cidrs, extra
+        )
+        return BrowserAccessTokenCreated.model_validate(
+            self._http.request(
+                "POST",
+                f"/browsers/{session_id}/access-tokens",
+                json=body,
+                headers=_idempotency_headers(idempotency_key),
+            )
+        )
+
+    def list_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the access tokens of a browser, without the secret values."""
+        return BrowserAccessTokenList.model_validate(
+            self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    def revoke_access_token(
+        self, session_id: str | UUID, token_id: str
+    ) -> BrowserAccessTokenRevoked:
+        """Revoke one access token and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request(
+                "DELETE", f"/browsers/{session_id}/access-tokens/{token_id}"
+            )
+        )
+
+    def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each customer and viewer token of a browser and close their connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request(
+                "POST", f"/browsers/{session_id}/access-tokens/revoke-all"
+            )
+        )
+
+    def list_access_events(
+        self,
+        session_id: str | UUID,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> BrowserAccessEventList:
+        """List the access events of a browser in store order; continue at ``next_cursor``."""
+        return BrowserAccessEventList.model_validate(
+            self._http.request(
+                "GET",
+                f"/browsers/{session_id}/access-events",
+                params={"limit": limit, "cursor": cursor},
+            )
+        )
+
 
 class AsyncBrowsers:
     def __init__(self, http: AsyncHttpClient) -> None:
@@ -348,5 +444,70 @@ class AsyncBrowsers:
                     "cursor": cursor,
                     "includeUrls": include_urls,
                 },
+            )
+        )
+
+    async def create_access_token(
+        self,
+        session_id: str | UUID,
+        *,
+        label: str | None = None,
+        ttl_seconds: int | None = None,
+        close_connections_on_expiry: bool | None = None,
+        scopes: list[str] | None = None,
+        allowed_cidrs: list[str] | None = None,
+        idempotency_key: str | None = None,
+        **extra: Any,
+    ) -> BrowserAccessTokenCreated:
+        """Create an access token for a browser; only this answer shows the token."""
+        body = _build_access_token_body(
+            label, ttl_seconds, close_connections_on_expiry, scopes, allowed_cidrs, extra
+        )
+        return BrowserAccessTokenCreated.model_validate(
+            await self._http.request(
+                "POST",
+                f"/browsers/{session_id}/access-tokens",
+                json=body,
+                headers=_idempotency_headers(idempotency_key),
+            )
+        )
+
+    async def list_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the access tokens of a browser, without the secret values."""
+        return BrowserAccessTokenList.model_validate(
+            await self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    async def revoke_access_token(
+        self, session_id: str | UUID, token_id: str
+    ) -> BrowserAccessTokenRevoked:
+        """Revoke one access token and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request(
+                "DELETE", f"/browsers/{session_id}/access-tokens/{token_id}"
+            )
+        )
+
+    async def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each customer and viewer token of a browser and close their connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request(
+                "POST", f"/browsers/{session_id}/access-tokens/revoke-all"
+            )
+        )
+
+    async def list_access_events(
+        self,
+        session_id: str | UUID,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> BrowserAccessEventList:
+        """List the access events of a browser in store order; continue at ``next_cursor``."""
+        return BrowserAccessEventList.model_validate(
+            await self._http.request(
+                "GET",
+                f"/browsers/{session_id}/access-events",
+                params={"limit": limit, "cursor": cursor},
             )
         )

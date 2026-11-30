@@ -12,6 +12,12 @@ type BrowserSessionView = components["schemas"]["BrowserSessionView"];
 type BrowserSessionItemView = components["schemas"]["BrowserSessionItemView"];
 type BrowserSessionListResponse = components["schemas"]["BrowserSessionListResponse"];
 type BrowserDownloadListResponse = components["schemas"]["BrowserDownloadListResponse"];
+type BrowserAccessTokenCreated = components["schemas"]["BrowserAccessTokenCreated"];
+type BrowserAccessTokenList = components["schemas"]["BrowserAccessTokenList"];
+type BrowserAccessTokenRevoked = components["schemas"]["BrowserAccessTokenRevoked"];
+type BrowserAccessEventList = components["schemas"]["BrowserAccessEventList"];
+export type CreateAccessTokenBody = Partial<components["schemas"]["CreateBrowserAccessTokenRequest"]> &
+  Record<string, unknown>;
 export type CreateBrowserBody = Partial<components["schemas"]["CreateBrowserSessionRequest"]>;
 
 export interface BrowserListParams {
@@ -27,6 +33,17 @@ export interface BrowserDownloadsParams {
   limit?: number;
   cursor?: string | null;
   includeUrls?: boolean;
+}
+
+export interface CreateAccessTokenOptions {
+  /** A repeat with the same key and the same body returns the same token. */
+  idempotencyKey?: string;
+}
+
+export interface BrowserAccessEventsParams {
+  limit?: number;
+  /** The `nextCursor` of an earlier answer. */
+  cursor?: string | null;
 }
 
 export class Browsers {
@@ -74,6 +91,43 @@ export class Browsers {
   downloads(sessionId: string, params?: BrowserDownloadsParams): Promise<BrowserDownloadListResponse> {
     return this.http.get<BrowserDownloadListResponse>(
       `/browsers/${sessionId}/downloads`,
+      params as Record<string, unknown>,
+    );
+  }
+
+  /** Create an access token for a browser; only this answer shows the token. */
+  createAccessToken(
+    sessionId: string,
+    body?: CreateAccessTokenBody,
+    options?: CreateAccessTokenOptions,
+  ): Promise<BrowserAccessTokenCreated> {
+    return this.http.post<BrowserAccessTokenCreated>(
+      `/browsers/${sessionId}/access-tokens`,
+      body,
+      undefined,
+      options?.idempotencyKey == null ? undefined : { "Idempotency-Key": options.idempotencyKey },
+    );
+  }
+
+  /** List the access tokens of a browser, without the secret values. */
+  listAccessTokens(sessionId: string): Promise<BrowserAccessTokenList> {
+    return this.http.get<BrowserAccessTokenList>(`/browsers/${sessionId}/access-tokens`);
+  }
+
+  /** Revoke one access token and close its connections. */
+  revokeAccessToken(sessionId: string, tokenId: string): Promise<BrowserAccessTokenRevoked> {
+    return this.http.delete<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/${tokenId}`);
+  }
+
+  /** Revoke each customer and viewer token of a browser and close their connections. */
+  revokeAllAccessTokens(sessionId: string): Promise<BrowserAccessTokenRevoked> {
+    return this.http.post<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/revoke-all`);
+  }
+
+  /** List the access events of a browser in store order; continue at `nextCursor`. */
+  listAccessEvents(sessionId: string, params?: BrowserAccessEventsParams): Promise<BrowserAccessEventList> {
+    return this.http.get<BrowserAccessEventList>(
+      `/browsers/${sessionId}/access-events`,
       params as Record<string, unknown>,
     );
   }

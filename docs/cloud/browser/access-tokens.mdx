@@ -1,0 +1,279 @@
+---
+title: Access tokens
+description: "Give a person or a service its own token for one browser, and revoke it at any time."
+icon: "ticket"
+---
+
+An access token opens one browser over CDP or in the live view. The `cdpUrl` of
+`POST /api/v4/browsers` holds the token of your API key. With the token routes
+you make more tokens for the same browser, each with its own life,
+[scopes](/cloud/browser/token-scopes), and
+[IP allow list](/cloud/browser/ip-allow-list). You can revoke one token and
+keep the others.
+
+The token routes exist only in API V4. A browser from a V2 or V3 call works
+with them: use the same API key, with the V4 key scopes below.
+
+## Create a token
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+token = client.browsers.create_access_token(
+    browser.id,
+    label="support-alice",
+    ttl_seconds=900,
+    scopes=["browser:read"],
+    allowed_cidrs=["203.0.113.0/24"],
+    idempotency_key="support-alice-ticket-4211",
+)
+share(token.live_url)  # Only this answer shows the token.
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+const token = await client.browsers.createAccessToken(
+  browser.id,
+  {
+    label: "support-alice",
+    ttlSeconds: 900,
+    scopes: ["browser:read"],
+    allowedCidrs: ["203.0.113.0/24"],
+  },
+  { idempotencyKey: "support-alice-ticket-4211" },
+);
+share(token.liveUrl); // Only this answer shows the token.
+```
+```bash curl
+curl -X POST "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID/access-tokens" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Idempotency-Key: support-alice-ticket-4211" \
+  -H "Content-Type: application/json" \
+  -d '{"label":"support-alice","ttlSeconds":900,"scopes":["browser:read"],"allowedCidrs":["203.0.113.0/24"]}'
+```
+</CodeGroup>
+
+Each field is optional. A body with an unknown field gets `422`.
+
+| Field | Default | Limits |
+|-------|---------|--------|
+| `label` | none | At most 64 printable ASCII characters. |
+| `ttlSeconds` | Valid until the browser stops. | 60 to 86400. |
+| `closeConnectionsOnExpiry` | `false` | See [Token life](#token-life). |
+| `scopes` | `["browser:write"]` | `browser:read` or `browser:write`. See [Token scopes](/cloud/browser/token-scopes). |
+| `allowedCidrs` | Each address can connect. | 1 to 16 items. See [IP allow list](/cloud/browser/ip-allow-list). |
+
+An empty list in `scopes` or `allowedCidrs` gets `422`, so an empty list never
+means "no limit".
+
+The answer has these fields:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | The public ID for the list and the revoke. It is not a secret. |
+| `token` | The secret. Only this answer shows it. Browser Use stores only a hash. |
+| `cdpUrl` | The CDP URL with the token in the query. |
+| `cdpBaseUrl` | The CDP URL with no token. |
+| `liveUrl` | The live view URL with the token. It is `null` when the project hides the live view. |
+| `label`, `kind`, `scopes`, `allowedCidrs` | The settings of the token. `kind` is `customer` for a token that you make. |
+| `createdAt`, `expiresAt` | `expiresAt` is `null` when the token is valid until the browser stops. |
+| `closeConnectionsOnExpiry` | The effective value. |
+
+Treat `token`, `cdpUrl`, and `liveUrl` as secrets. Do not write them to logs.
+
+A browser has at most 32 live tokens of the kind `customer`. The next create
+gets `429` with the code `token_limit_reached`. The SDK does not retry this
+answer: revoke a token first.
+
+## Connect with a token
+
+A client that can set a header sends the token to `cdpBaseUrl`. Then the token
+is not in a URL:
+
+<CodeGroup>
+```python Python
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(
+        token.cdp_base_url,
+        headers={"Authorization": f"Bearer {token.token}"},
+    )
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const browser = await chromium.connectOverCDP(token.cdpBaseUrl, {
+  headers: { Authorization: `Bearer ${token.token}` },
+});
+```
+</CodeGroup>
+
+A web page and some CDP clients cannot set a header on a WebSocket. They use
+`cdpUrl` unchanged. A request with a header token and a query token is refused.
+
+Playwright and Puppeteer need a token with `browser:write`.
+
+## Token life
+
+A token belongs to one browser. It ends at the first of these events:
+
+- The browser stops.
+- The token expires (`ttlSeconds`).
+- You revoke it.
+- Its maker ends: the API key is deleted or expires.
+
+Expiry stops new connections. With `closeConnectionsOnExpiry: true`, expiry
+also closes the open connections of the token. The default is `false`, so a
+long automation does not stop at expiry.
+
+A token never lives longer than the API key that made it. When the API key has
+an expiry time, the token ends at that time and its connections close. The
+answer then shows `closeConnectionsOnExpiry: true`.
+
+## Repeat a create safely
+
+Send the header `Idempotency-Key` (1 to 255 printable ASCII characters) with a
+create. A repeat with the same key and the same body returns the same token
+with the same `id`. The answer has the header `Idempotent-Replayed: true`, and
+no second token exists.
+
+| Repeat | Answer |
+|--------|--------|
+| The same key, another body | `409` with `idempotency_key_reused` |
+| The same key, and the token ended by a revoke or by expiry | `409` with `token_ended` |
+
+So a late repeat cannot bring back access that you revoked. The key has an
+effect only for a call with an API key.
+
+## List tokens
+
+<CodeGroup>
+```python Python
+for item in client.browsers.list_access_tokens(browser.id).items:
+    print(item.id, item.kind, item.scopes, item.last_used_at)
+```
+```typescript TypeScript
+const { items } = await client.browsers.listAccessTokens(browser.id);
+for (const item of items) console.log(item.id, item.kind, item.scopes, item.lastUsedAt);
+```
+</CodeGroup>
+
+The list shows each live token of the browser without its secret. It has no
+pages. `kind` says who uses the token:
+
+| `kind` | Token |
+|--------|-------|
+| `customer` | A token of an API key, or a token that you made with the create route. |
+| `viewer` | A token of a live view in the dashboard. |
+| `system` | A token of a Browser Use service, such as an agent run. |
+
+`lastUsedAt` is the time of the last connection with the token. See
+[Access events](/cloud/browser/access-events).
+
+## Revoke tokens
+
+<CodeGroup>
+```python Python
+client.browsers.revoke_access_token(browser.id, token.id)
+client.browsers.revoke_all_access_tokens(browser.id)
+```
+```typescript TypeScript
+await client.browsers.revokeAccessToken(browser.id, token.id);
+await client.browsers.revokeAllAccessTokens(browser.id);
+```
+</CodeGroup>
+
+A revoke stops new connections and closes the open connections of the token.
+It is complete in 2 seconds in the normal case. If our token service is down,
+it is complete in 100 seconds.
+
+The answer has `effectiveBy`: the time by which each connection of the token
+is closed. `effectiveBy` is `null` while Browser Use still retries the revoke.
+This state has no time limit. If you get `null`, stop the browser when access
+must end now.
+
+- A revoke of all tokens ends each `customer` token and each `viewer` token.
+  It does not end the tokens of Browser Use services.
+- A revoke of one `viewer` token gets `409` with `token_not_revocable`. Only a
+  revoke of all tokens ends viewer tokens.
+- A revoke can end the token of your API key. The next
+  `GET /api/v4/browsers/{id}` with that key returns a new `cdpUrl`.
+
+## API key scopes
+
+The token routes need key scopes. A key scope says who can manage tokens. It
+is different from a [token scope](/cloud/browser/token-scopes), which says
+what the holder of one token can do in the browser.
+
+| Key scope | Permits |
+|-----------|---------|
+| `v4:browser-tokens:create` | Create a token. |
+| `v4:browser-tokens:read` | List the tokens, and read the access events. |
+| `v4:browser-tokens:delete` | Revoke one token, and revoke all tokens. |
+
+A key with `*:*:*` or `v4:*:*` has all 3. A key with only `v4:browsers:*` has
+none. A key scope does not limit the token scopes: a key with
+`v4:browser-tokens:create` can make a token with `browser:write`.
+
+## Errors
+
+A token route answers an error as `{"detail": "<text>", "code": "<code>"}`.
+Read `code`. The text can change.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUseError
+
+try:
+    client.browsers.create_access_token(browser.id)
+except BrowserUseError as error:
+    code = error.detail.get("code") if isinstance(error.detail, dict) else None
+```
+```typescript TypeScript
+import { BrowserUseError } from "browser-use-sdk/v4";
+
+try {
+  await client.browsers.createAccessToken(browser.id);
+} catch (error) {
+  if (!(error instanceof BrowserUseError)) throw error;
+  const code = (error.detail as { code?: string } | undefined)?.code;
+}
+```
+</CodeGroup>
+
+| Status | `code` | Cause |
+|--------|--------|-------|
+| 403 | `insufficient_scope` | The API key does not have the key scope. |
+| 403 | `api_key_required` | The project permits browser access only with an API key. |
+| 403 | `browser_access_denied` | The caller has no browser access. |
+| 404 | `browser_not_found` | No such browser in this project. |
+| 404 | `token_not_found` | No such token for this browser. |
+| 409 | `browser_stopped` | The browser stopped. Only the events route still answers. |
+| 409 | `browser_protected` | The browser uses agentic autofill. |
+| 409 | `token_not_revocable` | A revoke of one viewer token. |
+| 409 | `token_control_unavailable` | The browser started before this feature. |
+| 409 | `idempotency_key_reused` | The same `Idempotency-Key` with another body. |
+| 409 | `token_ended` | The token of this `Idempotency-Key` ended. |
+| 422 | none | A field is not valid. |
+| 429 | `token_limit_reached` | The browser has 32 live customer tokens. |
+| 429 | none | The rate limit of the project. |
+| 503 | `token_service_unavailable` | Our token service gives no answer. The answer has `Retry-After`. |
+
+The CDP URL answers a connection with a token as follows:
+
+| Answer | `code` | Cause |
+|--------|--------|-------|
+| HTTP `401` | none | No token, a wrong token, an expired token, or a revoked token. |
+| HTTP `403` | `ip_not_allowed` | The client address is not in the [IP allow list](/cloud/browser/ip-allow-list). |
+| HTTP `403` | `scope_denied` | The [token scopes](/cloud/browser/token-scopes) do not permit this port, path, or HTTP method. |
+| HTTP `429` | `connection_limit` | Too many connections with a limited token. |
+| HTTP `503` | `read_unavailable` | A read token, and the browser does not support read connections. |
+| CDP error `-32000` | `scope_denied` in `error.data.code` | The token scopes do not permit this CDP command. |

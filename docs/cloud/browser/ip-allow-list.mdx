@@ -1,0 +1,82 @@
+---
+title: IP allow list
+description: "Limit an access token to the network addresses that you list."
+icon: "network"
+---
+
+The IP allow list of an [access token](/cloud/browser/access-tokens) is the
+value of `allowedCidrs`. A connection with the token works only from an
+address in the list. A stolen token is then of no use from another network.
+
+<CodeGroup>
+```python Python
+token = client.browsers.create_access_token(
+    browser.id,
+    allowed_cidrs=["203.0.113.7", "203.0.113.0/24", "2001:db8:12::/48"],
+)
+print(token.allowed_cidrs)  # ["203.0.113.7/32", "203.0.113.0/24", "2001:db8:12::/48"]
+```
+```typescript TypeScript
+const token = await client.browsers.createAccessToken(browser.id, {
+  allowedCidrs: ["203.0.113.7", "203.0.113.0/24", "2001:db8:12::/48"],
+});
+console.log(token.allowedCidrs); // ["203.0.113.7/32", "203.0.113.0/24", "2001:db8:12::/48"]
+```
+</CodeGroup>
+
+With no `allowedCidrs`, each address can connect.
+
+## Rules for the list
+
+- Each item is an IPv4 or IPv6 address, or a range in CIDR form.
+- The answer shows each item in CIDR form with a lower case address. An
+  address with no prefix gets `/32` or `/128`.
+- The list has 1 to 16 items. If you need more, make a second token.
+- An item that breaks a rule below gets `422`.
+
+| Not valid | Example | Why |
+|-----------|---------|-----|
+| Host bits that are not 0 | `203.0.113.7/24` | A typing error must not open a wider range than you want. Write `203.0.113.0/24`. |
+| The prefix `/0` | `0.0.0.0/0` | Leave out `allowedCidrs` to permit each address. |
+| An IPv4-mapped IPv6 address | `::ffff:203.0.113.7` | Give the IPv4 form. |
+| An address that is not public | `10.0.0.0/8`, `127.0.0.1`, `100.64.0.0/10` | A client reaches the browser only from a public address. |
+
+A client can reach the browser over IPv4 or over IPv6. If your clients use
+both, list both ranges.
+
+## When the check runs
+
+Browser Use checks the client address at each connection with the token: each
+HTTP request and each WebSocket handshake. The address of an open connection
+cannot change, so one check is sufficient for a connection.
+
+The order is: token, then address, then
+[scope](/cloud/browser/token-scopes). A request with a wrong token gets `401`
+and learns nothing about the list.
+
+A connection from another address gets `403` with the code `ip_not_allowed`.
+It also makes a `browser.connection.refused`
+[access event](/cloud/browser/access-events) with the client address. So you
+see each use of a token from a wrong network.
+
+The list never changes after the create. To change it, make a new token and
+revoke the old one.
+
+## Live view
+
+The live viewer runs in the web browser of the person who watches. The
+connection goes from that web browser to the CDP URL. So the check uses the
+address of that person, not an address of Browser Use.
+
+- List the addresses of the people who watch, such as the range of your
+  office or your VPN.
+- The page of the viewer loads from each address. A person outside the list
+  sees the viewer with a text that the address is not allowed. The person sees
+  no screen of the browser.
+- Use `liveUrl` of the create answer unchanged.
+
+## Not included
+
+- The token of an API key in `cdpUrl` of `POST /api/v4/browsers` has no IP
+  allow list.
+- A project has no IP allow list for all its tokens.

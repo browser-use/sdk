@@ -189,6 +189,20 @@ describe("HttpClient retries", () => {
     },
   );
 
+  it("does not retry a 429 with the code token_limit_reached", async () => {
+    const body = { detail: "The browser has 32 live tokens", code: "token_limit_reached" };
+    const fetch = vi.fn<FetchLike>().mockImplementation(
+      async () => new Response(JSON.stringify(body), { status: 429, headers: { "Retry-After": "1" } }),
+    );
+    await expect(client(fetch).post("/browsers/id/access-tokens")).rejects.toMatchObject({
+      statusCode: 429,
+      message: body.detail,
+      detail: body,
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("adds positive jitter to the server delay", async () => {
     vi.mocked(Math.random).mockReturnValue(0.5);
     const fetch = vi.fn<FetchLike>()

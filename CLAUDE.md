@@ -64,7 +64,7 @@ task publish         # npm + pypi publish
 
 - **Every method with a request body MUST accept `**extra`** (Python) or spread extra fields (TS) for forward-compatibility. No exceptions.
 - **Both SDKs must stay in sync.** Same retry logic, same polling defaults (2s interval, 300s timeout), same terminal statuses, same backoff cap (10s). When changing behavior in one SDK, change both.
-- **Retry HTTP 429 for all methods, and 502/503/504 for GET only.** Honor integer-second `Retry-After` within the existing ten-second delay cap; surface longer waits and use normal backoff for other formats. Keep the retry count and up to 250ms jitter; timeout remains per attempt. Do not retry other 5xx.
+- **Retry HTTP 429 for all methods, and 502/503/504 for GET only.** Never retry a 429 with the code `token_limit_reached`: it stays until a revoke. Honor integer-second `Retry-After` within the existing ten-second delay cap; surface longer waits and use normal backoff for other formats. Keep the retry count and up to 250ms jitter; timeout remains per attempt. Do not retry other 5xx.
 - **Transport retries: GET only.** Retry network failures (refused/reset connections, DNS, connect timeout, a body cut off mid-read). Never retry other methods (a write may have reached the server), x402 or a custom fetch (may pay per request), read timeouts (they multiply the caller's timeout), TLS certificate failures or client-side errors. Never follow redirects.
 - **Every public method needs a docstring** (Python) or JSDoc (TS). One-liner, imperative style.
 - **Re-export all user-facing types** from top-level `__init__.py` / `index.ts`. Users should never need to import from `generated/` directly.

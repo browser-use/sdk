@@ -174,6 +174,23 @@ def test_zero_retries_sends_once(monkeypatch: pytest.MonkeyPatch, is_async: bool
 
 
 @pytest.mark.parametrize("is_async", [False, True])
+def test_token_limit_429_is_not_retried(monkeypatch: pytest.MonkeyPatch, is_async: bool) -> None:
+    requests: list[httpx.Request] = []
+    body = {"detail": "The browser has 32 live tokens", "code": "token_limit_reached"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(429, json=body, headers={"Retry-After": "1"})
+
+    with _replay(monkeypatch, is_async, handler) as (client, delays):
+        with pytest.raises(BrowserUseError, match="32 live tokens") as error:
+            _request(client, is_async, "POST")
+        assert error.value.detail == body
+        assert delays == []
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize("is_async", [False, True])
 @pytest.mark.parametrize("method,status", [
     ("POST", 500), ("POST", 502), ("POST", 503), ("POST", 504),
     ("PATCH", 503), ("DELETE", 503), ("GET", 500), ("GET", 401), ("GET", 404),

@@ -3,8 +3,11 @@ export type { BrowserUseOptions } from "./v4/client.js";
 
 export { Browsers } from "./v4/resources/browsers.js";
 export type {
+  BrowserAccessEventsParams,
   BrowserDownloadsParams,
   BrowserListParams,
+  CreateAccessTokenBody,
+  CreateAccessTokenOptions,
   CreateBrowserBody,
   UpdateBrowserProxyBody,
 } from "./v4/resources/browsers.js";
@@ -69,6 +72,17 @@ export type BrowserSessionListResponse = S["BrowserSessionListResponse"];
 export type BrowserSessionStatus = S["BrowserSessionStatus"];
 export type BrowserDownloadFile = S["BrowserDownloadFile"];
 export type BrowserDownloadListResponse = S["BrowserDownloadListResponse"];
+export type BrowserTokenScope = S["BrowserTokenScope"];
+export type CreateBrowserAccessTokenRequest = S["CreateBrowserAccessTokenRequest"];
+export type BrowserAccessTokenCreated = S["BrowserAccessTokenCreated"];
+export type BrowserAccessTokenItem = S["BrowserAccessTokenItem"];
+export type BrowserAccessTokenList = S["BrowserAccessTokenList"];
+export type BrowserAccessTokenRevoked = S["BrowserAccessTokenRevoked"];
+export type BrowserAccessEventActor = S["BrowserAccessEventActor"];
+export type BrowserAccessEventRequest = S["BrowserAccessEventRequest"];
+export type BrowserAccessEventConnection = S["BrowserAccessEventConnection"];
+export type BrowserAccessEventItem = S["BrowserAccessEventItem"];
+export type BrowserAccessEventList = S["BrowserAccessEventList"];
 
 export type NetworkPolicyCreateRequest = S["NetworkPolicyCreateRequest"];
 export type NetworkPolicyDomainList = S["NetworkPolicyDomainList"];

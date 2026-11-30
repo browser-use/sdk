@@ -37,10 +37,19 @@ def _clean_json(data: Any) -> Any:
     return data
 
 
-def _should_retry(method: str, status_code: int) -> bool:
-    return status_code == 429 or (
-        method.upper() == "GET" and status_code in _RETRY_GET_STATUSES
-    )
+def _should_retry(method: str, response: httpx.Response) -> bool:
+    if response.status_code == 429:
+        # A browser at its token limit stays there until a revoke, so that 429 is final.
+        return _error_code(response) != _TOKEN_LIMIT_CODE
+    return method.upper() == "GET" and response.status_code in _RETRY_GET_STATUSES
+
+
+def _error_code(response: httpx.Response) -> Any:
+    try:
+        body = response.json()
+    except Exception:
+        return None
+    return body.get("code") if isinstance(body, dict) else None
 
 
 # GET only: a write may have reached the server. Read timeouts are excluded so a hang fails after one timeout.
@@ -116,6 +125,7 @@ def _raise_for_status(response: httpx.Response) -> None:
 
 _MAX_RETRY_AFTER = 10.0
 _SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached"
+_TOKEN_LIMIT_CODE = "token_limit_reached"
 
 
 class SyncHttpClient:
@@ -160,7 +170,7 @@ class SyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     time.sleep(delay)
@@ -246,7 +256,7 @@ class AsyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     await asyncio.sleep(delay)
