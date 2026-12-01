@@ -78,7 +78,7 @@ state.
 | --- | --- | --- |
 | `BrowserUse.captchaSolverStarted` | The solver found a CAPTCHA and started to solve it. | `targetId`, `vendor`, `url`, `startedAt` |
 | `BrowserUse.captchaSolverFinished` | The solver stopped. `success` tells whether it solved the CAPTCHA. | `targetId`, `vendor`, `url`, `durationMs`, `finishedAt`, `success` |
-| `BrowserUse.captchaSolverStateChanged` | A command turned the solver on or off. | `enabled`, `changedAt` |
+| `BrowserUse.captchaSolverStateChanged` | A command changed the solver state. | `enabled`, `changedAt` |
 
 `targetId` is the CDP target ID of the tab, `vendor` is the CAPTCHA type such
 as `recaptcha`, and `url` is the page URL. `startedAt`, `finishedAt` and
@@ -107,8 +107,8 @@ Every CDP connection to the browser receives the events. They carry no
 WebSocket to the browser and read the events there. The WebSocket URL is the
 `cdpUrl` with `wss://` in place of `https://`.
 
-This example starts with the solver off, turns it on for one page, and waits
-for the result:
+This example needs a browser that you created with `"solveCaptchas": false`.
+It turns the solver on for one page, and waits for the result of that tab:
 
 <CodeGroup>
 ```python Python
@@ -124,6 +124,8 @@ async def main():
         browser = await p.chromium.connect_over_cdp(CDP_URL)
         page = browser.contexts[0].pages[0]
         cdp = await browser.new_browser_cdp_session()
+        tab = await page.context.new_cdp_session(page)
+        target_id = (await tab.send("Target.getTargetInfo"))["targetInfo"]["targetId"]
 
         await page.goto("https://www.google.com/recaptcha/api2/demo")
         await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": True})
@@ -131,7 +133,10 @@ async def main():
         async with asyncio.timeout(120):
             async for raw in events:
                 event = json.loads(raw)
-                if event.get("method") == "BrowserUse.captchaSolverFinished":
+                if (
+                    event.get("method") == "BrowserUse.captchaSolverFinished"
+                    and event["params"]["targetId"] == target_id
+                ):
                     print("solved:", event["params"]["success"])
                     break
 
@@ -144,21 +149,24 @@ import { chromium } from "playwright";
 
 const cdpUrl = process.env.BROWSER_USE_CDP_URL!;
 
+const browser = await chromium.connectOverCDP(cdpUrl);
+const page = browser.contexts()[0].pages()[0];
+const cdp = await browser.newBrowserCDPSession();
+const tab = await page.context().newCDPSession(page);
+const { targetInfo } = await tab.send("Target.getTargetInfo");
+
 const events = new WebSocket(cdpUrl.replace("https://", "wss://"));
 const finished = new Promise<{ success: boolean }>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("no CAPTCHA result")), 120_000);
   events.addEventListener("message", ({ data }) => {
     const event = JSON.parse(data);
     if (event.method !== "BrowserUse.captchaSolverFinished") return;
+    if (event.params.targetId !== targetInfo.targetId) return;
     clearTimeout(timer);
     resolve(event.params);
   });
 });
 await new Promise((resolve) => events.addEventListener("open", resolve));
-
-const browser = await chromium.connectOverCDP(cdpUrl);
-const page = browser.contexts()[0].pages()[0];
-const cdp = await browser.newBrowserCDPSession();
 
 await page.goto("https://www.google.com/recaptcha/api2/demo");
 await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: true });
@@ -177,7 +185,7 @@ WebSocket:
 ```typescript
 const session = await browser.target().createCDPSession();
 session.connection()!.on("BrowserUse.captchaSolverFinished", (params: any) => {
-  console.log("solved:", params.success);
+  console.log(params.targetId, "solved:", params.success);
 });
 ```
 
