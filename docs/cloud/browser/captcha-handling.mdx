@@ -9,7 +9,8 @@ standalone Cloud Browser sessions.
 
 For a standalone browser created with `POST /api/v4/browsers`, set
 `"solveCaptchas": false` to handle challenges yourself. This standalone-browser
-field is not currently part of V4 run `browserSettings`.
+field is not currently part of V4 run `browserSettings`. You can also
+[turn the solver on or off](#turn-the-solver-on-or-off) while the browser runs.
 
 The automatic solver handles **CAPTCHAs**. Cloudflare and other bot walls are handled by the browser's stealth layer and residential proxies, not by the CAPTCHA solver.
 
@@ -20,11 +21,164 @@ or residential proxy. That is separate from automatic CAPTCHA solver coverage.
 
 Stop driving the page, wait about 10 seconds, then inspect it again. Do not
 refresh, click the challenge, or replace the browser while the solver is
-working.
+working. To know exactly when the solver finishes,
+[listen for CAPTCHA events](#listen-for-captcha-events).
 
 CAPTCHA solving is not guaranteed. If the challenge remains, open the
 [live preview](/cloud/browser/live-preview) for human control. If the whole
 site is blocking the browser rather than showing a challenge, try a different
 [proxy country](/cloud/browser/proxies).
+
+## Turn the solver on or off
+
+The browser answers two custom CDP commands. Send them on the CDP connection
+that you already use. They need no API key.
+
+| Command | Params | Result |
+| --- | --- | --- |
+| `BrowserUse.setCaptchaSolverEnabled` | `{"enabled": true}` or `{"enabled": false}` | `{"enabled": <new state>}` |
+| `BrowserUse.getCaptchaSolverEnabled` | none | `{"enabled": <current state>}` |
+
+The switch applies to the whole browser: every open tab and every tab that
+opens later. `solveCaptchas` only sets the state that the browser starts with.
+
+<CodeGroup>
+```python Playwright (Python)
+cdp = browser.new_browser_cdp_session()
+
+cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": False})
+print(cdp.send("BrowserUse.getCaptchaSolverEnabled"))  # {'enabled': False}
+
+cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": True})
+```
+```typescript Playwright (TypeScript)
+const cdp = await browser.newBrowserCDPSession();
+
+await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: false });
+console.log(await cdp.send("BrowserUse.getCaptchaSolverEnabled" as any)); // { enabled: false }
+
+await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: true });
+```
+```json Raw CDP
+{"id": 1, "method": "BrowserUse.setCaptchaSolverEnabled", "params": {"enabled": false}}
+{"id": 2, "method": "BrowserUse.getCaptchaSolverEnabled"}
+{"id": 3, "method": "BrowserUse.setCaptchaSolverEnabled", "params": {"enabled": true}}
+```
+</CodeGroup>
+
+We recommend that you leave the solver on. Turn it off only when you must
+handle a challenge yourself, and turn it on again afterwards.
+
+## Listen for CAPTCHA events
+
+The browser sends a CDP event when the solver starts, finishes, or changes
+state.
+
+| Event | When | Params |
+| --- | --- | --- |
+| `BrowserUse.captchaSolverStarted` | The solver found a CAPTCHA and started to solve it. | `targetId`, `vendor`, `url`, `startedAt` |
+| `BrowserUse.captchaSolverFinished` | The solver stopped. `success` tells whether it solved the CAPTCHA. | `targetId`, `vendor`, `url`, `durationMs`, `finishedAt`, `success` |
+| `BrowserUse.captchaSolverStateChanged` | A command turned the solver on or off. | `enabled`, `changedAt` |
+
+`targetId` is the CDP target ID of the tab, `vendor` is the CAPTCHA type such
+as `recaptcha`, and `url` is the page URL. `startedAt`, `finishedAt` and
+`changedAt` are Unix times in milliseconds.
+
+```json
+{
+  "method": "BrowserUse.captchaSolverFinished",
+  "params": {
+    "targetId": "0929EC3DBE555510F336801681C43047",
+    "vendor": "recaptcha",
+    "url": "https://www.google.com/recaptcha/api2/demo",
+    "durationMs": 3181,
+    "finishedAt": 1796146381761,
+    "success": true
+  }
+}
+```
+
+A started event without a matching finished event for the same `targetId`
+means that the solver still works. Events are not replayed, so connect your
+listener before the action that can show a CAPTCHA.
+
+Every CDP connection to the browser receives the events. They carry no
+`sessionId`, so a Playwright `CDPSession` does not deliver them. Open a second
+WebSocket to the browser and read the events there. The WebSocket URL is the
+`cdpUrl` with `wss://` in place of `https://`.
+
+This example starts with the solver off, turns it on for one page, and waits
+for the result:
+
+<CodeGroup>
+```python Python
+import asyncio, json, os
+import websockets
+from playwright.async_api import async_playwright
+
+CDP_URL = os.environ["BROWSER_USE_CDP_URL"]
+
+async def main():
+    ws_url = CDP_URL.replace("https://", "wss://", 1)
+    async with websockets.connect(ws_url) as events, async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(CDP_URL)
+        page = browser.contexts[0].pages[0]
+        cdp = await browser.new_browser_cdp_session()
+
+        await page.goto("https://www.google.com/recaptcha/api2/demo")
+        await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": True})
+
+        async with asyncio.timeout(120):
+            async for raw in events:
+                event = json.loads(raw)
+                if event.get("method") == "BrowserUse.captchaSolverFinished":
+                    print("solved:", event["params"]["success"])
+                    break
+
+        await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": False})
+
+asyncio.run(main())
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const cdpUrl = process.env.BROWSER_USE_CDP_URL!;
+
+const events = new WebSocket(cdpUrl.replace("https://", "wss://"));
+const finished = new Promise<{ success: boolean }>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("no CAPTCHA result")), 120_000);
+  events.addEventListener("message", ({ data }) => {
+    const event = JSON.parse(data);
+    if (event.method !== "BrowserUse.captchaSolverFinished") return;
+    clearTimeout(timer);
+    resolve(event.params);
+  });
+});
+await new Promise((resolve) => events.addEventListener("open", resolve));
+
+const browser = await chromium.connectOverCDP(cdpUrl);
+const page = browser.contexts()[0].pages()[0];
+const cdp = await browser.newBrowserCDPSession();
+
+await page.goto("https://www.google.com/recaptcha/api2/demo");
+await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: true });
+
+console.log("solved:", (await finished).success);
+
+await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: false });
+events.close();
+await browser.close();
+```
+</CodeGroup>
+
+Puppeteer delivers the events on its connection, so it needs no second
+WebSocket:
+
+```typescript
+const session = await browser.target().createCDPSession();
+session.connection()!.on("BrowserUse.captchaSolverFinished", (params: any) => {
+  console.log("solved:", params.success);
+});
+```
 
 For a specific CAPTCHA or anti-bot issue, email [contact@browser-use.com](mailto:contact@browser-use.com).
