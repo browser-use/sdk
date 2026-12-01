@@ -118,6 +118,15 @@ from playwright.async_api import async_playwright
 
 CDP_URL = os.environ["BROWSER_USE_CDP_URL"]
 
+async def wait_for_result(events, target_id):
+    async for raw in events:
+        event = json.loads(raw)
+        if (
+            event.get("method") == "BrowserUse.captchaSolverFinished"
+            and event["params"]["targetId"] == target_id
+        ):
+            return event["params"]
+
 async def main():
     ws_url = CDP_URL.replace("https://", "wss://", 1)
     async with websockets.connect(ws_url) as events, async_playwright() as p:
@@ -129,18 +138,11 @@ async def main():
 
         await page.goto("https://www.google.com/recaptcha/api2/demo")
         await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": True})
-
-        async with asyncio.timeout(120):
-            async for raw in events:
-                event = json.loads(raw)
-                if (
-                    event.get("method") == "BrowserUse.captchaSolverFinished"
-                    and event["params"]["targetId"] == target_id
-                ):
-                    print("solved:", event["params"]["success"])
-                    break
-
-        await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": False})
+        try:
+            result = await asyncio.wait_for(wait_for_result(events, target_id), 120)
+            print("solved:", result["success"])
+        finally:
+            await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": False})
 
 asyncio.run(main())
 ```
@@ -171,13 +173,18 @@ await new Promise((resolve) => events.addEventListener("open", resolve));
 await page.goto("https://www.google.com/recaptcha/api2/demo");
 await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: true });
 
-console.log("solved:", (await finished).success);
-
-await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: false });
-events.close();
-await browser.close();
+try {
+  console.log("solved:", (await finished).success);
+} finally {
+  await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: false });
+  events.close();
+  await browser.close();
+}
 ```
 </CodeGroup>
+
+The example only disconnects from the browser. [Stop the
+browser](/cloud/api-v4/browsers/update-browser-session) when you finish.
 
 Puppeteer delivers the events on its connection, so it needs no second
 WebSocket:
