@@ -1,13 +1,26 @@
+import asyncio
 import copy
+import json
 import pickle
 from collections.abc import Callable
+from datetime import date, datetime, time as dt_time, timezone
 from unittest.mock import patch
+from uuid import UUID
 
 import httpx
 import pytest
 
-from browser_use_sdk import APIKeySpendLimitError, BrowserUseError
-from browser_use_sdk._core.http import SyncHttpClient, _clean_params
+from browser_use_sdk import (
+    APIKeySpendLimitError,
+    BrowserSessionStatus,
+    BrowserUseError,
+    ProxyCountryCode,
+    SessionSettings,
+    SkillCategory,
+)
+from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient, _clean_params
+from browser_use_sdk.v2.resources.browsers import Browsers
+from browser_use_sdk.v2.resources.skills import AsyncSkills
 from browser_use_sdk.v4.resources.runs import Runs
 from browser_use_sdk.v4.resources.sessions import Sessions
 
@@ -49,6 +62,108 @@ def test_clean_params_repeats_sequence_values() -> None:
         ("metadata", "env=prod"),
         ("pageSize", "10"),
         ("includeUrls", "false"),
+    ]
+
+
+def test_clean_params_serializes_enums_and_temporal_values() -> None:
+    ts = datetime(2026, 3, 15, 12, 30, tzinfo=timezone.utc)
+    cleaned = _clean_params(
+        {
+            "filterBy": BrowserSessionStatus.active,
+            "category": SkillCategory.e_commerce,
+            "fromDate": date(2026, 3, 1),
+            "after": ts,
+            "tags": (BrowserSessionStatus.stopped, True, None),
+        }
+    )
+    assert cleaned == {
+        "filterBy": "active",
+        "category": "e_commerce",
+        "fromDate": "2026-03-01",
+        "after": "2026-03-15T12:30:00+00:00",
+        "tags": ["stopped", "true"],
+    }
+
+    captured_url: httpx.URL | None = None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_url
+        captured_url = request.url
+        return httpx.Response(
+            200, json={"items": [], "totalItems": 0, "pageNumber": 1, "pageSize": 10}
+        )
+
+    client = _mock_client(handler)
+    try:
+        Browsers(client).list(filter_by=BrowserSessionStatus.active)  # type: ignore[arg-type]
+    finally:
+        client.close()
+
+    assert captured_url is not None
+    assert captured_url.params["filterBy"] == "active"
+
+
+def test_request_serializes_models_tuples_and_dates() -> None:
+    profile_id = UUID("00000000-0000-0000-0000-000000000042")
+    skill_id = "00000000-0000-0000-0000-000000000099"
+    payloads: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"success": True})
+
+    sync_client = _mock_client(handler)
+    try:
+        sync_client.request(
+            "POST",
+            "/tasks",
+            json={
+                "task": "check",
+                "sessionSettings": SessionSettings(profileId=profile_id),
+                "ids": (profile_id, ProxyCountryCode.de),
+                ProxyCountryCode.us: dt_time(9, 15),
+            },
+        )
+    finally:
+        sync_client.close()
+
+    async def run_async() -> None:
+        async_client = AsyncHttpClient("https://api.example.com", "test")
+        await async_client.close()
+        async_client._client = httpx.AsyncClient(
+            base_url="https://api.example.com",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            await AsyncSkills(async_client).execute_skill(
+                skill_id=skill_id,
+                parameters={
+                    "start_date": date(2026, 4, 1),
+                    "window": (dt_time(8, 0), dt_time(17, 0)),
+                },
+            )
+        finally:
+            await async_client.close()
+
+    asyncio.run(run_async())
+
+    assert payloads == [
+        {
+            "task": "check",
+            "sessionSettings": {
+                "profileId": str(profile_id),
+                "proxyCountryCode": "us",
+                "enableRecording": False,
+            },
+            "ids": [str(profile_id), "de"],
+            "us": "09:15:00",
+        },
+        {
+            "parameters": {
+                "start_date": "2026-04-01",
+                "window": ["08:00:00", "17:00:00"],
+            }
+        },
     ]
 
 
