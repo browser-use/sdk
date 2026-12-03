@@ -94,7 +94,7 @@ describe.skipIf(!envPath)("browser flow against a local Go stack", () => {
     const first = await client.auditEvents.list(filter);
     expect(first.items).toMatchObject([{ credentialId: filter.credentialId, type: "api.request" }]);
     expect(first.hasMore).toBe(true);
-    // The request of the first page is an event too, so a second page always exists.
+    // The earlier tests of this file made request events with this credential, so a second page exists.
     const second = await client.auditEvents.list({ ...filter, cursor: first.nextCursor });
     expect(second.items).toMatchObject([{ credentialId: filter.credentialId, type: "api.request" }]);
     expect(second.items[0].id).not.toBe(first.items[0].id);

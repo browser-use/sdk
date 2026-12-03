@@ -118,7 +118,7 @@ def test_audit_log_by_cursor_and_the_file_of_a_day(env: dict[str, Any], client: 
 
     first = page(None)
     assert first.has_more
-    # The request of the first page is an event too, so a second page always exists.
+    # The earlier tests of this file made request events with this credential, so a second page exists.
     assert page(first.next_cursor).items[0].id != first.items[0].id, "the cursor continues after the first page"
 
     file = client.audit_events.export(env["auditExportDay"])
