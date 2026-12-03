@@ -14,7 +14,7 @@ and we keep it for 400 days on every plan.
 | `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked` | A credential or one of its keys changes, with the dashboard user who did it | every credential |
 | `project.setting.changed` | A security setting of the project changes | the project |
 | `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
-| `api.request` | Each API call, written before the call runs: who, from where, which operation, which row | restricted credentials |
+| `api.request` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped | restricted credentials |
 | `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
 | `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, or a surface that does not accept the credential | restricted credentials |
 | `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
@@ -29,7 +29,7 @@ Good to know:
 - `access.denied` can arrive a short time after the `404`.
 - Repeated polls of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
 - A stream call has no `api.result`.
-- A call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
+- Another call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
 - A call with a key that matches no credential belongs to no project, so it is not in your log.
 - Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
 
@@ -76,8 +76,8 @@ Each event:
 }
 ```
 
-A cursor never skips an event, so a program that polls with the last
-`nextCursor` gets each event one time.
+A cursor never skips an event. A program that repeats a request after a lost
+answer gets the same events again, so use the event `id` to drop a repeat.
 
 ## Older days
 
@@ -107,5 +107,5 @@ cannot add one, so a stolen key cannot send your log somewhere else.
 
 - 400 days for every event, on every plan.
 - The `api.*` events are in the API for 30 days, and in the daily files after that. Every other event stays in the API.
-- EU events stay in the EU.
+- EU events stay in the EU. The [EU deployment guide](/cloud/eu-deployment) names the AWS audit metadata that can reach the US.
 - When you delete a project, its audit log is deleted with it.
