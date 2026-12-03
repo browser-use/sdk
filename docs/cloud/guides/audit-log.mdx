@@ -33,13 +33,14 @@ Good to know:
 
 ## Read the log
 
-`GET /api/v4/audit-events` returns the last 30 days, oldest first. It needs the
+`GET /api/v4/audit-events` returns the events oldest first: `api.request` and
+`api.result` of the last 30 days, and every other event of the last 400 days. It needs the
 permission `audit:read`, which no level and no wildcard gives: choose the
 template **Audit reader**, or add the permission by name. The log always shows
 the whole project, also for a credential with `own` access.
 
 ```bash
-curl -sS "https://api.browser-use.com/api/v4/audit-events?type=auth.failed&limit=100" \
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=auth.failed&limit=100" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{hasMore, nextCursor, count: (.items | length)}'
 ```
 
@@ -78,12 +79,13 @@ A cursor never skips an event, so a program that polls with the last
 
 ## Older days
 
-For a day older than 30 days, ask for the file of that day. The answer has a
+For `api.request` and `api.result` events older than 30 days, ask for the file
+of that day. The file holds only these 2 event types. The answer has a
 download URL that lives 300 seconds, the row count, and the SHA-256 of the
 file.
 
 ```bash
-curl -sS "https://api.browser-use.com/api/v4/audit-events/exports?day=2026-10-01" \
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events/exports?day=2026-10-01" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{day, rowCount, sha256, expiresInSeconds}'
 ```
 
@@ -102,6 +104,6 @@ cannot add one, so a stolen key cannot send your log somewhere else.
 ## Retention
 
 - 400 days for every event, on every plan.
-- `api.request` and `api.result` are in the API for 30 days, and in the daily files after that.
+- `api.request` and `api.result` are in the API for 30 days, and in the daily files after that. Every other event stays in the API.
 - EU events stay in the EU.
 - When you delete a project, its audit log is deleted with it.

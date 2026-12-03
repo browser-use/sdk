@@ -54,13 +54,13 @@ console.log(browser.id, browser.cdpUrl); // cdpUrl is null for a restricted key
 await client.browsers.stop(browser.id);
 ```
 ```bash curl
-browser=$(curl -sS https://api.browser-use.com/api/v4/browsers \
+browser=$(curl -sS --fail-with-body https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{}')
 echo "$browser" | jq '{id, cdpUrl, cdpBaseUrl}'
 
-curl -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$browser" | jq -r .id)" \
+curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$browser" | jq -r .id)" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}' | jq .status
@@ -141,16 +141,16 @@ console.log(connection.headers); // { Authorization: "Bearer bucdp_…" }
 await client.browsers.stop(browser.id);
 ```
 ```bash curl
-browser_id=$(curl -sS https://api.browser-use.com/api/v4/browsers \
+browser_id=$(curl -sS --fail-with-body https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" -d '{}' | jq -r .id)
 
-curl -sS "https://api.browser-use.com/api/v4/browsers/$browser_id/access-tokens" \
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/browsers/$browser_id/access-tokens" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"ttlSeconds": 120}' | jq '{token, cdpBaseUrl, expiresAt}'
 
-curl -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/$browser_id" \
+curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/$browser_id" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" -d '{"action":"stop"}' | jq .status
 ```
@@ -264,8 +264,8 @@ for a new one when you need it.
 
 **Share links.** A share link of a restricted key always ends: after 7 days by
 default, and after 30 days at most. Set `ttlSeconds` when you create it, and
-read `expiresAt` in the answer. A revoke of the key ends its share links. The
-key needs `shares:create`, which no template holds.
+read `expiresAt` in the answer. A revoke of the credential ends its share
+links. The key needs `shares:create`, which no template holds.
 
 <CodeGroup>
 ```python Python
