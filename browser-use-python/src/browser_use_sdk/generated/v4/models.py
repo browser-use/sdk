@@ -1285,12 +1285,12 @@ class SessionShareInfo(BaseModel):
         description='End of the link. Only a share with an owner credential has it.',
     )
     id: UUID = Field(..., title='Id')
-    share_token: str = Field(..., alias='shareToken', title='Sharetoken')
+    share_token: str | None = Field(None, alias='shareToken', title='Sharetoken')
     session_id: UUID = Field(..., alias='sessionId', title='Sessionid')
     is_active: bool = Field(..., alias='isActive', title='Isactive')
     view_count: int = Field(..., alias='viewCount', title='Viewcount')
     created_at: AwareDatetime = Field(..., alias='createdAt', title='Createdat')
-    share_url: str = Field(..., alias='shareUrl', title='Shareurl')
+    share_url: str | None = Field(None, alias='shareUrl', title='Shareurl')
 
 
 class SessionShareUpdateRequest(BaseModel):

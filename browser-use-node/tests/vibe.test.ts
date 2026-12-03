@@ -149,7 +149,6 @@ function v3EndpointToSdkMethod(
 }
 
 const v4NotInSdk = new Set([
-  "POST /browsers/{session_id}/files",
   "GET /stripe-link",
   "GET /sessions/{session_id}/cost-cap",
 ]);
@@ -165,6 +164,7 @@ function v4EndpointToSdkMethod(
   if (method === "get" && path === "/browsers/{session_id}") return { resource: "browsers", method: "get" };
   if (method === "patch" && path === "/browsers/{session_id}") return { resource: "browsers", method: "stop" };
   if (method === "get" && path === "/browsers/{session_id}/downloads") return { resource: "browsers", method: "downloads" };
+  if (method === "post" && path === "/browsers/{session_id}/files") return { resource: "browsers", method: "uploadUrl" };
   if (method === "get" && path === "/browsers/{session_id}/proxy") return { resource: "browsers", method: "getProxy" };
   if (method === "patch" && path === "/browsers/{session_id}/proxy") return { resource: "browsers", method: "updateProxy" };
 

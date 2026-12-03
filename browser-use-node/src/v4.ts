@@ -5,6 +5,14 @@ export { OAuthClientCredentials } from "./core/oauth.js";
 export type { OAuthClientCredentialsOptions } from "./core/oauth.js";
 export type { TokenProvider } from "./core/http.js";
 
+export { AuditEvents } from "./v4/resources/audit-events.js";
+export type {
+  AuditEvent,
+  AuditEventListParams,
+  AuditEventListResponse,
+  AuditExport,
+} from "./v4/resources/audit-events.js";
+
 export { Browsers } from "./v4/resources/browsers.js";
 export type {
   BrowserConnectBody,
@@ -13,6 +21,8 @@ export type {
   BrowserListParams,
   BrowserLiveLink,
   BrowserLiveLinkBody,
+  BrowserUploadUrl,
+  BrowserUploadUrlBody,
   CreateBrowserBody,
   CreateBrowserOptions,
   PlaywrightBrowserType,

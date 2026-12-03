@@ -2427,7 +2427,7 @@ export interface components {
              */
             id: string;
             /** Sharetoken */
-            shareToken: string;
+            shareToken?: string;
             /**
              * Sessionid
              * Format: uuid
@@ -2443,7 +2443,7 @@ export interface components {
              */
             createdAt: string;
             /** Shareurl */
-            shareUrl: string;
+            shareUrl?: string;
         };
         /** SessionShareUpdateRequest */
         SessionShareUpdateRequest: {
