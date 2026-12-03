@@ -50,11 +50,9 @@ def _connection(minted: dict[str, Any]) -> BrowserConnection:
 
 
 def _build_connect_body(
-    ttl_seconds: int | None, allowed_cidrs: list[str] | None, extra: dict[str, Any]
+    ttl_seconds: int, allowed_cidrs: list[str] | None, extra: dict[str, Any]
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {}
-    if ttl_seconds is not None:
-        body["ttlSeconds"] = ttl_seconds
+    body: dict[str, Any] = {"ttlSeconds": ttl_seconds}
     if allowed_cidrs is not None:
         body["allowedCidrs"] = allowed_cidrs
     body.update(extra)
@@ -204,11 +202,11 @@ class Browsers:
         self,
         session_id: str | UUID,
         *,
-        ttl_seconds: int | None = None,
+        ttl_seconds: int = 60,
         allowed_cidrs: list[str] | None = None,
         **extra: Any,
     ) -> BrowserConnection:
-        """Mint a short-lived access token (a single-use ticket for a restricted credential) and return the WebSocket URL and headers for a CDP client."""
+        """Mint an access token that a CDP client must use within ``ttl_seconds`` (a single-use ticket for a restricted credential), and return its WebSocket URL and headers."""
         body = _build_connect_body(ttl_seconds, allowed_cidrs, extra)
         return _connection(
             self._http.request("POST", f"/browsers/{session_id}/access-tokens", json=body)
@@ -371,11 +369,11 @@ class AsyncBrowsers:
         self,
         session_id: str | UUID,
         *,
-        ttl_seconds: int | None = None,
+        ttl_seconds: int = 60,
         allowed_cidrs: list[str] | None = None,
         **extra: Any,
     ) -> BrowserConnection:
-        """Mint a short-lived access token (a single-use ticket for a restricted credential) and return the WebSocket URL and headers for a CDP client."""
+        """Mint an access token that a CDP client must use within ``ttl_seconds`` (a single-use ticket for a restricted credential), and return its WebSocket URL and headers."""
         body = _build_connect_body(ttl_seconds, allowed_cidrs, extra)
         return _connection(
             await self._http.request("POST", f"/browsers/{session_id}/access-tokens", json=body)

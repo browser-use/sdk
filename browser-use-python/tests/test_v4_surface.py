@@ -273,10 +273,12 @@ def test_browsers_connect_over_cdp_gives_playwright_the_url_and_the_headers_of_a
     expected = [("wss://abc.cdp.example.com", {"Authorization": "Bearer bucdp_ticket"})]
     chromium, async_chromium = _FakeChromium(), _FakeAsyncChromium()
 
-    assert Browsers(FakeSyncHttp([_MINTED])).connect_over_cdp(chromium, SESSION_ID) == "browser"  # type: ignore[arg-type]
+    http = FakeSyncHttp([_MINTED])
+    assert Browsers(http).connect_over_cdp(chromium, SESSION_ID) == "browser"  # type: ignore[arg-type]
     assert asyncio.run(AsyncBrowsers(FakeAsyncHttp([_MINTED])).connect_over_cdp(async_chromium, SESSION_ID)) == "browser"  # type: ignore[arg-type]
 
     assert chromium.calls == expected and async_chromium.calls == expected
+    assert http.calls[0][2] == {"ttlSeconds": 60}, "the default life keeps a key with no restriction from a token with no end"
 
 
 _POLICY = {

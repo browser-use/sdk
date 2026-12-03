@@ -21,7 +21,7 @@ export interface CreateBrowserOptions {
 }
 
 export type BrowserConnectBody = {
-  /** Life of the ticket in seconds; a restricted credential gets 60 by default and 300 at most. */
+  /** Seconds in which the client must connect; the default is 60, and a restricted credential gets 300 at most. */
   ttlSeconds?: number;
   /** Client address ranges that can use the ticket, inside the ranges of the credential. */
   allowedCidrs?: string[];
@@ -79,11 +79,12 @@ export class Browsers {
     });
   }
 
-  /** Mint a short-lived access token (a single-use ticket for a restricted credential) and return the WebSocket URL and headers for a CDP client. */
+  /** Mint an access token that a CDP client must use within `ttlSeconds` (a single-use ticket for a restricted credential), and return its WebSocket URL and headers. */
   async connect(sessionId: string, body: BrowserConnectBody = {}): Promise<BrowserConnection> {
     const minted = await this.http.post<{ token: string; cdpBaseUrl: string; expiresAt: string }>(
       `/browsers/${sessionId}/access-tokens`,
-      body,
+      // Without a life, a key with no restriction gets a token that lives as long as the browser.
+      { ttlSeconds: 60, ...body },
     );
     return {
       url: minted.cdpBaseUrl.replace(/^http/, "ws"),

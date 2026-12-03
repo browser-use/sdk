@@ -216,7 +216,7 @@ it("browsers.connect mints a token and returns the WebSocket URL and the bearer 
 });
 
 it("browsers.connectOverCDP gives Playwright the URL and the headers of a new token", async () => {
-  const { http } = recordingHttp(MINTED);
+  const { http, seen } = recordingHttp(MINTED);
   const calls: unknown[] = [];
   const chromium = {
     connectOverCDP: async (url: string, options?: { headers?: Record<string, string> }) => {
@@ -226,5 +226,6 @@ it("browsers.connectOverCDP gives Playwright the URL and the headers of a new to
   };
 
   expect(await new Browsers(http).connectOverCDP(chromium, SESSION_ID)).toBe("browser");
+  expect(seen.body).toBe('{"ttlSeconds":60}');
   expect(calls).toEqual([["wss://abc.cdp.example.com", { headers: { Authorization: "Bearer bucdp_ticket" } }]]);
 });
