@@ -39,6 +39,18 @@ class BrowserLiveLink(BaseModel):
     live_url: str = Field(alias="liveUrl")
 
 
+class BrowserUploadUrl(BaseModel):
+    """A presigned form: POST ``fields`` and then the file as multipart form data to ``url``."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    url: str
+    method: str
+    fields: dict[str, str]
+    file_name: str = Field(alias="fileName")
+    expires_in: int = Field(alias="expiresIn")
+
+
 def _connection(minted: dict[str, Any]) -> BrowserConnection:
     base = minted["cdpBaseUrl"]
     return BrowserConnection(
@@ -294,6 +306,21 @@ class Browsers:
             self._http.request("PATCH", f"/browsers/{session_id}/proxy", json=body)
         )
 
+    def upload_url(
+        self,
+        session_id: str | UUID,
+        *,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        **extra: Any,
+    ) -> BrowserUploadUrl:
+        """Get a presigned form that uploads one file for the browser; the form expires after 120 seconds."""
+        body = {"fileName": file_name, "contentType": content_type, "sizeBytes": size_bytes, **extra}
+        return BrowserUploadUrl.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/files", json=body)
+        )
+
     def downloads(
         self,
         session_id: str | UUID,
@@ -459,6 +486,21 @@ class AsyncBrowsers:
         body = _build_proxy_body(mode, country, target, rotate, custom_proxy, extra)
         return BrowserProxyView.model_validate(
             await self._http.request("PATCH", f"/browsers/{session_id}/proxy", json=body)
+        )
+
+    async def upload_url(
+        self,
+        session_id: str | UUID,
+        *,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        **extra: Any,
+    ) -> BrowserUploadUrl:
+        """Get a presigned form that uploads one file for the browser; the form expires after 120 seconds."""
+        body = {"fileName": file_name, "contentType": content_type, "sizeBytes": size_bytes, **extra}
+        return BrowserUploadUrl.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/files", json=body)
         )
 
     async def downloads(

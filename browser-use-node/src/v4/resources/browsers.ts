@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import type { HttpClient } from "../../core/http.js";
-import type { components } from "../../generated/v4/types.js";
+import type { components, operations } from "../../generated/v4/types.js";
 
 type BrowserProxyUpdateRequest = components["schemas"]["BrowserProxyUpdateRequest"];
 type CustomProxy = components["schemas"]["CustomProxy"];
@@ -45,6 +45,11 @@ export interface BrowserLiveLink {
   liveUrl: string;
   [key: string]: unknown;
 }
+
+type BrowserFileOperation = operations["create_browser_session_file"];
+export type BrowserUploadUrlBody = BrowserFileOperation["requestBody"]["content"]["application/json"] & Record<string, unknown>;
+/** A presigned form: POST `fields` and then the file as multipart form data to `url`. */
+export type BrowserUploadUrl = BrowserFileOperation["responses"][200]["content"]["application/json"];
 
 /** The part of Playwright's `chromium` object that `connectOverCDP` uses. */
 export interface PlaywrightBrowserType<T> {
@@ -133,6 +138,11 @@ export class Browsers {
     body?: UpdateBrowserProxyBody,
   ): Promise<BrowserProxyView> {
     return this.http.patch<BrowserProxyView>(`/browsers/${sessionId}/proxy`, body);
+  }
+
+  /** Get a presigned form that uploads one file for the browser; the form expires after 120 seconds. */
+  uploadUrl(sessionId: string, body: BrowserUploadUrlBody): Promise<BrowserUploadUrl> {
+    return this.http.post<BrowserUploadUrl>(`/browsers/${sessionId}/files`, body);
   }
 
   /** List files the browser downloaded during the session. */

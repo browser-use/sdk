@@ -129,6 +129,7 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("get", "/browsers/{session_id}"): ("browsers", "get"),
     ("patch", "/browsers/{session_id}"): ("browsers", "stop"),
     ("get", "/browsers/{session_id}/downloads"): ("browsers", "downloads"),
+    ("post", "/browsers/{session_id}/files"): ("browsers", "upload_url"),
     ("get", "/browsers/{session_id}/proxy"): ("browsers", "get_proxy"),
     ("patch", "/browsers/{session_id}/proxy"): ("browsers", "update_proxy"),
     # network policies
@@ -191,7 +192,6 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
 }
 
 _V4_NOT_IN_SDK: Set[Tuple[str, str]] = {
-    ("post", "/browsers/{session_id}/files"),
     ("get", "/stripe-link"),
     ("get", "/sessions/{session_id}/cost-cap"),
 }
