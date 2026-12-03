@@ -96,7 +96,7 @@ def test_signs_a_client_assertion_that_the_token_endpoint_accepts(alg: str, key:
     body = json.loads(_decode(claims))
     assert (body["iss"], body["sub"], body["aud"]) == (CLIENT_ID, CLIENT_ID, ISSUER)
     assert body["iat"] >= before
-    assert body["exp"] - body["iat"] <= 60, "the token endpoint refuses an exp of more than 60 seconds after now"
+    assert body["exp"] - body["iat"] == 30, "the token endpoint refuses an exp of more than 60 seconds after its own now"
     assert isinstance(body["jti"], str) and body["jti"]
     verify(f"{header}.{claims}".encode(), _decode(signature))
     assert endpoint.api_headers[0]["Authorization"] == "Bearer token-1"
@@ -122,6 +122,24 @@ def test_caches_the_token_and_gets_a_new_one_60_seconds_before_the_end(monkeypat
     ]
     jti = [json.loads(_decode(form["client_assertion"].split(".")[1]))["jti"] for form in endpoint.forms]
     assert len(jti) == 2 and jti[0] != jti[1]
+
+
+def test_concurrent_calls_share_one_token_request() -> None:
+    endpoint = _Endpoint()
+    auth = OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer=ISSUER)
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0)
+        return endpoint(request)
+
+    async def call_twice() -> None:
+        async with httpx.AsyncClient(auth=auth, transport=httpx.MockTransport(slow)) as client:
+            await asyncio.gather(client.get("https://api.example.com/a"), client.get("https://api.example.com/b"))
+
+    asyncio.run(call_twice())
+
+    assert len(endpoint.forms) == 1
+    assert [headers["Authorization"] for headers in endpoint.api_headers] == ["Bearer token-1", "Bearer token-1"]
 
 
 def test_reports_the_error_of_the_token_endpoint() -> None:

@@ -43,10 +43,11 @@ describe("HttpClient replies", () => {
     { surface: "Python", status: 403 },
   ])("raises a typed error when a $surface surface refuses a restricted credential", async ({ status }) => {
     const reply = { detail: "This API surface does not support a restricted credential.", code: "credential_not_supported" };
-    const http = client(async () => new Response(JSON.stringify(reply), { status }));
+    const fetch = vi.fn<FetchLike>(async () => new Response(JSON.stringify(reply), { status }));
 
-    const error = await http.post("/tasks", { task: "x" }).catch((e: unknown) => e);
+    const error = await client(fetch).get("/tasks").catch((e: unknown) => e);
 
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(error).toBeInstanceOf(CredentialNotSupportedError);
     expect(error).toMatchObject({ statusCode: status, code: "credential_not_supported" });
     expect((error as Error).message).toContain("Call API v4, or use an unrestricted API key");

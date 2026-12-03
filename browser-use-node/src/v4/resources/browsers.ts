@@ -75,7 +75,7 @@ export class Browsers {
       throw new RangeError("metadata supports at most 10 key-value pairs");
     }
     return this.http.post<BrowserSessionItemView>("/browsers", body, undefined, {
-      "Idempotency-Key": options.idempotencyKey ?? randomUUID(),
+      "Idempotency-Key": options.idempotencyKey || randomUUID(),
     });
   }
 
@@ -84,7 +84,7 @@ export class Browsers {
     const minted = await this.http.post<{ token: string; cdpBaseUrl: string; expiresAt: string }>(
       `/browsers/${sessionId}/access-tokens`,
       // Without a life, a key with no restriction gets a token that lives as long as the browser.
-      { ttlSeconds: 60, ...body },
+      { ...body, ttlSeconds: body.ttlSeconds ?? 60 },
     );
     return {
       url: minted.cdpBaseUrl.replace(/^http/, "ws"),

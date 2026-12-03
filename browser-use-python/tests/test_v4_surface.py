@@ -9,6 +9,7 @@ import pytest
 
 from browser_use_sdk.v4 import (
     AsyncBrowserUse,
+    BrowserLiveLink,
     BrowserProxyMode,
     BrowserProxyView,
     BrowserUse,
@@ -22,6 +23,8 @@ from browser_use_sdk.v4 import (
     RunListResponse,
     RunModel,
     SessionCompactResponse,
+    SessionShareInfo,
+    WorkspaceListResponse,
 )
 from browser_use_sdk.v4 import client as client_module
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
@@ -29,7 +32,6 @@ from browser_use_sdk.v4.resources.integrations import Integrations
 from browser_use_sdk.v4.resources.profiles import Profiles
 from browser_use_sdk.v4.resources.runs import Runs
 from browser_use_sdk.v4.resources.sessions import Sessions
-from browser_use_sdk.v4.resources.workspaces import Workspaces
 
 from .test_v4 import FakeAsyncHttp, FakeSyncHttp, _queued_message
 
@@ -168,38 +170,6 @@ CASES: list[Any] = [
         _ANY,
         id="integrations.list passes the API's query names",
     ),
-    pytest.param(
-        Sessions,
-        lambda s: s.create_share(SESSION_ID, ttl_seconds=3600),
-        _SHARE,
-        ("POST", f"/sessions/{SESSION_ID}/share", {"ttlSeconds": 3600}, None),
-        _ANY,
-        id="sessions.create_share sends the life of the link",
-    ),
-    pytest.param(
-        Sessions,
-        lambda s: s.create_share(SESSION_ID),
-        _SHARE,
-        ("POST", f"/sessions/{SESSION_ID}/share", None, None),
-        _ANY,
-        id="sessions.create_share posts without a body by default",
-    ),
-    pytest.param(
-        Workspaces,
-        lambda w: w.list(page_size=5, page_number=2).total_items,
-        {"items": [], "totalItems": 0, "pageNumber": 2, "pageSize": 5},
-        ("GET", "/workspaces", None, {"pageSize": 5, "pageNumber": 2}),
-        0,
-        id="workspaces.list passes page params",
-    ),
-    pytest.param(
-        Browsers,
-        lambda b: b.live_link(SESSION_ID, ttl_seconds=120, mode="view").live_url,
-        {"liveUrl": "https://live.example.com/?token=t"},
-        ("POST", f"/browsers/{SESSION_ID}/live-links", {"ttlSeconds": 120, "mode": "view"}, None),
-        "https://live.example.com/?token=t",
-        id="browsers.live_link posts the life and the mode",
-    ),
 ]
 
 
@@ -227,13 +197,25 @@ _BROWSER = {
 _MINTED = {"token": "bucdp_ticket", "cdpBaseUrl": "https://abc.cdp.example.com", "expiresAt": "2026-01-01T00:01:00Z"}
 
 
-def test_browsers_create_sends_the_callers_idempotency_key_and_a_new_one_for_each_call_without_it() -> None:
-    http = FakeSyncHttp([_BROWSER, _BROWSER, _BROWSER])
-    browsers = Browsers(http)  # type: ignore[arg-type]
+def _run(result: Any) -> Any:
+    return asyncio.run(result) if asyncio.iscoroutine(result) else result
 
-    browsers.create(idempotency_key="order-17")
-    browsers.create()
-    browsers.create()
+
+_BROWSERS = pytest.mark.parametrize(
+    ("resource", "fake"), [(Browsers, FakeSyncHttp), (AsyncBrowsers, FakeAsyncHttp)], ids=["sync", "async"]
+)
+
+
+@_BROWSERS
+def test_browsers_create_sends_the_callers_idempotency_key_and_a_new_one_for_each_call_without_it(
+    resource: Any, fake: Any
+) -> None:
+    http = fake([_BROWSER, _BROWSER, _BROWSER])
+    browsers = resource(http)
+
+    _run(browsers.create(idempotency_key="order-17"))
+    _run(browsers.create())
+    _run(browsers.create())
 
     keys = [headers["Idempotency-Key"] for headers in http.headers if headers]
     assert keys[0] == "order-17"
@@ -241,10 +223,13 @@ def test_browsers_create_sends_the_callers_idempotency_key_and_a_new_one_for_eac
     assert http.calls[0][2] == {}, "the key must not go into the body"
 
 
-def test_browsers_connect_mints_a_token_and_returns_the_websocket_url_and_the_bearer_header() -> None:
-    http = FakeSyncHttp([_MINTED])
+@_BROWSERS
+def test_browsers_connect_mints_a_token_and_returns_the_websocket_url_and_the_bearer_header(
+    resource: Any, fake: Any
+) -> None:
+    http = fake([_MINTED])
 
-    connection = Browsers(http).connect(SESSION_ID, ttl_seconds=120)  # type: ignore[arg-type]
+    connection = _run(resource(http).connect(SESSION_ID, ttl_seconds=120))
 
     assert http.calls == [("POST", f"/browsers/{SESSION_ID}/access-tokens", {"ttlSeconds": 120}, None)]
     # A ticket mint refuses an Idempotency-Key with 422.
@@ -389,6 +374,34 @@ _PROXY_PATH = f"/browsers/{SESSION_ID}/proxy"
             ("GET", "/runs", None, {"sessionId": None, "cursor": None, "limit": None, "metadata": ["flow", "source=api"]}),
             RunListResponse,
             id="runs-list-metadata",
+        ),
+        pytest.param(
+            lambda c: c.sessions.create_share(SESSION_ID, ttl_seconds=3600),
+            _SHARE,
+            ("POST", f"/sessions/{SESSION_ID}/share", {"ttlSeconds": 3600}, None),
+            SessionShareInfo,
+            id="sessions-create-share-life",
+        ),
+        pytest.param(
+            lambda c: c.sessions.create_share(SESSION_ID),
+            _SHARE,
+            ("POST", f"/sessions/{SESSION_ID}/share", None, None),
+            SessionShareInfo,
+            id="sessions-create-share-no-body",
+        ),
+        pytest.param(
+            lambda c: c.workspaces.list(page_size=5, page_number=2),
+            {"items": [], "totalItems": 0, "pageNumber": 2, "pageSize": 5},
+            ("GET", "/workspaces", None, {"pageSize": 5, "pageNumber": 2}),
+            WorkspaceListResponse,
+            id="workspaces-list",
+        ),
+        pytest.param(
+            lambda c: c.browsers.live_link(SESSION_ID, ttl_seconds=120, mode="view"),
+            {"liveUrl": "https://live.example.com/?token=t"},
+            ("POST", f"/browsers/{SESSION_ID}/live-links", {"ttlSeconds": 120, "mode": "view"}, None),
+            BrowserLiveLink,
+            id="browsers-live-link",
         ),
     ],
 )

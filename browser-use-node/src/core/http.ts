@@ -211,12 +211,17 @@ export class HttpClient {
           return (text ? JSON.parse(text) : undefined) as T;
         }
 
+        // The refusal of a restricted credential is a permanent 503, so its body decides before a retry.
+        const refusal: unknown =
+          isGet && response.status === 503 ? await response.json().catch(() => undefined) : undefined;
+
         // GETs are safe to replay after a temporary upstream failure. Writes
         // retain only the existing 429 retry: a 5xx may follow a successful write.
         const shouldRetry =
           (response.status === 429 ||
             (isGet && [502, 503, 504].includes(response.status))) &&
-          attempt < this.maxRetries;
+          attempt < this.maxRetries &&
+          (refusal as { code?: unknown } | undefined)?.code !== "credential_not_supported";
         const delay = shouldRetry ? retryDelay(response, attempt) : undefined;
 
         if (delay !== undefined) {
@@ -228,7 +233,7 @@ export class HttpClient {
 
         let errorBody: unknown;
         try {
-          errorBody = await response.json();
+          errorBody = refusal ?? (await response.json());
         } catch {
           /* ignore parse errors */
         }

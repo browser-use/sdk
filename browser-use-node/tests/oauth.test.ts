@@ -60,8 +60,8 @@ describe("OAuthClientCredentials", () => {
     const body = decode(claims);
     expect(body).toMatchObject({ iss: CLIENT_ID, sub: CLIENT_ID, aud: ISSUER });
     expect(body.iat).toBeGreaterThanOrEqual(before);
-    // The token endpoint refuses an exp of more than 60 seconds after now.
-    expect((body.exp as number) - (body.iat as number)).toBeLessThanOrEqual(60);
+    // The token endpoint refuses an exp of more than 60 seconds after its own now.
+    expect((body.exp as number) - (body.iat as number)).toBe(30);
     expect(body.jti).toEqual(expect.any(String));
     expect(check(Buffer.from(`${header}.${claims}`), Buffer.from(signature, "base64url"))).toBe(true);
   });

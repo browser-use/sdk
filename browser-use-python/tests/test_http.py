@@ -99,11 +99,13 @@ def test_purge_accepts_202_with_empty_body() -> None:
 @pytest.mark.parametrize("status", [503, 403], ids=["Go surface", "Python surface"])
 def test_refused_restricted_credential_raises_typed_error(status: int) -> None:
     reply = {"detail": "This API surface does not support a restricted credential.", "code": "credential_not_supported"}
-    client = _mock_client(lambda _: httpx.Response(status, json=reply))
+    requests: list[httpx.Request] = []
+    client = _mock_client(lambda request: requests.append(request) or httpx.Response(status, json=reply))
 
     with pytest.raises(CredentialNotSupportedError) as raised:
-        client.request("POST", "/tasks", json={"task": "x"})
+        client.request("GET", "/tasks")
 
+    assert len(requests) == 1, "the refusal is permanent, so the client must not retry it"
     assert raised.value.status_code == status
     assert raised.value.code == "credential_not_supported"
     assert "Call API v4, or use an unrestricted API key" in raised.value.message

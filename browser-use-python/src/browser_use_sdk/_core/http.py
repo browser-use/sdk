@@ -37,10 +37,13 @@ def _clean_json(data: Any) -> Any:
     return data
 
 
-def _should_retry(method: str, status_code: int) -> bool:
-    return status_code == 429 or (
-        method.upper() == "GET" and status_code in _RETRY_GET_STATUSES
-    )
+def _should_retry(method: str, response: httpx.Response) -> bool:
+    if response.status_code == 429:
+        return True
+    if method.upper() != "GET" or response.status_code not in _RETRY_GET_STATUSES:
+        return False
+    # The refusal of a restricted credential is permanent, so a retry only delays the error.
+    return b'"credential_not_supported"' not in response.content
 
 
 # GET only: a write may have reached the server. Read timeouts are excluded so a hang fails after one timeout.
@@ -166,7 +169,7 @@ class SyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     time.sleep(delay)
@@ -254,7 +257,7 @@ class AsyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     await asyncio.sleep(delay)

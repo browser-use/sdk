@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import threading
 import time
 import uuid
-from collections.abc import Generator
+from collections.abc import AsyncGenerator, Generator
 from typing import Any
 
 import httpx
@@ -57,8 +59,6 @@ def _sign(alg: str, key: Any, data: bytes) -> bytes:
 class OAuthClientCredentials(httpx.Auth):
     """OAuth 2.0 client credentials with ``private_key_jwt``: signs the assertion, caches the token, and renews it 60 seconds before its end."""
 
-    requires_response_body = True
-
     def __init__(
         self,
         client_id: str,
@@ -73,6 +73,9 @@ class OAuthClientCredentials(httpx.Auth):
         self._scope = scope
         self._token: str | None = None
         self._refresh_at = 0.0
+        # Concurrent calls share one token request, as in the TypeScript SDK.
+        self._thread_lock = threading.Lock()
+        self._task_lock = asyncio.Lock()
 
     def _assertion(self) -> str:
         now = int(time.time())
@@ -88,31 +91,52 @@ class OAuthClientCredentials(httpx.Auth):
         signing_input = f"{_b64url(json.dumps(header).encode())}.{_b64url(json.dumps(claims).encode())}"
         return f"{signing_input}.{_b64url(_sign(self._alg, self._key, signing_input.encode()))}"
 
-    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
+    def _stale(self) -> bool:
+        return self._token is None or time.time() >= self._refresh_at
+
+    def _token_request(self) -> httpx.Request:
+        form = {
+            "grant_type": "client_credentials",
+            "client_assertion_type": _ASSERTION_TYPE,
+            "client_assertion": self._assertion(),
+        }
+        if self._scope:
+            form["scope"] = " ".join(self._scope)
+        # A request built outside the client has no timeout, so it gets one here.
+        return httpx.Request(
+            "POST", f"{self._issuer}/oauth/token", data=form, extensions={"timeout": _TOKEN_REQUEST_TIMEOUT}
+        )
+
+    def _store(self, response: httpx.Response) -> None:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        fields: dict[str, Any] = body if isinstance(body, dict) else {}
+        token, life = fields.get("access_token"), fields.get("expires_in")
+        if not response.is_success or not isinstance(token, str) or not isinstance(life, (int, float)):
+            parts = [fields.get("error"), fields.get("error_description")]
+            reason = ": ".join(part for part in parts if isinstance(part, str)) or f"HTTP {response.status_code}"
+            raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", body)
+        self._token = token
+        self._refresh_at = time.time() + life - _REFRESH_BEFORE_END_SECONDS
+
+    def sync_auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
         """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
-        if self._token is None or time.time() >= self._refresh_at:
-            form = {
-                "grant_type": "client_credentials",
-                "client_assertion_type": _ASSERTION_TYPE,
-                "client_assertion": self._assertion(),
-            }
-            if self._scope:
-                form["scope"] = " ".join(self._scope)
-            # A request built outside the client has no timeout, so it gets one here.
-            response = yield httpx.Request(
-                "POST", f"{self._issuer}/oauth/token", data=form, extensions={"timeout": _TOKEN_REQUEST_TIMEOUT}
-            )
-            try:
-                body = response.json()
-            except ValueError:
-                body = None
-            fields: dict[str, Any] = body if isinstance(body, dict) else {}
-            token, life = fields.get("access_token"), fields.get("expires_in")
-            if not response.is_success or not isinstance(token, str) or not isinstance(life, (int, float)):
-                parts = [fields.get("error"), fields.get("error_description")]
-                reason = ": ".join(part for part in parts if isinstance(part, str)) or f"HTTP {response.status_code}"
-                raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", body)
-            self._token = token
-            self._refresh_at = time.time() + life - _REFRESH_BEFORE_END_SECONDS
+        with self._thread_lock:
+            if self._stale():
+                response = yield self._token_request()
+                response.read()
+                self._store(response)
+        request.headers["Authorization"] = f"Bearer {self._token}"
+        yield request
+
+    async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
+        """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
+        async with self._task_lock:
+            if self._stale():
+                response = yield self._token_request()
+                await response.aread()
+                self._store(response)
         request.headers["Authorization"] = f"Bearer {self._token}"
         yield request
