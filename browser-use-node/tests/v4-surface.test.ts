@@ -191,7 +191,7 @@ it("browsers.create sends the caller's Idempotency-Key, and a new one for each c
 
   await browsers.create();
   const first = seen.headers?.["Idempotency-Key"];
-  await browsers.create();
+  await browsers.create({}, { idempotencyKey: "" });
   expect(first).toMatch(/^[0-9a-f-]{36}$/);
   expect(seen.headers?.["Idempotency-Key"]).not.toBe(first);
 });
@@ -225,7 +225,7 @@ it("browsers.connectOverCDP gives Playwright the URL and the headers of a new to
     },
   };
 
-  expect(await new Browsers(http).connectOverCDP(chromium, SESSION_ID)).toBe("browser");
+  expect(await new Browsers(http).connectOverCDP(chromium, SESSION_ID, { ttlSeconds: undefined })).toBe("browser");
   expect(seen.body).toBe('{"ttlSeconds":60}');
   expect(calls).toEqual([["wss://abc.cdp.example.com", { headers: { Authorization: "Bearer bucdp_ticket" } }]]);
 });

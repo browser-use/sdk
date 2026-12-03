@@ -166,6 +166,7 @@ export class HttpClient {
         const fetchImpl = await this.fetchPromise;
         let response: Response;
         let text: string | undefined;
+        let refusal: unknown;
         let readingBody = false;
         try {
           response = await fetchImpl(url.toString(), {
@@ -184,6 +185,8 @@ export class HttpClient {
           // Read success bodies here so a GET cut off mid-body is retried like a reset.
           readingBody = true;
           if (response.ok && response.status !== 204) text = await response.text();
+          // The refusal of a restricted credential is a permanent 503, so its body decides before a retry.
+          else if (isGet && response.status === 503) refusal = await response.json().catch(() => undefined);
           readingBody = false;
         } catch (error) {
           const code = networkErrorCode(error);
@@ -210,10 +213,6 @@ export class HttpClient {
           // Bodiless 2xx replies (e.g. 202 from session purge) have no JSON to parse.
           return (text ? JSON.parse(text) : undefined) as T;
         }
-
-        // The refusal of a restricted credential is a permanent 503, so its body decides before a retry.
-        const refusal: unknown =
-          isGet && response.status === 503 ? await response.json().catch(() => undefined) : undefined;
 
         // GETs are safe to replay after a temporary upstream failure. Writes
         // retain only the existing 429 retry: a 5xx may follow a successful write.
@@ -267,7 +266,7 @@ export class HttpClient {
             retryAfter,
           );
         }
-        const code = (errorBody as { code?: unknown } | null)?.code ?? fields.code;
+        const code = (errorBody as { code?: unknown } | null)?.code;
         if (code === "credential_not_supported") {
           throw new CredentialNotSupportedError(response.status, message, errorBody, retryAfter);
         }

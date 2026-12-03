@@ -75,7 +75,7 @@ class OAuthClientCredentials(httpx.Auth):
         self._refresh_at = 0.0
         # Concurrent calls share one token request, as in the TypeScript SDK.
         self._thread_lock = threading.Lock()
-        self._task_lock = asyncio.Lock()
+        self._task_lock: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
 
     def _assertion(self) -> str:
         now = int(time.time())
@@ -133,7 +133,11 @@ class OAuthClientCredentials(httpx.Auth):
 
     async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
         """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
-        async with self._task_lock:
+        # An asyncio lock belongs to one event loop, so a new loop gets a new lock.
+        loop = asyncio.get_running_loop()
+        if self._task_lock is None or self._task_lock[0] is not loop:
+            self._task_lock = (loop, asyncio.Lock())
+        async with self._task_lock[1]:
             if self._stale():
                 response = yield self._token_request()
                 await response.aread()

@@ -114,7 +114,7 @@ def _raise_for_status(response: httpx.Response) -> None:
             cap=fields.get("cap"),
             spent=fields.get("spent"),
         )
-    code = body.get("code", fields.get("code")) if isinstance(body, dict) else None
+    code = body.get("code") if isinstance(body, dict) else None
     if code == "credential_not_supported":
         raise CredentialNotSupportedError(response.status_code, message, detail, retry_after)
     raise BrowserUseError(response.status_code, message, detail, retry_after)

@@ -124,7 +124,9 @@ def test_caches_the_token_and_gets_a_new_one_60_seconds_before_the_end(monkeypat
     assert len(jti) == 2 and jti[0] != jti[1]
 
 
-def test_concurrent_calls_share_one_token_request() -> None:
+def test_concurrent_calls_share_one_token_request_in_each_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1_000_000.0
+    monkeypatch.setattr(oauth_module.time, "time", lambda: now)
     endpoint = _Endpoint()
     auth = OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer=ISSUER)
 
@@ -137,9 +139,11 @@ def test_concurrent_calls_share_one_token_request() -> None:
             await asyncio.gather(client.get("https://api.example.com/a"), client.get("https://api.example.com/b"))
 
     asyncio.run(call_twice())
+    now += 900
+    asyncio.run(call_twice())
 
-    assert len(endpoint.forms) == 1
-    assert [headers["Authorization"] for headers in endpoint.api_headers] == ["Bearer token-1", "Bearer token-1"]
+    assert len(endpoint.forms) == 2
+    assert [headers["Authorization"] for headers in endpoint.api_headers] == ["Bearer token-1"] * 2 + ["Bearer token-2"] * 2
 
 
 def test_reports_the_error_of_the_token_endpoint() -> None:
