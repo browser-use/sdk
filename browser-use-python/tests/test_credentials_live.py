@@ -1,7 +1,4 @@
-"""The browser flow with each credential kind against a local Go stack.
-
-Run: CREDENTIAL_HARNESS_ENV=<env.json of the harness> uv run --with websockets pytest tests/test_credentials_live.py -m live
-"""
+"""The browser flow with each credential kind against a local Go stack: CREDENTIAL_HARNESS_ENV=<env.json> uv run --with websockets pytest tests/test_credentials_live.py -m live."""
 
 from __future__ import annotations
 
