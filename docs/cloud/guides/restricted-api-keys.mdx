@@ -170,7 +170,8 @@ Good to know:
 
 If your program loses the answer of `POST /browsers`, it does not know whether
 a browser started. Send an `Idempotency-Key`: a repeat with the same key and
-the same body returns the first browser and starts no second one.
+the same body returns the first browser and starts no second one. If you
+stopped that browser in between, the repeat returns the stopped browser.
 
 The SDKs send a new key with each `browsers.create()` call. To repeat a create
 safely after an error, pass your own key and use it again:
@@ -271,7 +272,7 @@ key needs `shares:create`, which no template holds.
 from browser_use_sdk.v4 import BrowserUse
 
 client = BrowserUse()
-session_id = client.sessions.list(page_size=1).sessions[0].session_id
+session_id = client.sessions.list(limit=1).sessions[0].session_id
 
 share = client.sessions.create_share(session_id, ttl_seconds=86400)
 print(share.share_url, share.expires_at)
@@ -280,7 +281,7 @@ print(share.share_url, share.expires_at)
 import { BrowserUse } from "browser-use-sdk/v4";
 
 const client = new BrowserUse();
-const sessionId = (await client.sessions.list({ pageSize: 1 })).sessions[0].sessionId;
+const sessionId = (await client.sessions.list({ limit: 1 })).sessions[0].sessionId;
 
 const share = await client.sessions.createShare(sessionId, { ttlSeconds: 86400 });
 console.log(share.shareUrl, share.expiresAt);
