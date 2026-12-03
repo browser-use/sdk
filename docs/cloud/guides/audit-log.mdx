@@ -1,0 +1,107 @@
+---
+title: Audit log
+description: "See who did what in your project, with which credential, and from which address."
+icon: "scroll-text"
+---
+
+The audit log records security events of your project. Nothing turns it off,
+and we keep it for 400 days on every plan.
+
+## What is recorded
+
+| Event | When | For |
+|---|---|---|
+| `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked` | A credential or one of its keys changes, with the dashboard user who did it | every credential |
+| `project.setting.changed` | A security setting of the project changes | the project |
+| `browser.token.*`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
+| `api.request` | Each API call, written before the call runs: who, from where, which operation, which row | restricted credentials |
+| `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
+| `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, or a surface that does not accept the credential | restricted credentials |
+| `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
+| `limit.reached` | A rate limit or a browser limit refused a call | restricted credentials |
+| `oauth.token.issued` | The token endpoint gave an access token | OAuth clients |
+| `shared.changed` | A network policy, an extension, or an integration changed, with the browsers and runs of restricted credentials that use it | the project |
+| `share.read` | Someone opened a public share link of a restricted credential's session, with the source address | restricted credentials |
+
+Good to know:
+
+- Repeated failures from one network are grouped: the first one is written at once, and one summary event each minute gives the count.
+- `access.denied` can arrive a short time after the `404`.
+- A call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
+- A call with a key that matches no credential belongs to no project, so it is not in your log.
+- Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
+
+## Read the log
+
+`GET /api/v4/audit-events` returns the last 30 days, oldest first. It needs the
+permission `audit:read`, which no level and no wildcard gives: choose the
+template **Audit reader**, or add the permission by name. The log always shows
+the whole project, also for a credential with `own` access.
+
+```bash
+curl -sS "https://api.browser-use.com/api/v4/audit-events?type=auth.failed&limit=100" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{hasMore, nextCursor, count: (.items | length)}'
+```
+
+| Query parameter | Meaning |
+|---|---|
+| `credentialId` | Only events of one credential |
+| `type` | Only this event type. Repeat it for more types |
+| `from`, `to` | A time range |
+| `limit` | 1 to 1000 events |
+| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true` |
+
+Each event:
+
+```json
+{
+  "id": "…",
+  "type": "api.request",
+  "createdAt": "2026-12-03T10:15:00Z",
+  "projectId": "…",
+  "credentialId": "…",
+  "credentialKind": "api_key",
+  "secretId": "…",
+  "actorUserId": null,
+  "sourceIp": "203.0.113.7",
+  "userAgent": "browser-use-sdk",
+  "requestId": "…",
+  "operation": "create_browser_session",
+  "resourceId": null,
+  "status": null,
+  "detail": { "method": "POST", "path": "/api/v4/browsers" }
+}
+```
+
+A cursor never skips an event, so a program that polls with the last
+`nextCursor` gets each event one time.
+
+## Older days
+
+For a day older than 30 days, ask for the file of that day. The answer has a
+download URL that lives 300 seconds, the row count, and the SHA-256 of the
+file.
+
+```bash
+curl -sS "https://api.browser-use.com/api/v4/audit-events/exports?day=2026-10-01" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{day, rowCount, sha256, expiresInSeconds}'
+```
+
+A day with no file answers `404`.
+
+## Send the log to your SIEM
+
+A project owner adds an audit webhook endpoint in the dashboard. A credential
+cannot add one, so a stolen key cannot send your log somewhere else.
+
+- We post up to 500 events in one signed request, at least every 5 seconds while there are events.
+- Delivery is in order and at least once. Use the event `id` to drop a repeat.
+- If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: read the gap with the API, and resume the endpoint.
+- You can filter an endpoint by event type and operation.
+
+## Retention
+
+- 400 days for every event, on every plan.
+- `api.request` and `api.result` are in the API for 30 days, and in the daily files after that.
+- EU events stay in the EU.
+- When you delete a project, its audit log is deleted with it.
