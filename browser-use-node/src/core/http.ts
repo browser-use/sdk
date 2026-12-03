@@ -186,7 +186,12 @@ export class HttpClient {
           readingBody = true;
           if (response.ok && response.status !== 204) text = await response.text();
           // The refusal of a restricted credential is a permanent 503, so its body decides before a retry.
-          else if (isGet && response.status === 503) refusal = await response.json().catch(() => undefined);
+          else if (isGet && response.status === 503) {
+            refusal = await response.json().catch((error: unknown) => {
+              // A timeout during the read is an abort, and an abort gets no retry.
+              if (signal.aborted) throw error;
+            });
+          }
           readingBody = false;
         } catch (error) {
           const code = networkErrorCode(error);

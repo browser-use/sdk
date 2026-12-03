@@ -193,6 +193,7 @@ it("browsers.create sends the caller's Idempotency-Key, and a new one for each c
   const first = seen.headers?.["Idempotency-Key"];
   await browsers.create({}, { idempotencyKey: "" });
   expect(first).toMatch(/^[0-9a-f-]{36}$/);
+  expect(seen.headers?.["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
   expect(seen.headers?.["Idempotency-Key"]).not.toBe(first);
 });
 
