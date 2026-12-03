@@ -27,7 +27,7 @@ Good to know:
 
 - Repeated failures from one network are grouped: the first one is written at once, and one summary event each minute gives the count.
 - `access.denied` can arrive a short time after the `404`.
-- Repeated reads of one row within one minute are one `api.request` with a count.
+- Repeated reads of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
 - A stream call has no `api.result`.
 - A call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
 - A call with a key that matches no credential belongs to no project, so it is not in your log.
@@ -35,8 +35,8 @@ Good to know:
 
 ## Read the log
 
-`GET /api/v4/audit-events` returns the events oldest first: `api.request` and
-`api.result` of the last 30 days, and every other event of the last 400 days. It needs the
+`GET /api/v4/audit-events` returns the events oldest first: the `api.*` events
+of the last 30 days, and every other event of the last 400 days. It needs the
 permission `audit:read`, which no level and no wildcard gives: choose the
 template **Audit reader**, or add the permission by name. The log always shows
 the whole project, also for a credential with `own` access.
@@ -81,8 +81,8 @@ A cursor never skips an event, so a program that polls with the last
 
 ## Older days
 
-For `api.request` and `api.result` events older than 30 days, ask for the file
-of that day. The file holds only these 2 event types. The answer has a
+For `api.*` events older than 30 days, ask for the file of that day. The file
+holds only the `api.*` events. The answer has a
 download URL that lives 300 seconds, the row count, and the SHA-256 of the
 file.
 
@@ -106,6 +106,6 @@ cannot add one, so a stolen key cannot send your log somewhere else.
 ## Retention
 
 - 400 days for every event, on every plan.
-- `api.request` and `api.result` are in the API for 30 days, and in the daily files after that. Every other event stays in the API.
+- The `api.*` events are in the API for 30 days, and in the daily files after that. Every other event stays in the API.
 - EU events stay in the EU.
 - When you delete a project, its audit log is deleted with it.
