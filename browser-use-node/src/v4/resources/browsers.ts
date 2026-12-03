@@ -83,7 +83,7 @@ export class Browsers {
   async connect(sessionId: string, body: BrowserConnectBody = {}): Promise<BrowserConnection> {
     const minted = await this.http.post<{ token: string; cdpBaseUrl: string; expiresAt: string }>(
       `/browsers/${sessionId}/access-tokens`,
-      // Without a life, a key with no restriction gets a token that lives as long as the browser.
+      // The default is explicit, because the API gives a key with no restriction a token with no end when the life is absent.
       { ...body, ttlSeconds: body.ttlSeconds ?? 60 },
     );
     return {

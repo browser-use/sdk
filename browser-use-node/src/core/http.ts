@@ -140,6 +140,7 @@ export class HttpClient {
       headers["X-Browser-Use-API-Key"] = this.apiKey;
     }
     if (this.auth) {
+      options?.signal?.throwIfAborted();
       headers.Authorization = `Bearer ${await this.auth.token()}`;
     }
     // FormData bodies are sent as-is so fetch sets the multipart boundary.

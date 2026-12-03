@@ -168,11 +168,12 @@ it.each([
 });
 
 function recordingHttp(reply: unknown) {
-  const seen: { url?: string; headers?: Record<string, string>; body?: unknown } = {};
+  const seen: { method?: string; url?: string; headers?: Record<string, string>; body?: unknown } = {};
   const http = new HttpClient({
     apiKey: "test",
     baseUrl: "https://api.example.com",
     fetch: async (input, init) => {
+      seen.method = init?.method;
       seen.url = String(input);
       seen.headers = { ...(init?.headers as Record<string, string>) };
       seen.body = init?.body;
@@ -204,6 +205,7 @@ it("browsers.connect mints a token and returns the WebSocket URL and the bearer 
 
   const connection = await new Browsers(http).connect(SESSION_ID, { ttlSeconds: 120 });
 
+  expect(seen.method).toBe("POST");
   expect(seen.url).toBe(`https://api.example.com/browsers/${SESSION_ID}/access-tokens`);
   expect(seen.body).toBe('{"ttlSeconds":120}');
   // A ticket mint refuses an Idempotency-Key with 422.

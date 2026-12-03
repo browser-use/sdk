@@ -135,9 +135,10 @@ class OAuthClientCredentials(httpx.Auth):
         """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
         # An asyncio lock belongs to one event loop, so a new loop gets a new lock.
         loop = asyncio.get_running_loop()
-        if self._task_lock is None or self._task_lock[0] is not loop:
-            self._task_lock = (loop, asyncio.Lock())
-        async with self._task_lock[1]:
+        held = self._task_lock
+        if held is None or held[0] is not loop:
+            held = self._task_lock = (loop, asyncio.Lock())
+        async with held[1]:
             if self._stale():
                 response = yield self._token_request()
                 await response.aread()
