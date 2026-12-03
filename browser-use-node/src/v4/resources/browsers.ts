@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { HttpClient } from "../../core/http.js";
 import type { components } from "../../generated/v4/types.js";
 
@@ -13,6 +14,42 @@ type BrowserSessionItemView = components["schemas"]["BrowserSessionItemView"];
 type BrowserSessionListResponse = components["schemas"]["BrowserSessionListResponse"];
 type BrowserDownloadListResponse = components["schemas"]["BrowserDownloadListResponse"];
 export type CreateBrowserBody = Partial<components["schemas"]["CreateBrowserSessionRequest"]>;
+
+export interface CreateBrowserOptions {
+  /** Key that makes a repeat of the create return the first browser, for a restricted credential; the default is a new UUID. */
+  idempotencyKey?: string;
+}
+
+export type BrowserConnectBody = {
+  /** Life of the ticket in seconds; a restricted credential gets 60 by default and 300 at most. */
+  ttlSeconds?: number;
+  /** Client address ranges that can use the ticket, inside the ranges of the credential. */
+  allowedCidrs?: string[];
+} & Record<string, unknown>;
+
+/** What a CDP client needs to connect: a WebSocket URL and the header with a short-lived token. */
+export interface BrowserConnection {
+  url: string;
+  headers: { Authorization: string };
+  token: string;
+  expiresAt: string;
+}
+
+export type BrowserLiveLinkBody = {
+  /** Life of the link in seconds, from 60 to 3600; the default is 900. */
+  ttlSeconds?: number;
+  mode?: "view" | "interact";
+} & Record<string, unknown>;
+
+export interface BrowserLiveLink {
+  liveUrl: string;
+  [key: string]: unknown;
+}
+
+/** The part of Playwright's `chromium` object that `connectOverCDP` uses. */
+export interface PlaywrightBrowserType<T> {
+  connectOverCDP(url: string, options?: { headers?: Record<string, string> }): Promise<T>;
+}
 
 export interface BrowserListParams {
   /** Tag terms: `key` matches any value, `key=value` matches exactly; all must match. */
@@ -33,11 +70,38 @@ export class Browsers {
   constructor(private readonly http: HttpClient) {}
 
   /** Create a new standalone browser session. */
-  create(body: CreateBrowserBody = {}): Promise<BrowserSessionItemView> {
+  create(body: CreateBrowserBody = {}, options: CreateBrowserOptions = {}): Promise<BrowserSessionItemView> {
     if (body.metadata && Object.keys(body.metadata).length > 10) {
       throw new RangeError("metadata supports at most 10 key-value pairs");
     }
-    return this.http.post<BrowserSessionItemView>("/browsers", body);
+    return this.http.post<BrowserSessionItemView>("/browsers", body, undefined, {
+      "Idempotency-Key": options.idempotencyKey ?? randomUUID(),
+    });
+  }
+
+  /** Mint a short-lived access token (a single-use ticket for a restricted credential) and return the WebSocket URL and headers for a CDP client. */
+  async connect(sessionId: string, body: BrowserConnectBody = {}): Promise<BrowserConnection> {
+    const minted = await this.http.post<{ token: string; cdpBaseUrl: string; expiresAt: string }>(
+      `/browsers/${sessionId}/access-tokens`,
+      body,
+    );
+    return {
+      url: minted.cdpBaseUrl.replace(/^http/, "ws"),
+      headers: { Authorization: `Bearer ${minted.token}` },
+      token: minted.token,
+      expiresAt: minted.expiresAt,
+    };
+  }
+
+  /** Connect Playwright to the browser with a new access token; pass Playwright's `chromium` object. */
+  async connectOverCDP<T>(playwright: PlaywrightBrowserType<T>, sessionId: string, body?: BrowserConnectBody): Promise<T> {
+    const { url, headers } = await this.connect(sessionId, body);
+    return playwright.connectOverCDP(url, { headers });
+  }
+
+  /** Mint a short-lived link to the live view of the browser. */
+  liveLink(sessionId: string, body: BrowserLiveLinkBody = {}): Promise<BrowserLiveLink> {
+    return this.http.post<BrowserLiveLink>(`/browsers/${sessionId}/live-links`, body);
   }
 
   /** Stop a browser session and refund its unused time. */

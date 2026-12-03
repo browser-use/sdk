@@ -174,6 +174,7 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("get", "/integrations/{provider}/status"): ("integrations", "status"),
     ("delete", "/integrations/{provider}"): ("integrations", "disconnect"),
     # workspaces
+    ("get", "/workspaces"): ("workspaces", "list"),
     ("post", "/workspaces"): ("workspaces", "create"),
     ("get", "/workspaces/{workspace_id}"): ("workspaces", "get"),
     ("patch", "/workspaces/{workspace_id}"): ("workspaces", "update"),
@@ -190,6 +191,7 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
 }
 
 _V4_NOT_IN_SDK: Set[Tuple[str, str]] = {
+    ("post", "/browsers/{session_id}/files"),
     ("get", "/stripe-link"),
     ("get", "/sessions/{session_id}/cost-cap"),
 }

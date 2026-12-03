@@ -1,4 +1,4 @@
-import { APIKeySpendLimitError, BrowserUseError } from "./errors.js";
+import { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "./errors.js";
 import type { FetchLike } from "./x402.js";
 
 const MAX_RETRY_DELAY = 10_000;
@@ -54,8 +54,15 @@ async function sleep(delay: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Gives the bearer token of each request, such as an OAuth 2.0 access token. */
+export interface TokenProvider {
+  token(): Promise<string>;
+}
+
 export interface HttpClientOptions {
   apiKey: string;
+  /** When set, each request sends `Authorization: Bearer <token>`. */
+  auth?: TokenProvider;
   baseUrl: string;
   maxRetries?: number;
   timeout?: number;
@@ -79,6 +86,7 @@ export class HttpClient {
   private readonly fetchPromise: Promise<FetchLike>;
   private readonly useApiKeyHeader: boolean;
   private readonly customFetch: boolean;
+  private readonly auth: TokenProvider | undefined;
 
   constructor(options: HttpClientOptions) {
     this.apiKey = options.apiKey;
@@ -99,6 +107,7 @@ export class HttpClient {
     // an empty apiKey means "accountless" (wallet is identity); a non-empty
     // apiKey means "top up the existing key's project".
     this.useApiKeyHeader = options.apiKey !== "";
+    this.auth = options.auth;
   }
 
   async request<T>(
@@ -129,6 +138,9 @@ export class HttpClient {
     const headers: Record<string, string> = { ...options?.headers };
     if (this.useApiKeyHeader) {
       headers["X-Browser-Use-API-Key"] = this.apiKey;
+    }
+    if (this.auth) {
+      headers.Authorization = `Bearer ${await this.auth.token()}`;
     }
     // FormData bodies are sent as-is so fetch sets the multipart boundary.
     const isForm = typeof FormData !== "undefined" && options?.body instanceof FormData;
@@ -249,6 +261,10 @@ export class HttpClient {
             { code: SPEND_LIMIT_CODE, cap: num(fields.cap), spent: num(fields.spent) },
             retryAfter,
           );
+        }
+        const code = (errorBody as { code?: unknown } | null)?.code ?? fields.code;
+        if (code === "credential_not_supported") {
+          throw new CredentialNotSupportedError(response.status, message, errorBody, retryAfter);
         }
         throw new BrowserUseError(response.status, message, errorBody, retryAfter);
       } catch (error) {

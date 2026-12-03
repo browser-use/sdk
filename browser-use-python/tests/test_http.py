@@ -6,7 +6,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from browser_use_sdk import APIKeySpendLimitError, BrowserUseError
+from browser_use_sdk import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 from browser_use_sdk._core.http import SyncHttpClient, _clean_params
 from browser_use_sdk.v4.resources.runs import Runs
 from browser_use_sdk.v4.resources.sessions import Sessions
@@ -94,6 +94,21 @@ def test_purge_accepts_202_with_empty_body() -> None:
     client = _mock_client(lambda _: httpx.Response(202, headers={"Retry-After": "60"}))
 
     assert Sessions(client).purge("session-id") is None
+
+
+@pytest.mark.parametrize("status", [503, 403], ids=["Go surface", "Python surface"])
+def test_refused_restricted_credential_raises_typed_error(status: int) -> None:
+    reply = {"detail": "This API surface does not support a restricted credential.", "code": "credential_not_supported"}
+    client = _mock_client(lambda _: httpx.Response(status, json=reply))
+
+    with pytest.raises(CredentialNotSupportedError) as raised:
+        client.request("POST", "/tasks", json={"task": "x"})
+
+    assert raised.value.status_code == status
+    assert raised.value.code == "credential_not_supported"
+    assert "Call API v4, or use an unrestricted API key" in raised.value.message
+    assert reply["detail"] in raised.value.message
+    assert pickle.loads(pickle.dumps(raised.value)).message == raised.value.message
 
 
 def test_spend_limit_402_raises_typed_error() -> None:

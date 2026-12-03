@@ -12,7 +12,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel
 
-from .errors import APIKeySpendLimitError, BrowserUseError
+from .errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 
 _RETRY_GET_STATUSES = {502, 503, 504}
 _DEFAULT_MAX_RETRIES = 3
@@ -111,6 +111,9 @@ def _raise_for_status(response: httpx.Response) -> None:
             cap=fields.get("cap"),
             spent=fields.get("spent"),
         )
+    code = body.get("code", fields.get("code")) if isinstance(body, dict) else None
+    if code == "credential_not_supported":
+        raise CredentialNotSupportedError(response.status_code, message, detail, retry_after)
     raise BrowserUseError(response.status_code, message, detail, retry_after)
 
 
@@ -127,13 +130,16 @@ class SyncHttpClient:
         api_key: str,
         timeout: float = 30.0,
         max_retries: int = _DEFAULT_MAX_RETRIES,
+        *,
+        auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
         self._max_retries = max_retries
         self._client = httpx.Client(
             base_url=base_url,
-            headers={"X-Browser-Use-API-Key": api_key},
+            headers=None if auth else {"X-Browser-Use-API-Key": api_key},
+            auth=auth,
             timeout=timeout,
         )
 
@@ -205,6 +211,7 @@ class AsyncHttpClient:
         max_retries: int = _DEFAULT_MAX_RETRIES,
         *,
         x402_client: Any = None,
+        auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
@@ -219,7 +226,8 @@ class AsyncHttpClient:
         else:
             self._client = httpx.AsyncClient(
                 base_url=base_url,
-                headers={"X-Browser-Use-API-Key": api_key},
+                headers=None if auth else {"X-Browser-Use-API-Key": api_key},
+                auth=auth,
                 timeout=timeout,
             )
 

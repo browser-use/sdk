@@ -32,3 +32,18 @@ export class APIKeySpendLimitError extends BrowserUseError {
     this.spent = fields.spent;
   }
 }
+
+/** Thrown when an API surface refuses a restricted credential (code `credential_not_supported`). */
+export class CredentialNotSupportedError extends BrowserUseError {
+  readonly code = "credential_not_supported";
+
+  constructor(statusCode: number, message: string, detail?: unknown, retryAfter?: number) {
+    super(
+      statusCode,
+      `This API surface does not accept a restricted API key or an OAuth client. Call API v4, or use an unrestricted API key. (${message})`,
+      detail,
+      retryAfter,
+    );
+    this.name = "CredentialNotSupportedError";
+  }
+}

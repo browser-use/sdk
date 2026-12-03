@@ -25,7 +25,28 @@ class APIKeySpendLimitDetail(BaseModel):
     spent: float = Field(..., title='Spent')
 
 
+class PaymentRequiredReason(Enum):
+    insufficient_credits = 'insufficient_credits'
+    profile_limit_reached = 'profile_limit_reached'
+    api_key_monthly_spend_limit_reached = 'api_key_monthly_spend_limit_reached'
+    payment_failed = 'payment_failed'
+    cost_limit_reached = 'cost_limit_reached'
+    wallet_insufficient_balance = 'wallet_insufficient_balance'
+
+
+class Reason(Enum):
+    insufficient_credits = 'insufficient_credits'
+    profile_limit_reached = 'profile_limit_reached'
+    api_key_monthly_spend_limit_reached = 'api_key_monthly_spend_limit_reached'
+    payment_failed = 'payment_failed'
+    cost_limit_reached = 'cost_limit_reached'
+    wallet_insufficient_balance = 'wallet_insufficient_balance'
+    insufficient_credits_1 = 'insufficient_credits'
+    api_key_monthly_spend_limit_reached_1 = 'api_key_monthly_spend_limit_reached'
+
+
 class APIKeySpendLimitError(BaseModel):
+    reason: Reason
     detail: str | APIKeySpendLimitDetail = Field(..., title='Detail')
 
 
@@ -99,6 +120,11 @@ class BrowserSessionUpdateAction(Enum):
 class BrowserSessionView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",
+    )
+    cdp_base_url: str | None = Field(
+        None,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket.',
     )
     solve_captchas: bool | None = Field(
         None, alias='solveCaptchas', description='Effective CAPTCHA solving setting.'
@@ -339,8 +365,22 @@ class InlineSecretSource(BaseModel):
     )
 
 
+class Reason1(Enum):
+    insufficient_credits = 'insufficient_credits'
+    profile_limit_reached = 'profile_limit_reached'
+    api_key_monthly_spend_limit_reached = 'api_key_monthly_spend_limit_reached'
+    payment_failed = 'payment_failed'
+    cost_limit_reached = 'cost_limit_reached'
+    wallet_insufficient_balance = 'wallet_insufficient_balance'
+    profile_limit_reached_1 = 'profile_limit_reached'
+
+
 class InsufficientCreditsError(BaseModel):
-    detail: str | None = Field('Insufficient credits', title='Detail')
+    reason: Reason1
+    detail: str | None = Field(
+        'Profile limit reached. Delete unused profiles to create new ones.',
+        title='Detail',
+    )
 
 
 class IntegrationCategoryResponse(BaseModel):
@@ -1239,6 +1279,11 @@ class SessionNotFoundError(BaseModel):
 
 
 class SessionShareInfo(BaseModel):
+    expires_at: AwareDatetime | None = Field(
+        None,
+        alias='expiresAt',
+        description='End of the link. Only a share with an owner credential has it.',
+    )
     id: UUID = Field(..., title='Id')
     share_token: str = Field(..., alias='shareToken', title='Sharetoken')
     session_id: UUID = Field(..., alias='sessionId', title='Sessionid')
@@ -1538,6 +1583,11 @@ class NetworkPolicyNotFoundError(BaseModel):
 class BrowserSessionItemView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",
+    )
+    cdp_base_url: str | None = Field(
+        None,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket.',
     )
     solve_captchas: bool | None = Field(
         None, alias='solveCaptchas', description='Effective CAPTCHA solving setting.'

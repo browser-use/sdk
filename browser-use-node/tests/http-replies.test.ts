@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { APIKeySpendLimitError, BrowserUseError } from "../src/v4.js";
+import { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "../src/v4.js";
 import { HttpClient } from "../src/core/http.js";
 import type { FetchLike } from "../src/core/x402.js";
 import { Runs } from "../src/v4/resources/runs.js";
@@ -36,6 +36,21 @@ describe("HttpClient replies", () => {
 
     expect(error).toBeInstanceOf(APIKeySpendLimitError);
     expect(error).toMatchObject({ statusCode: 402, message: detail.message, code: detail.code, cap: 5, spent: 5.01 });
+  });
+
+  it.each([
+    { surface: "Go", status: 503 },
+    { surface: "Python", status: 403 },
+  ])("raises a typed error when a $surface surface refuses a restricted credential", async ({ status }) => {
+    const reply = { detail: "This API surface does not support a restricted credential.", code: "credential_not_supported" };
+    const http = client(async () => new Response(JSON.stringify(reply), { status }));
+
+    const error = await http.post("/tasks", { task: "x" }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(CredentialNotSupportedError);
+    expect(error).toMatchObject({ statusCode: status, code: "credential_not_supported" });
+    expect((error as Error).message).toContain("Call API v4, or use an unrestricted API key");
+    expect((error as Error).message).toContain(reply.detail);
   });
 
   it("retries a busy 503 cancel after Retry-After", async () => {

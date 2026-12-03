@@ -44,6 +44,27 @@ class APIKeySpendLimitError(BrowserUseError):
         self.spent = spent
 
 
+class CredentialNotSupportedError(BrowserUseError):
+    """Raised when an API surface refuses a restricted credential (code ``credential_not_supported``)."""
+
+    code = "credential_not_supported"
+
+    def __init__(
+        self,
+        status_code: int,
+        message: str,
+        detail: Any = None,
+        retry_after: int | None = None,
+    ) -> None:
+        super().__init__(
+            status_code,
+            "This API surface does not accept a restricted API key or an OAuth client. "
+            f"Call API v4, or use an unrestricted API key. ({message})",
+            detail,
+            retry_after,
+        )
+
+
 def _rebuild(cls: type[BrowserUseError], args: tuple[Any, ...]) -> BrowserUseError:
     error = cls.__new__(cls)
     error.args = args

@@ -1,5 +1,5 @@
 import type { HttpClient } from "../../core/http.js";
-import type { components } from "../../generated/v4/types.js";
+import type { components, operations } from "../../generated/v4/types.js";
 
 type SessionCompactResponse = components["schemas"]["SessionCompactResponse"];
 type SessionInfo = components["schemas"]["SessionInfo"];
@@ -13,6 +13,10 @@ type SessionCostCapRequest = components["schemas"]["SessionCostCapRequest"];
 type SessionCostCapResponse = components["schemas"]["SessionCostCapResponse"];
 type SessionShareInfo = components["schemas"]["SessionShareInfo"];
 type SessionShareUpdateRequest = components["schemas"]["SessionShareUpdateRequest"];
+export type SessionShareCreateBody = NonNullable<
+  operations["create_session_share_sessions__session_id__share_post"]["requestBody"]
+>["content"]["application/json"] &
+  Record<string, unknown>;
 
 export interface SessionListParams {
   cursor?: string | null;
@@ -78,8 +82,8 @@ export class Sessions {
   }
 
   /** Enable a public share link for the session, reusing its token if one exists. */
-  createShare(sessionId: string): Promise<SessionShareInfo> {
-    return this.http.post<SessionShareInfo>(`/sessions/${sessionId}/share`);
+  createShare(sessionId: string, body?: SessionShareCreateBody): Promise<SessionShareInfo> {
+    return this.http.post<SessionShareInfo>(`/sessions/${sessionId}/share`, body);
   }
 
   /** Turn the session's public share link on or off. */
