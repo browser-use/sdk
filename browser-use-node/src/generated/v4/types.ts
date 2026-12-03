@@ -425,7 +425,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Workspaces
+         * @description List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.
+         */
+        get: operations["list_workspaces_workspaces_get"];
         put?: never;
         /**
          * Create Workspace
@@ -806,6 +810,26 @@ export interface paths {
         patch: operations["update_browser_session_proxy_browsers__session_id__proxy_patch"];
         trace?: never;
     };
+    "/browsers/{session_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Browser Session File Upload
+         * @description Get a presigned form that uploads one file for the browser. The form expires after 120 seconds.
+         */
+        post: operations["create_browser_session_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/browsers/{session_id}/downloads": {
         parameters: {
             query?: never;
@@ -970,10 +994,22 @@ export interface components {
             spent: number;
         };
         /**
+         * @description insufficient_credits: The project has insufficient credits.
+         *     profile_limit_reached: The project reached its profile limit.
+         *     api_key_monthly_spend_limit_reached: The API key reached its monthly spend limit.
+         *     payment_failed: The payment provider did not complete the request.
+         *     cost_limit_reached: The run reached its cost limit.
+         *     wallet_insufficient_balance: The AgentCard wallet has insufficient available balance.
+         * @enum {string}
+         */
+        PaymentRequiredReason: "insufficient_credits" | "profile_limit_reached" | "api_key_monthly_spend_limit_reached" | "payment_failed" | "cost_limit_reached" | "wallet_insufficient_balance";
+        /**
          * APIKeySpendLimitError
          * @description FastAPI wraps endpoint errors in a top-level ``detail`` field.
          */
         APIKeySpendLimitError: {
+            /** @enum {unknown} */
+            reason: components["schemas"]["PaymentRequiredReason"];
             /** Detail */
             detail: string | components["schemas"]["APIKeySpendLimitDetail"];
         };
@@ -1063,6 +1099,8 @@ export interface components {
          * @description View model for representing a browser session in list views.
          */
         BrowserSessionItemView: {
+            /** @description CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket. */
+            cdpBaseUrl?: string | null;
             /** @description Effective CAPTCHA solving setting. */
             solveCaptchas?: boolean;
             profileId?: string | null;
@@ -1197,6 +1235,8 @@ export interface components {
          * @description View model for representing a browser session.
          */
         BrowserSessionView: {
+            /** @description CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket. */
+            cdpBaseUrl?: string | null;
             /** @description Effective CAPTCHA solving setting. */
             solveCaptchas?: boolean;
             profileId?: string | null;
@@ -1509,12 +1549,14 @@ export interface components {
         };
         /**
          * InsufficientCreditsError
-         * @description Error response when there are insufficient credits
+         * @description Profile limit error: reason is profile_limit_reached.
          */
         InsufficientCreditsError: {
+            /** @enum {unknown} */
+            reason: components["schemas"]["PaymentRequiredReason"];
             /**
              * Detail
-             * @default Insufficient credits
+             * @default Profile limit reached. Delete unused profiles to create new ones.
              */
             detail: string;
         };
@@ -2374,6 +2416,11 @@ export interface components {
          * @description A session's public share-link state (share modal reads/writes this).
          */
         SessionShareInfo: {
+            /**
+             * Format: date-time
+             * @description End of the link. Only a share with an owner credential has it.
+             */
+            expiresAt?: string;
             /**
              * Id
              * Format: uuid
@@ -3893,7 +3940,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Life of the link in seconds. Only a share with an owner credential ends, and its default is 7 days. */
+                    ttlSeconds?: number;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3926,6 +3980,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_workspaces_workspaces_get: {
+        parameters: {
+            query?: {
+                pageSize?: number;
+                pageNumber?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WorkspaceInfo"][];
+                        totalItems: number;
+                        pageNumber: number;
+                        pageSize: number;
+                    };
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4667,7 +4756,10 @@ export interface operations {
     create_browser_session_browsers_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Only for a restricted credential: a repeat with the same key and the same body answers with the first browser. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4713,7 +4805,14 @@ export interface operations {
                     "application/json": components["schemas"]["ProfileNotFoundError"];
                 };
             };
-            /** @description Request validation failed */
+            /** @description create_in_progress: the first create with this Idempotency-Key still runs. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed, or the Idempotency-Key belongs to a create with another body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4730,6 +4829,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TooManyConcurrentActiveSessionsError"];
                 };
+            };
+            /** @description credential_not_supported: this operation does not accept a restricted credential yet. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4914,6 +5020,66 @@ export interface operations {
             };
             /** @description Browser proxy driver failed */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_browser_session_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fileName: string;
+                    /** @enum {string} */
+                    contentType: "image/jpg" | "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/svg+xml" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "text/plain" | "text/csv" | "text/markdown";
+                    sizeBytes: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        method: string;
+                        fields: {
+                            [key: string]: string;
+                        };
+                        fileName: string;
+                        expiresIn: number;
+                    };
+                };
+            };
+            /** @description Session is already stopped */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

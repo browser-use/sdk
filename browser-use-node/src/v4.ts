@@ -1,11 +1,21 @@
 export { BrowserUse } from "./v4/client.js";
 export type { BrowserUseOptions } from "./v4/client.js";
 
+export { OAuthClientCredentials } from "./core/oauth.js";
+export type { OAuthClientCredentialsOptions } from "./core/oauth.js";
+export type { TokenProvider } from "./core/http.js";
+
 export { Browsers } from "./v4/resources/browsers.js";
 export type {
+  BrowserConnectBody,
+  BrowserConnection,
   BrowserDownloadsParams,
   BrowserListParams,
+  BrowserLiveLink,
+  BrowserLiveLinkBody,
   CreateBrowserBody,
+  CreateBrowserOptions,
+  PlaywrightBrowserType,
   UpdateBrowserProxyBody,
 } from "./v4/resources/browsers.js";
 
@@ -15,7 +25,7 @@ export type { NetworkPolicyListParams } from "./v4/resources/network-policies.js
 export { Profiles } from "./v4/resources/profiles.js";
 export type { ProfileListParams } from "./v4/resources/profiles.js";
 
-export { APIKeySpendLimitError, BrowserUseError } from "./core/errors.js";
+export { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "./core/errors.js";
 
 export { Extensions } from "./v4/resources/extensions.js";
 export type { ExtensionListParams } from "./v4/resources/extensions.js";
@@ -30,10 +40,10 @@ export type {
 } from "./v4/resources/runs.js";
 
 export { Sessions } from "./v4/resources/sessions.js";
-export type { QueueMessageRequest, SendMessageOptions, SessionListParams } from "./v4/resources/sessions.js";
+export type { QueueMessageRequest, SendMessageOptions, SessionListParams, SessionShareCreateBody } from "./v4/resources/sessions.js";
 
 export { Workspaces } from "./v4/resources/workspaces.js";
-export type { WorkspaceFilesParams } from "./v4/resources/workspaces.js";
+export type { WorkspaceFilesParams, WorkspaceListParams, WorkspaceListResponse } from "./v4/resources/workspaces.js";
 
 export { Integrations } from "./v4/resources/integrations.js";
 export type { IntegrationListParams } from "./v4/resources/integrations.js";

@@ -1372,6 +1372,24 @@
         "summary": "Create Session Share",
         "description": "Enable sharing: reactivates the session's existing share (stable token,\nso a link that was toggled off keeps working when re-enabled) or creates\none on first use.",
         "operationId": "create_session_share_sessions__session_id__share_post",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ttlSeconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 2592000,
+                    "description": "Life of the link in seconds. Only a share with an owner credential ends, and its default is 7 days."
+                  }
+                }
+              }
+            }
+          }
+        },
         "security": [
           {
             "APIKeyHeader": []
@@ -1483,6 +1501,75 @@
       }
     },
     "/workspaces": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "List Workspaces",
+        "description": "List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.",
+        "operationId": "list_workspaces_workspaces_get",
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          },
+          {
+            "name": "pageNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "totalItems",
+                    "pageNumber",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkspaceInfo"
+                      }
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "pageNumber": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed"
+          }
+        }
+      },
       "post": {
         "tags": [
           "Workspaces"
@@ -2650,6 +2737,19 @@
         "summary": "Create Browser Session",
         "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
         "operationId": "create_browser_session_browsers_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "Only for a restricted credential: a repeat with the same key and the same body answers with the first browser."
+          }
+        ],
         "security": [
           {
             "APIKeyHeader": []
@@ -2706,8 +2806,14 @@
               }
             }
           },
+          "409": {
+            "description": "create_in_progress: the first create with this Idempotency-Key still runs."
+          },
+          "503": {
+            "description": "credential_not_supported: this operation does not accept a restricted credential yet."
+          },
           "422": {
-            "description": "Request validation failed",
+            "description": "Request validation failed, or the Idempotency-Key belongs to a create with another body",
             "content": {
               "application/json": {
                 "schema": {
@@ -2957,6 +3063,126 @@
                 "$ref": "#/components/schemas/BrowserProxyUpdateRequest"
               }
             }
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/files": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Create Browser Session File Upload",
+        "description": "Get a presigned form that uploads one file for the browser. The form expires after 120 seconds.",
+        "operationId": "create_browser_session_file",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "fileName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpg",
+                      "image/jpeg",
+                      "image/png",
+                      "image/gif",
+                      "image/webp",
+                      "image/svg+xml",
+                      "application/pdf",
+                      "application/msword",
+                      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                      "application/vnd.ms-excel",
+                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "text/plain",
+                      "text/csv",
+                      "text/markdown"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10485760
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "method",
+                    "fields",
+                    "fileName",
+                    "expiresIn"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Session is already stopped"
+          },
+          "404": {
+            "description": "Session not found"
+          },
+          "422": {
+            "description": "Request validation failed"
           }
         }
       }
@@ -3662,8 +3888,27 @@
         "title": "APIKeySpendLimitDetail",
         "description": "Machine-readable 402 detail shared by run and browser creation."
       },
+      "PaymentRequiredReason": {
+        "type": "string",
+        "enum": [
+          "insufficient_credits",
+          "profile_limit_reached",
+          "api_key_monthly_spend_limit_reached",
+          "payment_failed",
+          "cost_limit_reached",
+          "wallet_insufficient_balance"
+        ],
+        "description": "insufficient_credits: The project has insufficient credits.\nprofile_limit_reached: The project reached its profile limit.\napi_key_monthly_spend_limit_reached: The API key reached its monthly spend limit.\npayment_failed: The payment provider did not complete the request.\ncost_limit_reached: The run reached its cost limit.\nwallet_insufficient_balance: The AgentCard wallet has insufficient available balance."
+      },
       "APIKeySpendLimitError": {
         "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PaymentRequiredReason",
+            "enum": [
+              "insufficient_credits",
+              "api_key_monthly_spend_limit_reached"
+            ]
+          },
           "detail": {
             "anyOf": [
               {
@@ -3678,7 +3923,8 @@
         },
         "type": "object",
         "required": [
-          "detail"
+          "detail",
+          "reason"
         ],
         "title": "APIKeySpendLimitError",
         "description": "FastAPI wraps endpoint errors in a top-level ``detail`` field."
@@ -3808,6 +4054,17 @@
       },
       "BrowserSessionItemView": {
         "properties": {
+          "cdpBaseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket."
+          },
           "solveCaptchas": {
             "type": "boolean",
             "description": "Effective CAPTCHA solving setting."
@@ -4013,6 +4270,17 @@
       },
       "BrowserSessionView": {
         "properties": {
+          "cdpBaseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket."
+          },
           "solveCaptchas": {
             "type": "boolean",
             "description": "Effective CAPTCHA solving setting."
@@ -4588,16 +4856,25 @@
         "description": "A value the caller supplies directly with the run."
       },
       "InsufficientCreditsError": {
+        "required": [
+          "reason"
+        ],
         "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PaymentRequiredReason",
+            "enum": [
+              "profile_limit_reached"
+            ]
+          },
           "detail": {
             "type": "string",
             "title": "Detail",
-            "default": "Insufficient credits"
+            "default": "Profile limit reached. Delete unused profiles to create new ones."
           }
         },
         "type": "object",
         "title": "InsufficientCreditsError",
-        "description": "Error response when there are insufficient credits"
+        "description": "Profile limit error: reason is profile_limit_reached."
       },
       "IntegrationCategoryResponse": {
         "properties": {
@@ -6649,6 +6926,11 @@
       },
       "SessionShareInfo": {
         "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the link. Only a share with an owner credential has it."
+          },
           "id": {
             "type": "string",
             "format": "uuid",

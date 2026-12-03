@@ -1,4 +1,5 @@
 import { HttpClient } from "../core/http.js";
+import type { TokenProvider } from "../core/http.js";
 import { Browsers } from "./resources/browsers.js";
 import { Integrations } from "./resources/integrations.js";
 import { NetworkPolicies } from "./resources/network-policies.js";
@@ -12,6 +13,8 @@ const DEFAULT_BASE_URL = "https://api.browser-use.com/api/v4";
 
 export interface BrowserUseOptions {
   apiKey?: string;
+  /** Token provider, such as `OAuthClientCredentials`, that replaces the API key. */
+  auth?: TokenProvider;
   baseUrl?: string;
   maxRetries?: number;
   timeout?: number;
@@ -30,14 +33,15 @@ export class BrowserUse {
   private readonly http: HttpClient;
 
   constructor(options: BrowserUseOptions = {}) {
-    const apiKey = options.apiKey ?? process.env.BROWSER_USE_API_KEY ?? "";
-    if (!apiKey) {
+    const apiKey = options.auth ? "" : (options.apiKey ?? process.env.BROWSER_USE_API_KEY ?? "");
+    if (!apiKey && !options.auth) {
       throw new Error(
-        "No API key provided. Pass apiKey or set BROWSER_USE_API_KEY.",
+        "No credentials provided. Pass apiKey or auth, or set BROWSER_USE_API_KEY.",
       );
     }
     this.http = new HttpClient({
       apiKey,
+      auth: options.auth,
       baseUrl: options.baseUrl ?? DEFAULT_BASE_URL,
       maxRetries: options.maxRetries,
       timeout: options.timeout,
