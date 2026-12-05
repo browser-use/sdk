@@ -29,6 +29,43 @@ CAPTCHA solving is not guaranteed. If the challenge remains, open the
 site is blocking the browser rather than showing a challenge, try a different
 [proxy country](/cloud/browser/proxies).
 
+## Cloudflare challenge pages
+
+A Cloudflare challenge page ("Just a moment...") usually clears by itself
+within seconds. While it shows, do not read the challenge from the page's own
+JavaScript.
+
+Cloudflare watches which selectors page scripts query on that page. A query
+for the Turnstile token field from `page.evaluate`, such as
+`document.querySelector('[name=cf-turnstile-response]')`, makes the challenge
+fail and load again, without end. Every Chrome behaves this way, not only a
+cloud browser.
+
+Wait for an element that only the page behind the challenge has, and wait with
+a locator. A locator does not run in the page's own JavaScript, so Cloudflare
+does not see it.
+
+<CodeGroup>
+```python Playwright (Python)
+await page.goto("https://example.com/")
+
+# Do not poll the token:
+# await page.evaluate("document.querySelector('[name=cf-turnstile-response]')?.value")
+
+# Wait for the page behind the challenge:
+await page.locator("#content").wait_for(timeout=30_000)
+```
+```typescript Playwright (TypeScript)
+await page.goto("https://example.com/");
+
+// Do not poll the token:
+// await page.evaluate(() => document.querySelector("[name=cf-turnstile-response]")?.value);
+
+// Wait for the page behind the challenge:
+await page.locator("#content").waitFor({ timeout: 30_000 });
+```
+</CodeGroup>
+
 ## Turn the solver on or off
 
 The browser answers two custom CDP commands. Send them on the CDP connection
