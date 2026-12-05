@@ -11,19 +11,22 @@ token carries them in its `scope` claim.
 Permissions apply to API v4. API v2 and v3 keep their own scopes, such as
 `v3:sessions:read`.
 
-## Levels and wildcards
+## The key form
 
-The key form has four levels for each resource. They are shortcuts.
+A new API key has full access, and the key form shows only the switch
+**Full access**. Turn the switch off to choose the permissions yourself.
 
-| Level | Permissions |
-|---|---|
-| **None** | nothing |
-| **Read** | `list` and `read` |
-| **Write** | each action of the resource, except `use` and `pay` |
-| **Advanced** | one checkbox for each action. `use` and `pay` are only here |
+The form then shows one checkbox for each permission, with one sentence that
+says what it permits. The checkboxes are in five groups: **Browsers**,
+**Agent**, **Storage**, **Connections and payments**, and **Other**. Each group
+shows a count, such as "3 of 8", and a control that selects all or none.
 
-- **Full access** on an API key is every permission except `audit:read`.
-- No level and no wildcard gives `audit:read`. Choose it by name.
+A permission that can spend money, control a browser, or read the audit log has
+the mark **Sensitive**: `browsers:connect`, `integrations:use`, `wallets:use`,
+`link:use`, `link:pay`, and `audit:read`.
+
+- **Full access** on an API key is every permission except `audit:read`, and each permission that we add later.
+- No ready set and no wildcard gives `audit:read`. Only a restricted API key or an OAuth client can hold it: choose it by name there.
 - A restricted API key and an OAuth client hold only named permissions, with no wildcard.
 
 When a call lacks a permission, the API answers `403` and names it:
@@ -34,21 +37,24 @@ When a call lacks a permission, the API answers `403` and names it:
 
 For a browser access token request, the answer also has `"code": "insufficient_scope"`.
 
-## Templates
+## Ready sets
 
-A restricted credential starts from a template. You can change the list after.
+A ready set fills the checkboxes. You can change each checkbox after.
+In the form of an API key, the switch **Full access** replaces the first set.
 
-| Template | Permissions |
+| Ready set | Permissions |
 |---|---|
+| **Full access** | every permission except `audit:read` |
+| **Read only** | each `list` and each `read` permission and `browsers:access-read`, except `audit:read` |
 | **Browsers only** | `browsers:create`, `browsers:stop`, `browsers:connect` |
-| **Agent runs** | each standard action of runs, sessions, workspaces, files, browsers, and profiles, with `browsers:stop`, `browsers:connect`, and `runs:cancel` |
-| **Operations** | `browsers:list`, `browsers:stop`, `runs:list`, `runs:read`, `runs:cancel`, `sessions:list`, `sessions:read`, `sessions:delete`, with `project` access |
-| **Audit reader** | `audit:read` |
-| **Custom** | your own choice |
+| **Agent runs only** | each standard action of runs, sessions, workspaces, files, browsers, and profiles, with `browsers:stop`, `browsers:connect`, and `runs:cancel` |
 
-No template holds `link:pay`, `link:use`, `wallets:use`, an `integrations`
-permission, an `imessage` permission, or a `shares` permission. Add each one by
-name when you need it.
+Only **Full access** holds `link:pay`, `link:use`, `wallets:use`,
+`integrations:use`, an `imessage` create permission, or a `shares` create
+permission. Add each one by name when you need it.
+
+The rows of API v3, v2, and v1 are in the closed part **Older API versions**.
+**Full access** and **Read only** also set these rows. The 2 other sets clear them.
 
 ## Permissions that a run needs
 
@@ -197,16 +203,17 @@ Paths are under `/api/v4`.
 
 | Permission | What it permits | Endpoints |
 |---|---|---|
-| `llm:create` | Call a model, list models, and search through our gateway | `POST /llm/v1/responses`, `GET /llm/v1/models`, `POST /search` |
-| `proxy:read`, `proxy:create`, `proxy:delete` | Use an API key as the password of the [proxy endpoint](/cloud/browser/proxy-endpoint). `proxy:create` spends proxy traffic | checked by the proxy network |
-| `licenses:read`, `licenses:create`, `licenses:delete` | Enterprise license checks | checked by the license service |
+| `llm:use` | Call a model, list models, and search through our gateway | `POST /llm/v1/responses`, `GET /llm/v1/models`, `POST /search` |
+| `proxy:use` | Use an API key as the password of the [proxy endpoint](/cloud/browser/proxy-endpoint). It spends proxy traffic | checked by the proxy network |
+| `licenses:use` | Use an API key for the enterprise license check | checked by the license service |
 
-### Audit log and feedback
+### Audit log
 
 | Permission | What it permits | Endpoints |
 |---|---|---|
 | `audit:read` | Read the [audit log](/cloud/guides/audit-log) of the project | `GET /audit-events`, `GET /audit-events/exports` |
-| `feedback:create` | Send feedback with a restricted credential. An API key needs no permission for it | `POST /feedback` |
+
+`POST /feedback` needs no permission. Each credential can send feedback.
 
 ## Keys from before the permission list
 
@@ -214,6 +221,7 @@ An API key that you created before this list keeps exactly the v4 access that
 it had. We translate its old scopes to the new names for you.
 
 - `v4:browsers:read` becomes `browsers:list` and `browsers:read`.
+- `v4:proxy:create` becomes `proxy:use`, and `v4:licenses:create` becomes `licenses:use`. The scopes `read` and `delete` of `proxy` and `licenses` opened nothing, so they give no permission.
 - `v4:browsers:create` becomes `browsers:create`, `browsers:stop`, and `browsers:update`.
 - A key that could create runs, queue messages, or create schedules gets `wallets:use`, `link:use`, and `integrations:use`, because its runs could use them before.
 - Where an old scope opened only part of a new permission, the dashboard shows the rest as **access from before the new permissions**. You cannot add this to another key.
