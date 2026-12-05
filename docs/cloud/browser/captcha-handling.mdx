@@ -35,19 +35,21 @@ A Cloudflare challenge page ("Just a moment...") usually clears by itself
 within seconds. While it shows, do not read the challenge from the page's own
 JavaScript.
 
-Cloudflare watches which selectors page scripts query on that page. A query
-for the Turnstile token field from `page.evaluate`, such as
-`document.querySelector('[name=cf-turnstile-response]')`, makes the challenge
-fail and load again, without end. Every Chrome behaves this way, not only a
-cloud browser.
+In our tests, a query for the Turnstile token field from `page.evaluate`, such
+as `document.querySelector('[name=cf-turnstile-response]')`, made the challenge
+fail and load again without end. Stock Chrome did the same, so this is not
+specific to a cloud browser. A read of the same field from outside the page's
+own JavaScript did not disturb the challenge.
 
-Wait for an element that only the page behind the challenge has, and wait with
-a locator. A locator does not run in the page's own JavaScript, so Cloudflare
-does not see it.
+So wait for an element that only the page behind the challenge has, and wait
+with a locator. A locator runs outside the page's own JavaScript.
+
+Replace the URL and `#content` below with your site and an element of your
+page.
 
 <CodeGroup>
 ```python Playwright (Python)
-await page.goto("https://example.com/")
+await page.goto("https://your-site.example/")
 
 # Do not poll the token:
 # await page.evaluate("document.querySelector('[name=cf-turnstile-response]')?.value")
@@ -56,7 +58,7 @@ await page.goto("https://example.com/")
 await page.locator("#content").wait_for(timeout=30_000)
 ```
 ```typescript Playwright (TypeScript)
-await page.goto("https://example.com/");
+await page.goto("https://your-site.example/");
 
 // Do not poll the token:
 // await page.evaluate(() => document.querySelector("[name=cf-turnstile-response]")?.value);
