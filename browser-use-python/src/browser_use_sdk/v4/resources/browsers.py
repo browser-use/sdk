@@ -233,7 +233,7 @@ class Browsers:
         return playwright.connect_over_cdp(connection.url, headers=connection.headers)
 
     def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
-        """List the live access tokens of the browser; no item holds a token value."""
+        """List the live access tokens of the browser, with no token value."""
         return BrowserAccessTokenList.model_validate(
             self._http.request("GET", f"/browsers/{session_id}/access-tokens")
         )
@@ -443,7 +443,7 @@ class AsyncBrowsers:
         return await playwright.connect_over_cdp(connection.url, headers=connection.headers)
 
     async def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
-        """List the live access tokens of the browser; no item holds a token value."""
+        """List the live access tokens of the browser, with no token value."""
         return BrowserAccessTokenList.model_validate(
             await self._http.request("GET", f"/browsers/{session_id}/access-tokens")
         )

@@ -71,7 +71,7 @@ export interface BrowserListParams {
 export interface BrowserAccessEventsParams {
   /** `nextCursor` of the page before. */
   cursor?: string;
-  /** Events for each page, from 1 to 100; the default is 50. */
+  /** Events for each page, from 1 to 100, with a default of 50. */
   limit?: number;
 }
 
@@ -115,7 +115,7 @@ export class Browsers {
     return playwright.connectOverCDP(url, { headers });
   }
 
-  /** List the live access tokens of the browser; no item holds a token value. */
+  /** List the live access tokens of the browser, with no token value. */
   accessTokens(sessionId: string): Promise<BrowserAccessTokenList> {
     return this.http.get<BrowserAccessTokenList>(`/browsers/${sessionId}/access-tokens`);
   }

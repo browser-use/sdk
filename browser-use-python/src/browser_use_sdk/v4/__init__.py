@@ -7,6 +7,8 @@ from .._core.errors import APIKeySpendLimitError, BrowserUseError, CredentialNot
 
 from ..generated.v4.models import (
     APIKeySpendLimitDetail,
+    Actor as BrowserAccessEventActor,
+    AllowedCidrs as BrowserAccessTokenAllowedCidrs,
     AuthorizeResponse,
     BrowserAccessEvent,
     BrowserAccessEventList,
@@ -48,6 +50,7 @@ from ..generated.v4.models import (
     ProfileUpdateRequest,
     ProfileView,
     Protocol as ProxyProtocol,
+    Scope as BrowserAccessTokenScope,
     ProxyCountryCode,
     QueuedMessage,
     QueueListResponse,
@@ -138,6 +141,9 @@ __all__ = [
     "BrowserAccessToken",
     "BrowserAccessTokenList",
     "BrowserAccessTokenRevoked",
+    "BrowserAccessEventActor",
+    "BrowserAccessTokenAllowedCidrs",
+    "BrowserAccessTokenScope",
     "BrowserDownloadListResponse",
     "NetworkPolicyCreateRequest",
     "NetworkPolicyDefaultAction",
