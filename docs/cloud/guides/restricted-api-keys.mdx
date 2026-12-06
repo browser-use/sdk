@@ -12,20 +12,20 @@ Not sure this is the right kind? See [which one for me](/cloud/guides/credential
 
 ## Create one
 
-You create it in the dashboard.
+A project owner creates it in the dashboard.
 
 <Steps>
   <Step title="Open the key form">
-    Go to [Settings → API keys](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and choose **New API key**.
+    Go to [Settings → API keys](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and create a new key.
   </Step>
-  <Step title="Turn on Limit this key">
-    Pick a [template](/cloud/guides/permissions#templates), or choose each permission yourself.
+  <Step title="Turn off Full access, then turn on Limit this key">
+    Pick a [ready set](/cloud/guides/permissions#ready-sets), or tick each permission yourself.
   </Step>
   <Step title="Choose the access">
     `own`: the key reaches only what it created. `project`: it also sees the rest of the project. See [own and project access](/cloud/guides/credentials#own-and-project-access).
   </Step>
   <Step title="Add IP ranges and limits (optional)">
-    Up to 16 public IPv4 or IPv6 ranges, a rate limit for each minute, and a limit of browsers that run at the same time.
+    Up to 16 public IPv4 or IPv6 ranges, **Requests per minute**, and **Concurrent browsers**.
   </Step>
 </Steps>
 
@@ -216,6 +216,11 @@ A restricted key gets a link to the live view only when it asks for one, and
 the link is short-lived. `browsers.live_link()` needs the permission
 `browsers:connect`.
 
+<Note>
+  Live links are not available yet. Until then, each request for a link answers
+  `409` with the code `live_view_not_available`.
+</Note>
+
 <CodeGroup>
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -243,7 +248,7 @@ await client.browsers.stop(browser.id);
 
 `ttlSeconds` is from 60 to 3600, and the default is 900. `mode` is `view` (the
 default) or `interact`. A project owner can turn the live view off for the
-whole project on the project security page. Then every request for a link is
+whole project on the **Security** tab of Settings → API keys. Then every request for a link is
 refused.
 
 ## What else is different
@@ -254,7 +259,7 @@ the same list. When you change the list, the permissions, or the access, open
 browser connections of the key close. Connect again with a new ticket.
 
 **Limits.** With no limit of its own, the key has the rate limit of the
-project. The key page shows the limit that applies. Above a limit the API
+project. The key row in the dashboard shows the limit that applies. Above a limit the API
 answers `429`. The browser limit also counts the browsers of the key's agent
 runs.
 
@@ -265,7 +270,7 @@ for a new one when you need it.
 **Share links.** A share link of a restricted key always ends: after 7 days by
 default, and after 30 days at most. Set `ttlSeconds` when you create it, and
 read `expiresAt` in the answer. A revoke of the credential ends its share
-links. The key needs `shares:create`, which no template holds. This example
+links. The key needs `shares:create`, which only the ready set **Full access** holds. This example
 also needs `sessions:list`.
 
 <CodeGroup>
@@ -300,7 +305,9 @@ only the profiles that it created.
 read and use every policy and extension of the project, and it can change only
 its own. A change of a policy reaches each running browser that uses it, so
 give `network-policies:create` and `network-policies:update` only to the
-credential of your security team.
+credential of your security team. The delete of an extension answers `409`
+while a run that types saved passwords is active in the project, also when another
+credential started that run. Repeat the delete after the run ends.
 
 **Workspaces.** `workspaces.list()` returns the workspaces that the key
 reaches.
