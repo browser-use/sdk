@@ -1,23 +1,7 @@
 import type { HttpClient } from "../../core/http.js";
+import type { components } from "../../generated/v4/types.js";
 
-/** One audit event, typed by hand because the public OpenAPI schema has no audit route. */
-export interface AuditEvent {
-  id: string;
-  projectId: string;
-  credentialId: string | null;
-  credentialKind: string | null;
-  secretId: string | null;
-  actorUserId: string | null;
-  createdAt: string;
-  type: string;
-  sourceIp: string | null;
-  userAgent: string | null;
-  requestId: string | null;
-  operation: string | null;
-  resourceId: string | null;
-  status: number | null;
-  detail: Record<string, unknown> | null;
-}
+export type AuditEvent = components["schemas"]["AuditEvent"];
 
 export interface AuditEventListParams {
   /** Events for each page, from 1 to 1000; the default is 100. */
@@ -33,20 +17,10 @@ export interface AuditEventListParams {
   to?: string;
 }
 
-export interface AuditEventListResponse {
-  items: AuditEvent[];
-  nextCursor: string;
-  hasMore: boolean;
-}
+export type AuditEventListResponse = components["schemas"]["AuditEventListResponse"];
 
 /** A signed URL of the audit file of one day. */
-export interface AuditExport {
-  day: string;
-  url: string;
-  expiresInSeconds: number;
-  rowCount: number;
-  sha256: string;
-}
+export type AuditExport = components["schemas"]["AuditExport"];
 
 export class AuditEvents {
   constructor(private readonly http: HttpClient) {}

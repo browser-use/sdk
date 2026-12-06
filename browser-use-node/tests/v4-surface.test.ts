@@ -250,6 +250,46 @@ it("browsers.connect mints a token and returns the WebSocket URL and the bearer 
   });
 });
 
+it.each([
+  {
+    name: "accessTokens lists the tokens",
+    call: (browsers: Browsers) => browsers.accessTokens(SESSION_ID),
+    method: "GET",
+    path: "/access-tokens",
+    reply: { items: [{ id: "tok_1", kind: "ticket", scopes: ["browser:write"] }] },
+  },
+  {
+    name: "revokeAccessToken deletes the token",
+    call: (browsers: Browsers) => browsers.revokeAccessToken(SESSION_ID, "tok_1"),
+    method: "DELETE",
+    path: "/access-tokens/tok_1",
+    reply: { effectiveBy: "2026-01-01T00:00:05Z" },
+  },
+  {
+    name: "revokeAllAccessTokens posts no body",
+    call: (browsers: Browsers) => browsers.revokeAllAccessTokens(SESSION_ID),
+    method: "POST",
+    path: "/access-tokens/revoke-all",
+    reply: { effectiveBy: null },
+  },
+  {
+    name: "accessEvents passes the cursor and the limit",
+    call: (browsers: Browsers) => browsers.accessEvents(SESSION_ID, { cursor: "c1", limit: 2 }),
+    method: "GET",
+    path: "/access-events?cursor=c1&limit=2",
+    reply: { items: [{ id: "evt_1", type: "browser.token.created" }], nextCursor: null, hasMore: false },
+  },
+])("browsers.$name and returns the answer", async ({ call, method, path, reply }) => {
+  const { http, seen } = recordingHttp(reply);
+
+  const answer = await call(new Browsers(http));
+
+  expect(seen.method).toBe(method);
+  expect(seen.url).toBe(`https://api.example.com/browsers/${SESSION_ID}${path}`);
+  expect(seen.body).toBeUndefined();
+  expect(answer).toEqual(reply);
+});
+
 it("browsers.connectOverCDP gives Playwright the URL and the headers of a new token", async () => {
   const { http, seen } = recordingHttp(MINTED);
   const calls: unknown[] = [];

@@ -1,4 +1,4 @@
-"""The audit log routes, with hand-written models because the public OpenAPI schema has no audit route."""
+"""The audit log routes, with hand-written models that accept field names and give ids as strings."""
 
 from __future__ import annotations
 

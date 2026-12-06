@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from enum import Enum
 from typing import Any, Dict, List, Literal
 from uuid import UUID
@@ -1278,11 +1279,160 @@ class SessionNotFoundError(BaseModel):
     detail: str | None = Field('Session not found', title='Detail')
 
 
+class Scope(Enum):
+    browser_read = 'browser:read'
+    browser_write = 'browser:write'
+
+
+class BrowserAccessTokenRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    label: str | None = Field(None, description='Printable ASCII.', max_length=64)
+    ttl_seconds: int | None = Field(
+        None,
+        alias='ttlSeconds',
+        description='Life of the token in seconds. A restricted credential: 60 by default and at most 300. An unrestricted key: no end by default.',
+        ge=60,
+        le=86400,
+    )
+    close_connections_on_expiry: bool | None = Field(
+        False,
+        alias='closeConnectionsOnExpiry',
+        description='Close the connections of the token at its end.',
+    )
+    scopes: List[Scope] | None = Field(
+        [Scope.browser_write],
+        description='A restricted credential sends only browser:write.',
+        max_length=2,
+        min_length=1,
+    )
+    allowed_cidrs: List[str] | None = Field(
+        None,
+        alias='allowedCidrs',
+        description='Source addresses that can use the token. For a restricted credential, each item is inside the list of the credential.',
+        max_length=16,
+        min_length=1,
+    )
+
+
+class AllowedCidrs(RootModel[List[str]]):
+    root: List[str] = Field(..., max_length=16, min_length=1)
+
+
+class BrowserAccessToken(BaseModel):
+    id: str
+    label: str | None = None
+    kind: str
+    scopes: List[Scope] = Field(..., max_length=2, min_length=1)
+    allowed_cidrs: AllowedCidrs | None = Field(..., alias='allowedCidrs')
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    expires_at: AwareDatetime | None = Field(..., alias='expiresAt')
+    close_connections_on_expiry: bool = Field(..., alias='closeConnectionsOnExpiry')
+    last_used_at: AwareDatetime | None = Field(..., alias='lastUsedAt')
+
+
+class BrowserAccessTokenCreated(BaseModel):
+    id: str
+    label: str | None = None
+    kind: str
+    scopes: List[Scope] = Field(..., max_length=2, min_length=1)
+    allowed_cidrs: AllowedCidrs | None = Field(..., alias='allowedCidrs')
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    expires_at: AwareDatetime | None = Field(..., alias='expiresAt')
+    close_connections_on_expiry: bool = Field(..., alias='closeConnectionsOnExpiry')
+    token: str = Field(..., description='The token value. Only this answer holds it.')
+    cdp_base_url: str = Field(
+        ...,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token. Connect to its wss form with the header Authorization: Bearer and the token.',
+    )
+    cdp_url: str | None = Field(
+        None,
+        alias='cdpUrl',
+        description='CDP URL with the token. A restricted credential does not get it.',
+    )
+    live_url: str | None = Field(
+        None,
+        alias='liveUrl',
+        description='Live view URL with the token. A restricted credential does not get it.',
+    )
+
+
+class BrowserAccessTokenList(BaseModel):
+    items: List[BrowserAccessToken]
+
+
+class BrowserAccessTokenRevoked(BaseModel):
+    effective_by: AwareDatetime | None = Field(
+        ...,
+        alias='effectiveBy',
+        description='Time by which each connection is closed, or null while the browser host did not confirm it.',
+    )
+
+
+class Actor(BaseModel):
+    type: str
+    id: str | None = None
+    label: str | None = None
+
+
+class BrowserAccessEvent(BaseModel):
+    id: UUID
+    type: str
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    browser_id: UUID = Field(..., alias='browserId')
+    token_id: str | None = Field(..., alias='tokenId')
+    token_kind: str | None = Field(..., alias='tokenKind')
+    token_scopes: List[str] | None = Field(..., alias='tokenScopes')
+    actor: Actor | None = None
+    request: Dict[str, Any] | None = None
+    connection: Dict[str, Any] | None = None
+
+
+class BrowserAccessEventList(BaseModel):
+    items: List[BrowserAccessEvent]
+    next_cursor: str | None = Field(..., alias='nextCursor')
+    has_more: bool = Field(..., alias='hasMore')
+
+
+class AuditEvent(BaseModel):
+    id: UUID
+    project_id: UUID = Field(..., alias='projectId')
+    credential_id: str | None = Field(..., alias='credentialId')
+    credential_kind: str | None = Field(..., alias='credentialKind')
+    secret_id: str | None = Field(..., alias='secretId')
+    actor_user_id: str | None = Field(..., alias='actorUserId')
+    created_at: AwareDatetime = Field(..., alias='createdAt')
+    type: str
+    source_ip: str | None = Field(..., alias='sourceIp')
+    user_agent: str | None = Field(..., alias='userAgent')
+    request_id: str | None = Field(..., alias='requestId')
+    operation: str | None = None
+    resource_id: str | None = Field(..., alias='resourceId')
+    status: int | None = None
+    detail: Dict[str, Any] | None = None
+
+
+class AuditEventListResponse(BaseModel):
+    items: List[AuditEvent]
+    next_cursor: str = Field(..., alias='nextCursor')
+    has_more: bool = Field(..., alias='hasMore')
+
+
+class AuditExport(BaseModel):
+    day: date
+    url: str
+    expires_in_seconds: int = Field(..., alias='expiresInSeconds')
+    row_count: int = Field(..., alias='rowCount')
+    sha256: str
+
+
 class SessionShareInfo(BaseModel):
     expires_at: AwareDatetime | None = Field(
         None,
         alias='expiresAt',
-        description='End of the link. Only a share with an owner credential has it.',
+        description='End of the link. A share has it when its create named ttlSeconds or when it has an owner credential.',
     )
     id: UUID = Field(..., title='Id')
     share_token: str | None = Field(None, alias='shareToken', title='Sharetoken')

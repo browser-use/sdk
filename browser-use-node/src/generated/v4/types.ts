@@ -830,6 +830,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/browsers/{session_id}/access-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Access Tokens
+         * @description List the live customer tokens of the browser. No answer holds a token value.
+         */
+        get: operations["list_browser_access_tokens"];
+        put?: never;
+        /**
+         * Create Browser Access Token
+         * @description Mint a token that connects to the browser over CDP. A restricted credential gets a ticket: it opens 1 WebSocket connection, and ttlSeconds is the time to connect.
+         */
+        post: operations["create_browser_access_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke All Browser Access Tokens
+         * @description End each customer token of the browser and close its connections.
+         */
+        post: operations["revoke_all_browser_access_tokens"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Browser Access Token
+         * @description End 1 customer token of the browser and close its connections.
+         */
+        delete: operations["revoke_browser_access_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Access Events
+         * @description List the token and connection events of the browser, oldest first.
+         */
+        get: operations["list_browser_access_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Events
+         * @description List the audit events of the project in commit order, oldest first. A page can hold fewer events than the limit while hasMore is true, so read with nextCursor until hasMore is false. Only a restricted credential with the permission audit:read can call it.
+         */
+        get: operations["list_audit_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-events/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Audit Export
+         * @description Get a signed URL of the audit file of one past day. The URL expires after 300 seconds.
+         */
+        get: operations["get_audit_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/browsers/{session_id}/downloads": {
         parameters: {
             query?: never;
@@ -2411,6 +2535,123 @@ export interface components {
              */
             detail: string;
         };
+        BrowserAccessTokenRequest: {
+            /** @description Printable ASCII. */
+            label?: string;
+            /** @description Life of the token in seconds. A restricted credential: 60 by default and at most 300. An unrestricted key: no end by default. */
+            ttlSeconds?: number;
+            /**
+             * @description Close the connections of the token at its end.
+             * @default false
+             */
+            closeConnectionsOnExpiry: boolean;
+            /**
+             * @description A restricted credential sends only browser:write.
+             * @default [
+             *       "browser:write"
+             *     ]
+             */
+            scopes: ("browser:read" | "browser:write")[];
+            /** @description Source addresses that can use the token. For a restricted credential, each item is inside the list of the credential. */
+            allowedCidrs?: string[];
+        };
+        BrowserAccessToken: {
+            id: string;
+            label: string | null;
+            kind: string;
+            scopes: ("browser:read" | "browser:write")[];
+            allowedCidrs: string[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt: string | null;
+            closeConnectionsOnExpiry: boolean;
+            lastUsedAt: string | null;
+        };
+        BrowserAccessTokenCreated: {
+            id: string;
+            label: string | null;
+            kind: string;
+            scopes: ("browser:read" | "browser:write")[];
+            allowedCidrs: string[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt: string | null;
+            closeConnectionsOnExpiry: boolean;
+            /** @description The token value. Only this answer holds it. */
+            token: string;
+            /** @description CDP URL with no token. Connect to its wss form with the header Authorization: Bearer and the token. */
+            cdpBaseUrl: string;
+            /** @description CDP URL with the token. A restricted credential does not get it. */
+            cdpUrl?: string;
+            /** @description Live view URL with the token. A restricted credential does not get it. */
+            liveUrl?: string | null;
+        };
+        BrowserAccessTokenList: {
+            items: components["schemas"]["BrowserAccessToken"][];
+        };
+        BrowserAccessTokenRevoked: {
+            /** @description Time by which each connection is closed, or null while the browser host did not confirm it. */
+            effectiveBy: string | null;
+        };
+        BrowserAccessEvent: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            browserId: string;
+            tokenId: string | null;
+            tokenKind: string | null;
+            tokenScopes: string[] | null;
+            actor: {
+                type: string;
+                id?: string | null;
+                label?: string | null;
+            } | null;
+            request: Record<string, never> | null;
+            connection: Record<string, never> | null;
+        };
+        BrowserAccessEventList: {
+            items: components["schemas"]["BrowserAccessEvent"][];
+            nextCursor: string | null;
+            hasMore: boolean;
+        };
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            credentialId: string | null;
+            credentialKind: string | null;
+            secretId: string | null;
+            actorUserId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            type: string;
+            sourceIp: string | null;
+            userAgent: string | null;
+            requestId: string | null;
+            operation: string | null;
+            resourceId: string | null;
+            status: number | null;
+            detail: {
+                [key: string]: unknown;
+            } | null;
+        };
+        AuditEventListResponse: {
+            items: components["schemas"]["AuditEvent"][];
+            nextCursor: string;
+            hasMore: boolean;
+        };
+        AuditExport: {
+            /** Format: date */
+            day: string;
+            url: string;
+            expiresInSeconds: number;
+            rowCount: number;
+            sha256: string;
+        };
         /**
          * SessionShareInfo
          * @description A session's public share-link state (share modal reads/writes this).
@@ -2418,7 +2659,7 @@ export interface components {
         SessionShareInfo: {
             /**
              * Format: date-time
-             * @description End of the link. Only a share with an owner credential has it.
+             * @description End of the link. A share has it when its create named ttlSeconds or when it has an owner credential.
              */
             expiresAt?: string;
             /**
@@ -3943,7 +4184,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    /** @description Life of the link in seconds. Only a share with an owner credential ends, and its default is 7 days. */
+                    /** @description Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days. */
                     ttlSeconds?: number;
                 };
             };
@@ -5080,6 +5321,355 @@ export interface operations {
             };
             /** @description Request validation failed */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_browser_access_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenList"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_browser_access_token: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeat with the same key and the same body returns the same token. A restricted credential cannot send it. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BrowserAccessTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenCreated"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description browser_stopped: the browser is stopped. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description token_limit_reached: the browser has too many tokens. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_all_browser_access_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenRevoked"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_browser_access_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenRevoked"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_browser_access_events: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessEventList"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_audit_events: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor of the page before. A poll continues at the newest nextCursor, also after a page with no event. */
+                cursor?: string;
+                credentialId?: string;
+                /** @description Event types, such as api.request. An event of any of them matches. */
+                type?: string[];
+                /** @description Only events at or after this time match. */
+                from?: string;
+                /** @description Only events before this time match. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventListResponse"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The audit log is not available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_audit_export: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditExport"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No audit file exists for this day */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The audit log or the audit archive is not available */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -13,6 +13,9 @@ type BrowserSessionView = components["schemas"]["BrowserSessionView"];
 type BrowserSessionItemView = components["schemas"]["BrowserSessionItemView"];
 type BrowserSessionListResponse = components["schemas"]["BrowserSessionListResponse"];
 type BrowserDownloadListResponse = components["schemas"]["BrowserDownloadListResponse"];
+type BrowserAccessTokenList = components["schemas"]["BrowserAccessTokenList"];
+type BrowserAccessTokenRevoked = components["schemas"]["BrowserAccessTokenRevoked"];
+type BrowserAccessEventList = components["schemas"]["BrowserAccessEventList"];
 export type CreateBrowserBody = Partial<components["schemas"]["CreateBrowserSessionRequest"]>;
 
 export interface CreateBrowserOptions {
@@ -65,6 +68,13 @@ export interface BrowserListParams {
   agentSessionId?: string | null;
 }
 
+export interface BrowserAccessEventsParams {
+  /** `nextCursor` of the page before. */
+  cursor?: string;
+  /** Events for each page, from 1 to 100; the default is 50. */
+  limit?: number;
+}
+
 export interface BrowserDownloadsParams {
   limit?: number;
   cursor?: string | null;
@@ -103,6 +113,29 @@ export class Browsers {
   async connectOverCDP<T>(playwright: PlaywrightBrowserType<T>, sessionId: string, body?: BrowserConnectBody): Promise<T> {
     const { url, headers } = await this.connect(sessionId, body);
     return playwright.connectOverCDP(url, { headers });
+  }
+
+  /** List the live access tokens of the browser; no item holds a token value. */
+  accessTokens(sessionId: string): Promise<BrowserAccessTokenList> {
+    return this.http.get<BrowserAccessTokenList>(`/browsers/${sessionId}/access-tokens`);
+  }
+
+  /** Revoke one access token of the browser and close its connections. */
+  revokeAccessToken(sessionId: string, tokenId: string): Promise<BrowserAccessTokenRevoked> {
+    return this.http.delete<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/${tokenId}`);
+  }
+
+  /** Revoke each access token of the browser and close its connections. */
+  revokeAllAccessTokens(sessionId: string): Promise<BrowserAccessTokenRevoked> {
+    return this.http.post<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/revoke-all`);
+  }
+
+  /** List the token and connection events of the browser, oldest first. */
+  accessEvents(sessionId: string, params?: BrowserAccessEventsParams): Promise<BrowserAccessEventList> {
+    return this.http.get<BrowserAccessEventList>(
+      `/browsers/${sessionId}/access-events`,
+      params as Record<string, unknown>,
+    );
   }
 
   /** Mint a short-lived link to the live view of the browser. */

@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    BrowserAccessEventList,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserDownloadListResponse,
     BrowserProxyView,
     BrowserSessionItemView,
@@ -229,6 +232,34 @@ class Browsers:
         connection = self.connect(session_id, **connect)
         return playwright.connect_over_cdp(connection.url, headers=connection.headers)
 
+    def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the live access tokens of the browser; no item holds a token value."""
+        return BrowserAccessTokenList.model_validate(
+            self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
+        """Revoke one access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
+        )
+
+    def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/access-tokens/revoke-all")
+        )
+
+    def access_events(
+        self, session_id: str | UUID, *, cursor: str | None = None, limit: int | None = None
+    ) -> BrowserAccessEventList:
+        """List the token and connection events of the browser, oldest first."""
+        return BrowserAccessEventList.model_validate(
+            self._http.request(
+                "GET", f"/browsers/{session_id}/access-events", params={"cursor": cursor, "limit": limit}
+            )
+        )
+
     def live_link(
         self,
         session_id: str | UUID,
@@ -410,6 +441,34 @@ class AsyncBrowsers:
         """Connect Playwright to the browser with a new access token; pass Playwright's ``chromium`` object."""
         connection = await self.connect(session_id, **connect)
         return await playwright.connect_over_cdp(connection.url, headers=connection.headers)
+
+    async def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the live access tokens of the browser; no item holds a token value."""
+        return BrowserAccessTokenList.model_validate(
+            await self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    async def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
+        """Revoke one access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
+        )
+
+    async def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/access-tokens/revoke-all")
+        )
+
+    async def access_events(
+        self, session_id: str | UUID, *, cursor: str | None = None, limit: int | None = None
+    ) -> BrowserAccessEventList:
+        """List the token and connection events of the browser, oldest first."""
+        return BrowserAccessEventList.model_validate(
+            await self._http.request(
+                "GET", f"/browsers/{session_id}/access-events", params={"cursor": cursor, "limit": limit}
+            )
+        )
 
     async def live_link(
         self,

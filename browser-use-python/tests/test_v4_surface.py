@@ -12,6 +12,9 @@ from browser_use_sdk.v4 import (
     AsyncBrowserUse,
     AuditEventListResponse,
     AuditExport,
+    BrowserAccessEventList,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserLiveLink,
     BrowserProxyMode,
     BrowserProxyView,
@@ -289,6 +292,15 @@ _AUDIT_EVENT = {
     "actorUserId": None, "createdAt": "2026-01-01T00:00:00Z", "type": "browser.token.created", "sourceIp": None,
     "userAgent": None, "requestId": None, "operation": None, "resourceId": SESSION_ID, "status": None, "detail": None,
 }
+_ACCESS_TOKEN = {
+    "id": "tok_1", "label": None, "kind": "ticket", "scopes": ["browser:write"], "allowedCidrs": None,
+    "createdAt": "2026-01-01T00:00:00Z", "expiresAt": None, "closeConnectionsOnExpiry": False, "lastUsedAt": None,
+}
+_ACCESS_EVENT = {
+    "id": LINK_ID, "type": "browser.token.created", "createdAt": "2026-01-01T00:00:00Z", "browserId": SESSION_ID,
+    "tokenId": "tok_1", "tokenKind": "ticket", "tokenScopes": ["browser:write"], "actor": {"type": "credential"},
+    "request": None, "connection": None,
+}
 
 
 @pytest.mark.parametrize(
@@ -426,6 +438,34 @@ _AUDIT_EVENT = {
             ),
             BrowserUploadUrl,
             id="browsers-upload-url",
+        ),
+        pytest.param(
+            lambda c: c.browsers.access_tokens(SESSION_ID),
+            {"items": [_ACCESS_TOKEN]},
+            ("GET", f"/browsers/{SESSION_ID}/access-tokens", None, None),
+            BrowserAccessTokenList,
+            id="browsers-access-tokens",
+        ),
+        pytest.param(
+            lambda c: c.browsers.revoke_access_token(SESSION_ID, "tok_1"),
+            {"effectiveBy": "2026-01-01T00:00:05Z"},
+            ("DELETE", f"/browsers/{SESSION_ID}/access-tokens/tok_1", None, None),
+            BrowserAccessTokenRevoked,
+            id="browsers-revoke-access-token",
+        ),
+        pytest.param(
+            lambda c: c.browsers.revoke_all_access_tokens(SESSION_ID),
+            {"effectiveBy": None},
+            ("POST", f"/browsers/{SESSION_ID}/access-tokens/revoke-all", None, None),
+            BrowserAccessTokenRevoked,
+            id="browsers-revoke-all-access-tokens",
+        ),
+        pytest.param(
+            lambda c: c.browsers.access_events(SESSION_ID, cursor="c1", limit=2),
+            {"items": [_ACCESS_EVENT], "nextCursor": None, "hasMore": False},
+            ("GET", f"/browsers/{SESSION_ID}/access-events", None, {"cursor": "c1", "limit": 2}),
+            BrowserAccessEventList,
+            id="browsers-access-events",
         ),
         pytest.param(
             lambda c: c.audit_events.list(
