@@ -79,8 +79,8 @@ def test_create_connect_with_a_ticket_and_stop(env: dict[str, Any], client: Brow
         if kind in RESTRICTED:
             with pytest.raises(InvalidStatus) as refused:
                 _browser_version(env, connection)
-            # The edge of production answers 403 upgrade_limit, and the local stack answers 401.
-                assert refused.value.response.status_code in (401, 403), "a ticket opens exactly 1 connection"
+            # The Glut edge answers 403 upgrade_limit, and the edge of the local stack can answer 401.
+            assert refused.value.response.status_code in (401, 403), "a ticket opens exactly 1 connection"
     finally:
         stopped = client.browsers.stop(browser.id)
     assert stopped.status.value == "stopped"
