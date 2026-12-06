@@ -9,6 +9,7 @@ import pytest
 
 from browser_use_sdk.v4 import (
     AsyncBrowserUse,
+    BrowserLiveLink,
     BrowserProxyMode,
     BrowserProxyView,
     BrowserUse,
@@ -22,8 +23,11 @@ from browser_use_sdk.v4 import (
     RunListResponse,
     RunModel,
     SessionCompactResponse,
+    SessionShareInfo,
+    WorkspaceListResponse,
 )
 from browser_use_sdk.v4 import client as client_module
+from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
 from browser_use_sdk.v4.resources.integrations import Integrations
 from browser_use_sdk.v4.resources.profiles import Profiles
 from browser_use_sdk.v4.resources.runs import Runs
@@ -184,6 +188,84 @@ def test_v4_request_shaping(
         assert result == expected_result
 
 
+_BROWSER = {
+    "id": SESSION_ID,
+    "status": "active",
+    "timeoutAt": "2026-01-01T01:00:00Z",
+    "startedAt": "2026-01-01T00:00:00Z",
+}
+_MINTED = {"token": "bucdp_ticket", "cdpBaseUrl": "https://abc.cdp.example.com", "expiresAt": "2026-01-01T00:01:00Z"}
+
+
+def _run(result: Any) -> Any:
+    return asyncio.run(result) if asyncio.iscoroutine(result) else result
+
+
+_BROWSERS = pytest.mark.parametrize(
+    ("resource", "fake"), [(Browsers, FakeSyncHttp), (AsyncBrowsers, FakeAsyncHttp)], ids=["sync", "async"]
+)
+
+
+@_BROWSERS
+def test_browsers_create_sends_the_callers_idempotency_key_and_a_new_one_for_each_call_without_it(
+    resource: Any, fake: Any
+) -> None:
+    http = fake([_BROWSER, _BROWSER, _BROWSER])
+    browsers = resource(http)
+
+    _run(browsers.create(idempotency_key="order-17"))
+    _run(browsers.create())
+    _run(browsers.create())
+
+    keys = [headers["Idempotency-Key"] for headers in http.headers if headers]
+    assert keys[0] == "order-17"
+    assert len(keys[1]) == 36 and keys[1] != keys[2]
+    assert http.calls[0][2] == {}, "the key must not go into the body"
+
+
+@_BROWSERS
+def test_browsers_connect_mints_a_token_and_returns_the_websocket_url_and_the_bearer_header(
+    resource: Any, fake: Any
+) -> None:
+    http = fake([_MINTED])
+
+    connection = _run(resource(http).connect(SESSION_ID, ttl_seconds=120))
+
+    assert http.calls == [("POST", f"/browsers/{SESSION_ID}/access-tokens", {"ttlSeconds": 120}, None)]
+    # A ticket mint refuses an Idempotency-Key with 422.
+    assert http.headers == [None]
+    assert connection.url == "wss://abc.cdp.example.com"
+    assert connection.headers == {"Authorization": "Bearer bucdp_ticket"}
+    assert connection.token == "bucdp_ticket"
+    assert connection.expires_at.isoformat() == "2026-01-01T00:01:00+00:00"
+
+
+class _FakeChromium:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, str]]] = []
+
+    def connect_over_cdp(self, url: str, *, headers: dict[str, str]) -> str:
+        self.calls.append((url, headers))
+        return "browser"
+
+
+class _FakeAsyncChromium(_FakeChromium):
+    async def connect_over_cdp(self, url: str, *, headers: dict[str, str]) -> str:  # type: ignore[override]
+        return super().connect_over_cdp(url, headers=headers)
+
+
+def test_browsers_connect_over_cdp_gives_playwright_the_url_and_the_headers_of_a_new_token() -> None:
+    expected = [("wss://abc.cdp.example.com", {"Authorization": "Bearer bucdp_ticket"})]
+    chromium, async_chromium = _FakeChromium(), _FakeAsyncChromium()
+
+    http = FakeSyncHttp([_MINTED])
+    assert Browsers(http).connect_over_cdp(chromium, SESSION_ID) == "browser"  # type: ignore[arg-type]
+    assert asyncio.run(AsyncBrowsers(FakeAsyncHttp([_MINTED])).connect_over_cdp(async_chromium, SESSION_ID)) == "browser"  # type: ignore[arg-type]
+
+    assert chromium.calls == expected and async_chromium.calls == expected
+    assert http.calls[0][2] == {"ttlSeconds": 60}, "the default life keeps a key with no restriction from a token with no end"
+
+
 _POLICY = {
     "id": SESSION_ID,
     "name": "Block ads",
@@ -292,6 +374,34 @@ _PROXY_PATH = f"/browsers/{SESSION_ID}/proxy"
             ("GET", "/runs", None, {"sessionId": None, "cursor": None, "limit": None, "metadata": ["flow", "source=api"]}),
             RunListResponse,
             id="runs-list-metadata",
+        ),
+        pytest.param(
+            lambda c: c.sessions.create_share(SESSION_ID, ttl_seconds=3600),
+            _SHARE,
+            ("POST", f"/sessions/{SESSION_ID}/share", {"ttlSeconds": 3600}, None),
+            SessionShareInfo,
+            id="sessions-create-share-life",
+        ),
+        pytest.param(
+            lambda c: c.sessions.create_share(SESSION_ID),
+            _SHARE,
+            ("POST", f"/sessions/{SESSION_ID}/share", None, None),
+            SessionShareInfo,
+            id="sessions-create-share-no-body",
+        ),
+        pytest.param(
+            lambda c: c.workspaces.list(page_size=5, page_number=2),
+            {"items": [], "totalItems": 0, "pageNumber": 2, "pageSize": 5},
+            ("GET", "/workspaces", None, {"pageSize": 5, "pageNumber": 2}),
+            WorkspaceListResponse,
+            id="workspaces-list",
+        ),
+        pytest.param(
+            lambda c: c.browsers.live_link(SESSION_ID, ttl_seconds=120, mode="view"),
+            {"liveUrl": "https://live.example.com/?token=t"},
+            ("POST", f"/browsers/{SESSION_ID}/live-links", {"ttlSeconds": 120, "mode": "view"}, None),
+            BrowserLiveLink,
+            id="browsers-live-link",
         ),
     ],
 )

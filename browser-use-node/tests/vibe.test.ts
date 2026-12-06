@@ -149,6 +149,7 @@ function v3EndpointToSdkMethod(
 }
 
 const v4NotInSdk = new Set([
+  "POST /browsers/{session_id}/files",
   "GET /stripe-link",
   "GET /sessions/{session_id}/cost-cap",
 ]);
@@ -214,6 +215,7 @@ function v4EndpointToSdkMethod(
   if (method === "delete" && path === "/integrations/{provider}") return { resource: "integrations", method: "disconnect" };
 
   // Workspaces
+  if (method === "get" && path === "/workspaces") return { resource: "workspaces", method: "list" };
   if (method === "post" && path === "/workspaces") return { resource: "workspaces", method: "create" };
   if (method === "get" && path === "/workspaces/{workspace_id}") return { resource: "workspaces", method: "get" };
   if (method === "patch" && path === "/workspaces/{workspace_id}") return { resource: "workspaces", method: "update" };

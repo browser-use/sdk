@@ -120,10 +120,14 @@ class Sessions:
         data = self._http.request("GET", f"/sessions/{session_id}/share")
         return None if data is None else SessionShareInfo.model_validate(data)
 
-    def create_share(self, session_id: str | UUID) -> SessionShareInfo:
+    def create_share(
+        self, session_id: str | UUID, *, ttl_seconds: int | None = None, **extra: Any
+    ) -> SessionShareInfo:
         """Enable a public share link for the session, reusing its token if one exists."""
+        body: dict[str, Any] = {} if ttl_seconds is None else {"ttlSeconds": ttl_seconds}
+        body.update(extra)
         return SessionShareInfo.model_validate(
-            self._http.request("POST", f"/sessions/{session_id}/share")
+            self._http.request("POST", f"/sessions/{session_id}/share", json=body or None)
         )
 
     def update_share(
@@ -264,10 +268,14 @@ class AsyncSessions:
         data = await self._http.request("GET", f"/sessions/{session_id}/share")
         return None if data is None else SessionShareInfo.model_validate(data)
 
-    async def create_share(self, session_id: str | UUID) -> SessionShareInfo:
+    async def create_share(
+        self, session_id: str | UUID, *, ttl_seconds: int | None = None, **extra: Any
+    ) -> SessionShareInfo:
         """Enable a public share link for the session, reusing its token if one exists."""
+        body: dict[str, Any] = {} if ttl_seconds is None else {"ttlSeconds": ttl_seconds}
+        body.update(extra)
         return SessionShareInfo.model_validate(
-            await self._http.request("POST", f"/sessions/{session_id}/share")
+            await self._http.request("POST", f"/sessions/{session_id}/share", json=body or None)
         )
 
     async def update_share(
