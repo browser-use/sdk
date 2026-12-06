@@ -129,6 +129,14 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("get", "/browsers/{session_id}"): ("browsers", "get"),
     ("patch", "/browsers/{session_id}"): ("browsers", "stop"),
     ("get", "/browsers/{session_id}/downloads"): ("browsers", "downloads"),
+    ("post", "/browsers/{session_id}/files"): ("browsers", "upload_url"),
+    ("post", "/browsers/{session_id}/access-tokens"): ("browsers", "connect"),
+    ("get", "/browsers/{session_id}/access-tokens"): ("browsers", "access_tokens"),
+    ("delete", "/browsers/{session_id}/access-tokens/{token_id}"): ("browsers", "revoke_access_token"),
+    ("post", "/browsers/{session_id}/access-tokens/revoke-all"): ("browsers", "revoke_all_access_tokens"),
+    ("get", "/browsers/{session_id}/access-events"): ("browsers", "access_events"),
+    ("get", "/audit-events"): ("audit_events", "list"),
+    ("get", "/audit-events/exports"): ("audit_events", "export"),
     ("get", "/browsers/{session_id}/proxy"): ("browsers", "get_proxy"),
     ("patch", "/browsers/{session_id}/proxy"): ("browsers", "update_proxy"),
     # network policies
@@ -191,7 +199,6 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
 }
 
 _V4_NOT_IN_SDK: Set[Tuple[str, str]] = {
-    ("post", "/browsers/{session_id}/files"),
     ("get", "/stripe-link"),
     ("get", "/sessions/{session_id}/cost-cap"),
 }
@@ -353,6 +360,7 @@ class TestV4Coverage:
 
     def test_sdk_methods_exist(self) -> None:
         from browser_use_sdk.v4.resources import (
+            audit_events,
             browsers,
             integrations,
             network_policies,
@@ -364,6 +372,7 @@ class TestV4Coverage:
         from browser_use_sdk.v4.resources import extensions, runs, sessions, workspaces
 
         resource_classes = {
+            "audit_events": audit_events.AuditEvents,
             "browsers": browsers.Browsers,
             "network_policies": network_policies.NetworkPolicies,
             "profiles": profiles.Profiles,
@@ -381,6 +390,7 @@ class TestV4Coverage:
 
     def test_async_sdk_methods_exist(self) -> None:
         from browser_use_sdk.v4.resources import (
+            audit_events,
             browsers,
             integrations,
             network_policies,
@@ -392,6 +402,7 @@ class TestV4Coverage:
         from browser_use_sdk.v4.resources import extensions, runs, sessions, workspaces
 
         async_classes = {
+            "audit_events": audit_events.AsyncAuditEvents,
             "browsers": browsers.AsyncBrowsers,
             "network_policies": network_policies.AsyncNetworkPolicies,
             "profiles": profiles.AsyncProfiles,

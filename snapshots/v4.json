@@ -306,7 +306,7 @@
           "Runs"
         ],
         "summary": "Get Run Status",
-        "description": "Minimal status poll (see RunStatusResponse). POLL rate bucket: selects\nONLY the status/project columns \u2014 a 2s poll never drags the task/result\ntext (TOAST reads) that GET /runs/{id} pays. Poll until terminal, then\nfetch the full summary once.",
+        "description": "Minimal status poll (see RunStatusResponse). POLL rate bucket: selects\nONLY the status/project columns — a 2s poll never drags the task/result\ntext (TOAST reads) that GET /runs/{id} pays. Poll until terminal, then\nfetch the full summary once.",
         "operationId": "get_run_status_runs__run_id__status_get",
         "security": [
           {
@@ -361,7 +361,7 @@
           "Runs"
         ],
         "summary": "Cancel Run",
-        "description": "Cancel an in-flight run.\n\nIdempotent: a run already in a terminal state (completed / failed /\ncancelled) is returned as-is. Once cancelled, the gateway refuses\nevery subsequent `chat_completions` call from the worker \u2014 so the\nproject cannot be billed further regardless of whether the worker\nsubprocess notices the cancel itself.\n\nThe worker keeps running for at most one more bcode step\n(consuming no LLM tokens because CP 409s them) and then exits when\nbcode realizes the next tool call has no model behind it.",
+        "description": "Cancel an in-flight run.\n\nIdempotent: a run already in a terminal state (completed / failed /\ncancelled) is returned as-is. Once cancelled, the gateway refuses\nevery subsequent `chat_completions` call from the worker — so the\nproject cannot be billed further regardless of whether the worker\nsubprocess notices the cancel itself.\n\nThe worker keeps running for at most one more bcode step\n(consuming no LLM tokens because CP 409s them) and then exits when\nbcode realizes the next tool call has no model behind it.",
         "operationId": "cancel_run_runs__run_id__cancel_post",
         "security": [
           {
@@ -422,7 +422,7 @@
           "Runs"
         ],
         "summary": "Get Run Events",
-        "description": "Paginated event read. `after` is the event id cursor \u2014 clients\ndoing periodic polls pass back the highest id they've seen to get only\nthe delta. Default 0 returns from the start.",
+        "description": "Paginated event read. `after` is the event id cursor — clients\ndoing periodic polls pass back the highest id they've seen to get only\nthe delta. Default 0 returns from the start.",
         "operationId": "get_run_events_runs__run_id__events_get",
         "security": [
           {
@@ -507,7 +507,7 @@
           "Sessions"
         ],
         "summary": "List Sessions",
-        "description": "List the project's V4 sessions \u2014 one row per session (its most recent\nrun), most-recent first.\n\nA session is a conversation: follow-up runs reuse the same\npublic_session_id, so GET /api/v4/runs would list one row per RUN. This\ncollapses to one row per SESSION directly in Postgres with DISTINCT ON, so a\nchatty session with 100 runs is still a single row (no scan amplification),\nand selects only the slim columns the session list needs \u2014 never the heavy\nper-run text/token/cost fields.\n\nKeyset-paginated on the latest run's (created_at, id): pass `next_cursor`\nback as `cursor` to page. Offset/COUNT was dropped \u2014 it doesn't scale on\nprojects with many sessions.",
+        "description": "List the project's V4 sessions — one row per session (its most recent\nrun), most-recent first.\n\nA session is a conversation: follow-up runs reuse the same\npublic_session_id, so GET /api/v4/runs would list one row per RUN. This\ncollapses to one row per SESSION directly in Postgres with DISTINCT ON, so a\nchatty session with 100 runs is still a single row (no scan amplification),\nand selects only the slim columns the session list needs — never the heavy\nper-run text/token/cost fields.\n\nKeyset-paginated on the latest run's (created_at, id): pass `next_cursor`\nback as `cursor` to page. Offset/COUNT was dropped — it doesn't scale on\nprojects with many sessions.",
         "operationId": "list_sessions_sessions_get",
         "security": [
           {
@@ -635,7 +635,7 @@
           "Sessions"
         ],
         "summary": "Get Session",
-        "description": "Session detail \u2014 the same slim shape as one GET /sessions row (its\nlatest run). Doubles as the busy/idle poll for a conversation (POLL rate\nbucket): slim columns only, indexed public_session_id lookup, never the\nheavy result/token fields.",
+        "description": "Session detail — the same slim shape as one GET /sessions row (its\nlatest run). Doubles as the busy/idle poll for a conversation (POLL rate\nbucket): slim columns only, indexed public_session_id lookup, never the\nheavy result/token fields.",
         "operationId": "get_session_sessions__session_id__get",
         "security": [
           {
@@ -688,7 +688,7 @@
           "Sessions"
         ],
         "summary": "Update Session",
-        "description": "Rename a session.\n\n`session_title` is denormalized onto every run in the session (the session\nlist reads the latest run), so a rename writes them all in one UPDATE. Null\nclears the name and the UI falls back to the opening task \u2014 it does NOT\nre-run title generation, which only fills rows where the title IS NULL and\nso would silently overwrite the clear.",
+        "description": "Rename a session.\n\n`session_title` is denormalized onto every run in the session (the session\nlist reads the latest run), so a rename writes them all in one UPDATE. Null\nclears the name and the UI falls back to the opening task — it does NOT\nre-run title generation, which only fills rows where the title IS NULL and\nso would silently overwrite the clear.",
         "operationId": "update_session_sessions__session_id__patch",
         "security": [
           {
@@ -751,7 +751,7 @@
           "Sessions"
         ],
         "summary": "Delete Session",
-        "description": "Delete a session: it disappears from the session lists and can no longer\nbe opened or continued.\n\nSoft delete (mirrors V2's `is_archived`): the runs, events and usage records\nstay in place so billing and analytics keep reconciling, and ZDR purge is the\nonly thing that ever destroys V4 content. Idempotent \u2014 deleting twice is a\nno-op 204.\n\nAn in-flight run is cancelled first, and pending queued messages are\ncancelled too; otherwise the drain would dispatch a follow-up run whose\n`session_archived_at` is NULL and resurrect the session. Cancel is forwarded\nto CP before anything is written (and outside the queue lock, per the\nenqueue path's ordering), so a CP failure (502) leaves the session visible\nrather than hiding a run that is still burning credits.",
+        "description": "Delete a session: it disappears from the session lists and can no longer\nbe opened or continued.\n\nSoft delete (mirrors V2's `is_archived`): the runs, events and usage records\nstay in place so billing and analytics keep reconciling, and ZDR purge is the\nonly thing that ever destroys V4 content. Idempotent — deleting twice is a\nno-op 204.\n\nAn in-flight run is cancelled first, and pending queued messages are\ncancelled too; otherwise the drain would dispatch a follow-up run whose\n`session_archived_at` is NULL and resurrect the session. Cancel is forwarded\nto CP before anything is written (and outside the queue lock, per the\nenqueue path's ordering), so a CP failure (502) leaves the session visible\nrather than hiding a run that is still burning credits.",
         "operationId": "delete_session_sessions__session_id__delete",
         "security": [
           {
@@ -981,7 +981,7 @@
           "Sessions"
         ],
         "summary": "Get Session Cost",
-        "description": "Everything this session has cost so far, split by source.\n\nA run's `total_cost_usd` is its LLM (and web-search) charge only. Browser\ntime and proxy bandwidth are metered against the session's browser, which\noutlives any one run \u2014 so this is the endpoint for the session's full cost.\n\nThese are recorded usage costs, not an invoice total: promotional waivers\nand credits are applied downstream in billing, so a session run under a\npromotion can report cost here that was never charged.\n\nCosts keep moving after a run reports `finished`: LLM calls settle up to\nabout 90 seconds later, and the browser accrues time and proxy traffic\nuntil it stops.",
+        "description": "Everything this session has cost so far, split by source.\n\nA run's `total_cost_usd` is its LLM (and web-search) charge only. Browser\ntime and proxy bandwidth are metered against the session's browser, which\noutlives any one run — so this is the endpoint for the session's full cost.\n\nThese are recorded usage costs, not an invoice total: promotional waivers\nand credits are applied downstream in billing, so a session run under a\npromotion can report cost here that was never charged.\n\nCosts keep moving after a run reports `finished`: LLM calls settle up to\nabout 90 seconds later, and the browser accrues time and proxy traffic\nuntil it stops.",
         "operationId": "get_session_cost_sessions__session_id__cost_get",
         "security": [
           {
@@ -1383,7 +1383,7 @@
                     "type": "integer",
                     "minimum": 60,
                     "maximum": 2592000,
-                    "description": "Life of the link in seconds. Only a share with an owner credential ends, and its default is 7 days."
+                    "description": "Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days."
                   }
                 }
               }
@@ -1508,6 +1508,11 @@
         "summary": "List Workspaces",
         "description": "List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.",
         "operationId": "list_workspaces_workspaces_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
         "parameters": [
           {
             "name": "pageSize",
@@ -2111,7 +2116,7 @@
           "Integrations"
         ],
         "summary": "List Integrations",
-        "description": "List available integrations with this project's connection status.\n\n`is_connected` is resolved per integration, so a client can render the whole\ncatalogue and the connected subset from this one call. `connected_only` is\nwhat a \"my integrations\" view reads \u2014 including on a restricted project,\nwhich cannot connect anything but can still remove what it already has.",
+        "description": "List available integrations with this project's connection status.\n\n`is_connected` is resolved per integration, so a client can render the whole\ncatalogue and the connected subset from this one call. `connected_only` is\nwhat a \"my integrations\" view reads — including on a restricted project,\nwhich cannot connect anything but can still remove what it already has.",
         "operationId": "list_integrations_integrations_get",
         "security": [
           {
@@ -3183,6 +3188,445 @@
           },
           "422": {
             "description": "Request validation failed"
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Create Browser Access Token",
+        "description": "Mint a token that connects to the browser over CDP. A restricted credential gets a ticket: it opens 1 WebSocket connection, and ttlSeconds is the time to connect.",
+        "operationId": "create_browser_access_token",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "A repeat with the same key and the same body returns the same token. A restricted credential cannot send it."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserAccessTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenCreated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          },
+          "409": {
+            "description": "browser_stopped: the browser is stopped."
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "429": {
+            "description": "token_limit_reached: the browser has too many tokens."
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "List Browser Access Tokens",
+        "description": "List the live customer tokens of the browser. No answer holds a token value.",
+        "operationId": "list_browser_access_tokens",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens/revoke-all": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Revoke All Browser Access Tokens",
+        "description": "End each customer token of the browser and close its connections.",
+        "operationId": "revoke_all_browser_access_tokens",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenRevoked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Revoke Browser Access Token",
+        "description": "End 1 customer token of the browser and close its connections.",
+        "operationId": "revoke_browser_access_token",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenRevoked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-events": {
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "List Browser Access Events",
+        "description": "List the token and connection events of the browser, oldest first.",
+        "operationId": "list_browser_access_events",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessEventList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/audit-events": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "List Audit Events",
+        "description": "List the audit events of the project in commit order, oldest first. A page can hold fewer events than the limit while hasMore is true, so read with nextCursor until hasMore is false. Only a restricted credential with the permission audit:read can call it.",
+        "operationId": "list_audit_events",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "nextCursor of the page before. A poll continues at the newest nextCursor, also after a page with no event."
+          },
+          {
+            "name": "credentialId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Event types, such as api.request. An event of any of them matches."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events at or after this time match."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events before this time match."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "The audit log is not available"
+          }
+        }
+      }
+    },
+    "/audit-events/exports": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Get Audit Export",
+        "description": "Get a signed URL of the audit file of one past day. The URL expires after 300 seconds.",
+        "operationId": "get_audit_export",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "No audit file exists for this day"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "The audit log or the audit archive is not available"
           }
         }
       }
@@ -5023,7 +5467,7 @@
           "fieldId"
         ],
         "title": "OnePasswordSecretSource",
-        "description": "One field of a 1Password item, resolved only when the agent asks for it.\n\nNothing here is a secret: the quadruple NAMES a credential without carrying\nit. Creating the binding makes no call to 1Password \u2014 a provider outage must\nnot stop a run from being dispatched, and no vault is ever enumerated.\n\nA one-time-password field resolves to its current code; its seed is never\nread, so there is no flag to ask for one."
+        "description": "One field of a 1Password item, resolved only when the agent asks for it.\n\nNothing here is a secret: the quadruple NAMES a credential without carrying\nit. Creating the binding makes no call to 1Password — a provider outage must\nnot stop a run from being dispatched, and no vault is ever enumerated.\n\nA one-time-password field resolves to its current code; its seed is never\nread, so there is no flag to ask for one."
       },
       "ProfileCreateRequest": {
         "properties": {
@@ -5536,7 +5980,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "QueueMessageRequest",
-        "description": "Send a message to a session. If the session is busy the message waits on\nthe queue and runs as the next turn; if idle it runs immediately.\n\nSet `interrupt` to make it take effect now: the session's active run is\ncancelled and this message drains straight after. Interrupt is a no-op when\nthe session is already idle, and BEST-EFFORT when busy \u2014 if the cancel can't\nbe delivered, the message stays queued and runs after the current turn.",
+        "description": "Send a message to a session. If the session is busy the message waits on\nthe queue and runs as the next turn; if idle it runs immediately.\n\nSet `interrupt` to make it take effect now: the session's active run is\ncancelled and this message drains straight after. Interrupt is a no-op when\nthe session is already idle, and BEST-EFFORT when busy — if the cancel can't\nbe delivered, the message stays queued and runs after the current turn.",
         "oneOf": [
           {
             "required": [
@@ -5844,7 +6288,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RunBrowserSettings",
-        "description": "Browser config, owned by the browser row (never the run). Follow-ups:\nomitted fields inherit the session's prior browser; explicit values apply\nonly to newly provisioned browsers (a live browser is reused as-is).\nProfile is the exception: a different profile \u2192 400; an explicit value\nmismatching the live browser's profile (incl. null vs a profiled browser)\ndeclines reuse and provisions fresh. A live browser already matching the\nrequested profile is reused. networkPolicyId follows the same rule: an\nexplicit or inherited policy that differs from the live browser's declines\nreuse. Extensions are session-wide: follow-ups\ninherit them, and a different set \u2192 400 (see extensionIds)."
+        "description": "Browser config, owned by the browser row (never the run). Follow-ups:\nomitted fields inherit the session's prior browser; explicit values apply\nonly to newly provisioned browsers (a live browser is reused as-is).\nProfile is the exception: a different profile → 400; an explicit value\nmismatching the live browser's profile (incl. null vs a profiled browser)\ndeclines reuse and provisions fresh. A live browser already matching the\nrequested profile is reused. networkPolicyId follows the same rule: an\nexplicit or inherited policy that differs from the live browser's declines\nreuse. Extensions are session-wide: follow-ups\ninherit them, and a different set → 400 (see extensionIds)."
       },
       "RunCreateRequest": {
         "properties": {
@@ -6387,7 +6831,7 @@
           "status"
         ],
         "title": "RunStatusResponse",
-        "description": "Minimal poll target: just the run's status. Poll this until terminal\n(cheap indexed lookup, tiny payload \u2014 never the task/result text), then\nfetch the full RunSummary once via GET /runs/{id}. Mirrors v2's\nGET /tasks/{id}/status."
+        "description": "Minimal poll target: just the run's status. Poll this until terminal\n(cheap indexed lookup, tiny payload — never the task/result text), then\nfetch the full RunSummary once via GET /runs/{id}. Mirrors v2's\nGET /tasks/{id}/status."
       },
       "RunSummary": {
         "properties": {
@@ -6628,7 +7072,7 @@
             "maxItems": 20,
             "minItems": 1,
             "title": "Alloweddomains",
-            "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only \u2014 no scheme, port, path, or wildcard."
+            "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only — no scheme, port, path, or wildcard."
           }
         },
         "additionalProperties": false,
@@ -6639,7 +7083,7 @@
           "allowedDomains"
         ],
         "title": "SecretBinding",
-        "description": "One credential this run may have typed into a browser field.\n\nThe value never reaches the agent. It is encrypted at rest, kept out of the\nworker payload, and typed straight into the focused field by the server when\nthe agent asks for the alias by name \u2014 and only while the page it is typing\ninto is on one of `allowedDomains`.\n\nRun-scoped: bindings die with the run, so a follow-up run that needs the same\ncredential must send it again."
+        "description": "One credential this run may have typed into a browser field.\n\nThe value never reaches the agent. It is encrypted at rest, kept out of the\nworker payload, and typed straight into the focused field by the server when\nthe agent asks for the alias by name — and only while the page it is typing\ninto is on one of `allowedDomains`.\n\nRun-scoped: bindings die with the run, so a follow-up run that needs the same\ncredential must send it again."
       },
       "SessionBudgetResponse": {
         "properties": {
@@ -6791,7 +7235,7 @@
           "totalCostUsd"
         ],
         "title": "SessionCostResponse",
-        "description": "Everything a session cost, split by what it was spent on.\n\nRecorded usage, not an invoice total \u2014 promotional waivers and credits are\napplied downstream in billing.\n\nBrowser time and proxy bandwidth are metered against the session's browser,\nwhich outlives any single run, so they have no per-run number \u2014 only\n`RunSummary.total_cost_usd`, the LLM (and web search) charge, does.\n\nAll amounts are fixed-6-decimal strings for the same reason as\n`RunSummary.total_cost_usd`: JS clients lose precision on float."
+        "description": "Everything a session cost, split by what it was spent on.\n\nRecorded usage, not an invoice total — promotional waivers and credits are\napplied downstream in billing.\n\nBrowser time and proxy bandwidth are metered against the session's browser,\nwhich outlives any single run, so they have no per-run number — only\n`RunSummary.total_cost_usd`, the LLM (and web search) charge, does.\n\nAll amounts are fixed-6-decimal strings for the same reason as\n`RunSummary.total_cost_usd`: JS clients lose precision on float."
       },
       "SessionInfo": {
         "properties": {
@@ -6877,7 +7321,7 @@
           "updatedAt"
         ],
         "title": "SessionInfo",
-        "description": "Lightweight metadata for one V4 session (its most recent run).\n\nDeliberately slim \u2014 just what a session list needs (open the conversation,\nshow a label + status + time). The heavy per-run fields (result, error,\ntoken/cost totals) live on RunSummary and aren't repeated here."
+        "description": "Lightweight metadata for one V4 session (its most recent run).\n\nDeliberately slim — just what a session list needs (open the conversation,\nshow a label + status + time). The heavy per-run fields (result, error,\ntoken/cost totals) live on RunSummary and aren't repeated here."
       },
       "SessionListResponse": {
         "properties": {
@@ -6924,12 +7368,632 @@
         "title": "SessionNotFoundError",
         "description": "Error response when a session is not found"
       },
+      "BrowserAccessTokenRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Printable ASCII."
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "Life of the token in seconds. A restricted credential: 60 by default and at most 300. An unrestricted key: no end by default."
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean",
+            "default": false,
+            "description": "Close the connections of the token at its end."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "browser:read",
+                "browser:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "default": [
+              "browser:write"
+            ],
+            "description": "A restricted credential sends only browser:write."
+          },
+          "allowedCidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Source addresses that can use the token. For a restricted credential, each item is inside the list of the credential."
+          }
+        }
+      },
+      "BrowserAccessToken": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "scopes",
+          "allowedCidrs",
+          "createdAt",
+          "expiresAt",
+          "closeConnectionsOnExpiry",
+          "lastUsedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "browser:read",
+                "browser:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "allowedCidrs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BrowserAccessTokenCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "scopes",
+          "allowedCidrs",
+          "createdAt",
+          "expiresAt",
+          "closeConnectionsOnExpiry",
+          "token",
+          "cdpBaseUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "browser:read",
+                "browser:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "allowedCidrs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "description": "The token value. Only this answer holds it."
+          },
+          "cdpBaseUrl": {
+            "type": "string",
+            "description": "CDP URL with no token. Connect to its wss form with the header Authorization: Bearer and the token."
+          },
+          "cdpUrl": {
+            "type": "string",
+            "description": "CDP URL with the token. A restricted credential does not get it."
+          },
+          "liveUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Live view URL with the token. A restricted credential does not get it."
+          }
+        }
+      },
+      "BrowserAccessTokenList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserAccessToken"
+            }
+          }
+        }
+      },
+      "BrowserAccessTokenRevoked": {
+        "type": "object",
+        "required": [
+          "effectiveBy"
+        ],
+        "properties": {
+          "effectiveBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time by which each connection is closed, or null while the browser host did not confirm it."
+          }
+        }
+      },
+      "BrowserAccessEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "createdAt",
+          "browserId",
+          "tokenId",
+          "tokenKind",
+          "tokenScopes",
+          "actor",
+          "request",
+          "connection"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "browserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tokenId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokenKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokenScopes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BrowserAccessEventList": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserAccessEvent"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "credentialId",
+          "credentialKind",
+          "secretId",
+          "actorUserId",
+          "createdAt",
+          "type",
+          "sourceIp",
+          "userAgent",
+          "requestId",
+          "operation",
+          "resourceId",
+          "status",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credentialId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentialKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secretId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actorUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string"
+          },
+          "sourceIp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userAgent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resourceId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AuditEventListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditExport": {
+        "type": "object",
+        "required": [
+          "day",
+          "url",
+          "expiresInSeconds",
+          "rowCount",
+          "sha256"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "url": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "integer"
+          },
+          "rowCount": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
       "SessionShareInfo": {
         "properties": {
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "description": "End of the link. Only a share with an owner credential has it."
+            "description": "End of the link. A share has it when its create named ttlSeconds or when it has an owner credential."
           },
           "id": {
             "type": "string",
@@ -6966,12 +8030,10 @@
         "type": "object",
         "required": [
           "id",
-          "shareToken",
           "sessionId",
           "isActive",
           "viewCount",
-          "createdAt",
-          "shareUrl"
+          "createdAt"
         ],
         "title": "SessionShareInfo",
         "description": "A session's public share-link state (share modal reads/writes this)."
