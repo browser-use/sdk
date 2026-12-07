@@ -27,7 +27,9 @@ For reliable batch processing, use a bounded worker pool, track the browsers you
 - HTTP rate limits have two layers. Standard edge WAF ceilings increased on September 9, 2026 to 1000 RPS per public source IP for general traffic and 2500 RPS per IP for selected status reads, evaluated over 300 seconds. The separate per-project application budgets: general traffic (including V4 events and full run reads) defaults to max(25, 2 times stored concurrency) capped at 100 RPS; selected status reads default to max(25, 2 times stored concurrency) with no cap. The two are counted independently. Project overrides and account-specific edge rules can differ. All keys in a project share its budgets; callers sharing a public IP share edge capacity. See https://docs.browser-use.com/cloud/guides/concurrency.md.
 - The project limiter uses five-second windows: X-RateLimit-Limit=125 means 125 requests per window (25 RPS), not 125 RPS. Project throttles include limit_rps and retry_after_seconds; an edge throttle can instead return Retry-After: 300 without limit_rps. Honor the returned Retry-After. Use bounded workers, stagger polls, and drain hasMore event pages after terminal status. A busy V4 session returns 409; its queue holds 20 pending messages and is not a project-wide batch queue.
 
-## Browser lifetime and billing
+## Standalone browser lifetime and billing
+
+These apply to browsers you create with `POST /api/v4/browsers`. A V4 agent run's browser is stopped for you after the run, once its `keepAlive` (default 2 minutes) ends.
 
 - A browser runs until you stop it or its `timeout` ends. `timeout` is in minutes: default 60, up to 240 (4 hours). Set it when you create the browser.
 - There is no idle timeout: an idle browser keeps running and billing until you stop it or its `timeout` ends.
