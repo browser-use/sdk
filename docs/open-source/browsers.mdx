@@ -32,7 +32,7 @@ from browser_use import Agent, Browser
 
 browser = Browser(
     cloud_proxy_country_code='de',  # default 'us'; None turns the proxy off
-    cloud_timeout=15,  # minutes, 1-240 (default 60)
+    cloud_timeout=15,  # minutes, 1-240 (default 60); 15 is only an example
 )
 agent = Agent('Open https://www.whatismyip.com and tell me which country it shows', browser=browser)
 print(agent.run_sync().final_result())
@@ -42,7 +42,7 @@ print(agent.run_sync().final_result())
 |---|---|---|
 | `cloud_profile_id` | none | A cloud profile id, or a unique profile name. Logins persist in it. A name that matches no profile, or several, raises `BrowserConfigError` from `run()` before a browser is created. See [profile sync](/cloud/guides/profile-sync). |
 | `cloud_proxy_country_code` | `'us'` | Two-letter country code for the residential proxy. `None` turns it off. |
-| `cloud_timeout` | `None` (60 minutes) | Minutes, 1 to 240. The server stops the browser after this either way. |
+| `cloud_timeout` | `None` (60 minutes) | Minutes, 1 to 240, sent as `timeout` to API v4 `POST /browsers`. The server stops the browser after this either way. |
 | `live_view` | `None` | Cloud: `None` prints the live view URL to stderr, `True` also opens it, `False` hides it. Anyone with that URL can drive the browser. |
 | `captcha_solver` | `True` | Cloud browsers solve CAPTCHAs automatically; the agent waits for the solver for up to 95 seconds. `False` turns the solver off, and the agent handles CAPTCHAs itself. |
 
@@ -51,6 +51,38 @@ A cloud browser bills until it stops. browser-use stops it when the run ends, wh
 A cloud browser cannot reach `localhost` or your private network. When the task mentions one, the agent logs a warning that suggests `Browser('chromium')`.
 
 The proxy applies to the browser only. Python networking in the agent's cells (`http_get`, `urllib`, `requests`) runs on your machine. When the location matters, say "in the browser" in the task.
+
+### New exit IP when a site blocks the browser
+
+From browser-use 1.0.9, the agent gets `rotate_proxy(country=None)` on a Browser Use Cloud browser. It gives the same live browser a new exit IP without restarting it: tabs, cookies and logins stay. It returns a dict with the keys `mode`, `country` and `exitIp`.
+
+- **Where:** `Browser()` (the default), and `Browser(cdp_url=...)` pointing at a cloud browser you created yourself (`https://<id>.cdp.browser-use.com`). Other browsers don't get it.
+- **How:** it sends `BrowserUse.setProxy` with `{"rotate": true}` over the browser's own CDP connection, which needs no API key (see [Proxies](/cloud/browser/proxies)). With `BROWSER_USE_API_KEY` set, [Update Browser Proxy](/cloud/api-v4/browsers/update-browser-proxy) is the fallback.
+- **When the agent uses it:** the system prompt is unchanged. When a cell's output looks like a block page ("Access Denied", a 429 page, a captcha the solver did not solve), the agent gets one hint pointing to `help(rotate_proxy)`, at most once per site. The helper tells the agent to rotate only if the block is still there after one wait and reload, at most once per site, never in the middle of a login or checkout, and not for API rate limits.
+- **Country:** `rotate_proxy('de')` also moves the exit to Germany; the default keeps the current country. A site that serves one country (a `.ru`, `.de`, `.co.uk` or `.kr` site) blocks far less from an exit in that country, and the helper tells the agent to pass it.
+
+Your own code can call it too. Unlike the agent helper, `browser.rotate_proxy()` always goes through the REST API, so it needs Browser Use credentials such as `BROWSER_USE_API_KEY`. To rotate from your own code without a key, send `BrowserUse.setProxy` over the browser's CDP connection.
+
+```python
+import asyncio
+
+from browser_use import Agent, Browser
+
+
+async def main():
+    browser = Browser(keep_alive=True)
+    try:
+        await Agent('Open https://example.com', browser=browser).run()
+        proxy = await browser.rotate_proxy('us')
+        print(proxy['exitIp'])
+    finally:
+        await browser.stop()
+
+
+asyncio.run(main())
+```
+
+A browser that a Cloud agent session runs answers `409`, because that agent rotates its own proxy.
 
 ## Local Chromium
 

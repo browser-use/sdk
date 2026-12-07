@@ -6,9 +6,17 @@ from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
     Harness as ScheduleHarness,
+)
+from ...generated.v4.models import (
+    Mode4 as ScheduleMode,
+)
+from ...generated.v4.models import (
     Model as RunModel,
+)
+from ...generated.v4.models import (
     Model2 as ScheduleModel,
-    Mode2 as ScheduleMode,
+)
+from ...generated.v4.models import (
     RunJudgeSettings,
     RunListResponse,
     ScheduleBrowserSettings,
@@ -51,7 +59,7 @@ class Schedules:
         task: str,
         *,
         cron_expr: str | None = _OMITTED,
-        run_at: str | None = _OMITTED,
+        run_at: str | float | None = _OMITTED,
         timezone: str | None = None,
         session_id: str | UUID | None = _OMITTED,
         model: ScheduleModel | RunModel | str | None = None,
@@ -132,7 +140,7 @@ class Schedules:
         enabled: bool | None = None,
         task: str | None = None,
         cron_expr: str | None = None,
-        run_at: str | None = None,
+        run_at: str | float | None = None,
         timezone: str | None = None,
         **extra: Any,
     ) -> ScheduleView:
@@ -163,7 +171,7 @@ class Schedules:
         limit: int | None = None,
         metadata: list[str] | None = None,
     ) -> RunListResponse:
-        """List the runs started by a schedule, newest first."""
+        """List scheduled runs. Scoped API keys need v4:schedules:read and v4:runs:read."""
         return RunListResponse.model_validate(
             self._http.request(
                 "GET",
@@ -186,7 +194,7 @@ class AsyncSchedules:
         task: str,
         *,
         cron_expr: str | None = _OMITTED,
-        run_at: str | None = _OMITTED,
+        run_at: str | float | None = _OMITTED,
         timezone: str | None = None,
         session_id: str | UUID | None = _OMITTED,
         model: ScheduleModel | RunModel | str | None = None,
@@ -267,7 +275,7 @@ class AsyncSchedules:
         enabled: bool | None = None,
         task: str | None = None,
         cron_expr: str | None = None,
-        run_at: str | None = None,
+        run_at: str | float | None = None,
         timezone: str | None = None,
         **extra: Any,
     ) -> ScheduleView:
@@ -298,7 +306,7 @@ class AsyncSchedules:
         limit: int | None = None,
         metadata: list[str] | None = None,
     ) -> RunListResponse:
-        """List the runs started by a schedule, newest first."""
+        """List scheduled runs. Scoped API keys need v4:schedules:read and v4:runs:read."""
         return RunListResponse.model_validate(
             await self._http.request(
                 "GET",

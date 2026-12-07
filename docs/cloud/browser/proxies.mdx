@@ -4,6 +4,16 @@ description: "Configure residential proxies, or custom proxies once sales enable
 icon: "map-pin"
 ---
 
+| Fact | Value |
+| --- | --- |
+| Default | A US residential proxy. New `bu-ultrafast` and `bu-fast` agent sessions default to no proxy. |
+| Country | `proxyCountryCode` on `POST /api/v4/browsers`, `browserSettings.proxyCountryCode` on a run. China (`cn`) is not offered. |
+| No proxy | `proxyCountryCode: null` |
+| New IP, same country | `{"rotate": true}` via `PATCH /api/v4/browsers/{id}/proxy` or `BrowserUse.setProxy` over CDP, on a browser using the managed proxy. The browser does not restart. On a browser without a proxy, send `{"mode": "managed", "country": "us"}`; a custom proxy cannot rotate. |
+| New country while running | `{"mode": "managed", "country": "de"}`, same endpoint or CDP command |
+| Your own proxy | `customProxy`, an enterprise feature ([sales@browser-use.com](mailto:sales@browser-use.com)) |
+| Price | $5/GB through the managed residential proxy, $0.20/GB without it (direct or custom proxy). See [pricing](https://browser-use.com/pricing). |
+
 A US residential proxy is enabled by default. The browser's traffic passes
 through that residential IP before reaching the website, so the website sees
 the proxy's location—not your server's. To allow or block domains, see
@@ -59,6 +69,10 @@ curl https://api.browser-use.com/api/v4/runs \
        "browserSettings":{"proxyCountryCode":"de"}}'
 ```
 </CodeGroup>
+
+China (`cn`) is not offered as a proxy country. A request with
+`"proxyCountryCode": "cn"` returns `422`, and the error message ends with
+"China (cn) is not offered as a proxy country".
 
 ## Disable proxies
 
@@ -192,6 +206,14 @@ sites keep full certificate checks. API responses never include the password,
 
 For Evervault Relay, see the [Evervault guide](/cloud/tutorials/integrations/evervault).
 
+### Fixed exit IP addresses
+
+By default, the connection to your custom proxy comes from an IP address that
+can change. If your proxy accepts only known IP addresses, contact
+[support@browser-use.com](mailto:support@browser-use.com). We enable fixed
+exit IP addresses for your project and send you the addresses to allow. The
+proxy host must resolve to an IPv4 address.
+
 ## Change the proxy of a running browser
 
 `PATCH /api/v4/browsers/{id}/proxy` changes the proxy of a running standalone
@@ -250,3 +272,86 @@ The response has the new state:
 
 See the [Update browser proxy
 reference](/cloud/api-v4/browsers/update-browser-proxy).
+
+### Change the proxy over CDP
+
+An agent that controls the browser over CDP can change the proxy with the
+`BrowserUse.setProxy` command. The command needs no API key, because the CDP
+connection is the credential. So you do not give your API key to the agent.
+
+| Params | Result |
+| --- | --- |
+| `{"rotate": true}` | New residential IP in the same country. |
+| `{"country": "de"}` | Residential proxy in a country. |
+| `{"mode": "managed"}` | Residential proxy in the current country. |
+| `{"mode": "direct"}` | No proxy. |
+
+Send at least one of `rotate`, `country` and `mode`. You can send `country`
+together with `mode: "managed"`.
+
+<CodeGroup>
+```python cdp-use
+import asyncio, json, urllib.request
+from cdp_use.client import CDPClient
+
+async def main():
+    # cdp-use needs the WebSocket URL of the browser.
+    version = json.load(urllib.request.urlopen(cdp_url + "/json/version"))
+    async with CDPClient(version["webSocketDebuggerUrl"]) as cdp:
+        proxy = await cdp.send_raw("BrowserUse.setProxy", {"rotate": True})
+        print(proxy)
+
+asyncio.run(main())
+```
+
+```python Playwright (Python)
+import asyncio
+from playwright.async_api import async_playwright
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(cdp_url)
+        cdp = await browser.new_browser_cdp_session()
+        proxy = await cdp.send("BrowserUse.setProxy", {"rotate": True})
+        print(proxy)
+
+asyncio.run(main())
+```
+
+```typescript Playwright (TypeScript)
+import { chromium } from "playwright";
+
+const browser = await chromium.connectOverCDP(cdpUrl);
+const cdp = await browser.newBrowserCDPSession();
+// The Playwright types do not know this command.
+const proxy = await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any);
+console.log(proxy);
+```
+
+```typescript Puppeteer
+import puppeteer from "puppeteer-core";
+
+const browser = await puppeteer.connect({ browserURL: cdpUrl });
+const cdp = await browser.target().createCDPSession();
+// The Puppeteer types do not know this command.
+const proxy = await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any);
+console.log(proxy);
+```
+</CodeGroup>
+
+The result has the new state:
+
+```json
+{"mode": "managed", "country": "us", "exitIp": "203.0.113.7"}
+```
+
+- The result has the same fields as the API response. `exitIp` is `null` when
+  the IP lookup fails.
+- The browser does not restart, so tabs, cookies and local storage stay.
+- An unknown mode or country returns the CDP error `-32602`. A change that
+  the browser refuses returns the CDP error `-32000` with the reason.
+- The command has no `customProxy` or `target` param, and it refuses
+  `mode: "custom"`. A browser on a custom proxy refuses the command. Use the
+  API for these changes.
+- A direct browser does not accept `rotate` or `country` alone. Send
+  `"mode": "managed"` with them.

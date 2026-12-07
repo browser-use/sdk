@@ -12,455 +12,13 @@
     }
   ],
   "paths": {
-    "/schedules": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "summary": "Create Schedule",
-        "description": "Schedule a task to run once or on a recurring cron. Provide exactly one non-null timing field: cronExpr or runAt. Each fire uses the same session. If you omit the session ID, the first fire starts a new session. Requires the v4:schedules:create API key scope.",
-        "operationId": "create_schedule_schedules_post",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScheduleCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid run settings for the project or session, such as an unavailable agent harness."
-          },
-          "401": {
-            "description": "The API key is missing or invalid."
-          },
-          "403": {
-            "description": "This API key or project cannot perform this operation."
-          },
-          "404": {
-            "description": "API schedules are unavailable for this project or a referenced resource was not found."
-          },
-          "422": {
-            "description": "The request contains invalid data.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleValidationError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "This project already has 50 enabled schedules."
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "summary": "List Schedules",
-        "description": "List schedules in the API key\u2019s project, newest first. Use the returned cursor to fetch the next page. Requires the v4:schedules:read API key scope.",
-        "operationId": "list_schedules_schedules_get",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "default": 50,
-              "title": "Limit"
-            },
-            "description": "Maximum number of items to return. Values are clamped to between 1 and 200."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Keyset cursor from a prior response.",
-              "title": "Cursor"
-            },
-            "description": "Keyset cursor from a prior response."
-          },
-          {
-            "name": "enabled",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            },
-            "description": "Return only enabled or only disabled schedules."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The API key is missing or invalid."
-          },
-          "403": {
-            "description": "This API key or project cannot perform this operation."
-          },
-          "404": {
-            "description": "API schedules are unavailable for this project or a referenced resource was not found."
-          },
-          "422": {
-            "description": "The request contains invalid data.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleValidationError"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The pagination cursor is malformed."
-          }
-        }
-      }
-    },
-    "/schedules/{schedule_id}": {
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "summary": "Get Schedule",
-        "description": "Get a schedule in the API key\u2019s project. Requires the v4:schedules:read API key scope.",
-        "operationId": "get_schedule_schedules__schedule_id__get",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "schedule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Schedule Id"
-            },
-            "description": "ID of the schedule."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleView"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The API key is missing or invalid."
-          },
-          "403": {
-            "description": "This API key or project cannot perform this operation."
-          },
-          "404": {
-            "description": "API schedules are unavailable for this project or a referenced resource was not found."
-          },
-          "422": {
-            "description": "The request contains invalid data.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Schedules"
-        ],
-        "summary": "Update Schedule",
-        "description": "Change the task, timing, time zone, or enabled state. Omitted fields keep their values. Pausing an API-created schedule cancels its pending fires. To resume an expired one-time schedule, supply a new runAt. Requires the v4:schedules:create API key scope.",
-        "operationId": "update_schedule_schedules__schedule_id__patch",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "schedule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Schedule Id"
-            },
-            "description": "ID of the schedule."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScheduleUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid run settings for the project or session, such as an unavailable agent harness."
-          },
-          "401": {
-            "description": "The API key is missing or invalid."
-          },
-          "403": {
-            "description": "This API key or project cannot perform this operation."
-          },
-          "404": {
-            "description": "API schedules are unavailable for this project or a referenced resource was not found."
-          },
-          "422": {
-            "description": "The request contains invalid data.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleValidationError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "This project already has 50 enabled schedules."
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Schedules"
-        ],
-        "summary": "Delete Schedule",
-        "description": "Delete a schedule and cancel pending fires for an API-created schedule. Runs that already started continue. Requires the v4:schedules:delete API key scope.",
-        "operationId": "delete_schedule_schedules__schedule_id__delete",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "schedule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Schedule Id"
-            },
-            "description": "ID of the schedule."
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Schedule deleted."
-          },
-          "401": {
-            "description": "The API key is missing or invalid."
-          },
-          "403": {
-            "description": "This API key or project cannot perform this operation."
-          },
-          "404": {
-            "description": "API schedules are unavailable for this project or a referenced resource was not found."
-          },
-          "422": {
-            "description": "The request contains invalid data.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/schedules/{schedule_id}/runs": {
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "summary": "List Schedule Runs",
-        "description": "List recorded runs for this schedule, newest first. Runs recorded before schedule tracking was enabled may be absent. Requires the v4:schedules:read API key scope.",
-        "operationId": "list_schedule_runs_schedules__schedule_id__runs_get",
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "schedule_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Schedule Id"
-            },
-            "description": "ID of the schedule."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "default": 50,
-              "title": "Limit"
-            },
-            "description": "Maximum number of items to return. Values are clamped to between 1 and 200."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Keyset cursor from a prior response.",
-              "title": "Cursor"
-            },
-            "description": "Keyset cursor from a prior response."
-          },
-          {
-            "name": "metadata",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND).",
-              "title": "Metadata"
-            },
-            "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND)."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The API key is missing or invalid."
-          },
-          "403": {
-            "description": "This API key or project cannot perform this operation."
-          },
-          "404": {
-            "description": "API schedules are unavailable for this project or a referenced resource was not found."
-          },
-          "422": {
-            "description": "The request contains invalid data.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleValidationError"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The pagination cursor is malformed."
-          }
-        }
-      }
-    },
     "/runs": {
       "post": {
         "tags": [
           "Runs"
         ],
         "summary": "Create Run",
+        "description": "Create a run: one turn in a session. Poll `GET /runs/{run_id}/status` until terminal, then fetch the full result with `GET /runs/{run_id}`.",
         "operationId": "create_run_runs_post",
         "security": [
           {
@@ -505,10 +63,10 @@
             "description": "Forbidden: the API key lacks the required scope, or the project blocks this request (for example Zero Data Retention or an unavailable model)."
           },
           "404": {
-            "description": "Run, session, workspace, or profile not found."
+            "description": "Run, session, workspace, or profile not found, or a 1Password secret binding omits integrationId and the project has no active 1Password integration."
           },
           "409": {
-            "description": "The session already has an active run."
+            "description": "The session already has an active run, or a 1Password secret binding omits integrationId and the project has more than one active 1Password integration."
           },
           "429": {
             "description": "The project is at its concurrent-session limit."
@@ -530,6 +88,7 @@
           "Runs"
         ],
         "summary": "List Runs",
+        "description": "List runs, paginated with `limit` (default 50) and `cursor`. Pass `sessionId` to list one session's runs.",
         "operationId": "list_runs_runs_get",
         "security": [
           {
@@ -674,6 +233,7 @@
           "Runs"
         ],
         "summary": "Get Run",
+        "description": "The full result of a run. Poll `GET /runs/{run_id}/status` until terminal, then fetch this once.",
         "operationId": "get_run_runs__run_id__get",
         "security": [
           {
@@ -2028,6 +1588,7 @@
           "Workspaces"
         ],
         "summary": "Get Workspace",
+        "description": "Get a workspace: its `id`, `name`, `archived` flag and timestamps.",
         "operationId": "get_workspace_workspaces__workspace_id__get",
         "security": [
           {
@@ -2956,7 +2517,7 @@
           "Browsers"
         ],
         "summary": "List Browser Sessions",
-        "description": "Get paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
+        "description": "List browser sessions, 10 per page by default (`pageSize` up to 100). Pass `filterBy=active` for running browsers or `filterBy=stopped` for stopped ones. Filter by `metadata` labels or `agentSessionId`.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recordingUrl` is always `null` here). Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession.",
         "operationId": "list_browser_sessions_browsers_get",
         "security": [
           {
@@ -3070,7 +2631,7 @@
           "Browsers"
         ],
         "summary": "Create Browser Session",
-        "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
+        "description": "Create a cloud browser and get its `cdpUrl`. It runs until you stop it with `PATCH /browsers/{session_id}` and `{\"action\": \"stop\"}`, or until its `timeout` ends: default 60 minutes, up to 240. Closing the CDP connection does not stop it.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
         "operationId": "create_browser_session_browsers_post",
         "security": [
           {
@@ -3214,7 +2775,7 @@
           "Browsers"
         ],
         "summary": "Update Browser Session",
-        "description": "Stop a browser session.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
+        "description": "Stop a browser session with `{\"action\": \"stop\"}`. Closing the CDP connection does not stop the browser; this call does. Stopping cannot be undone.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
         "operationId": "update_browser_session_browsers__session_id__patch",
         "security": [
           {
@@ -3283,6 +2844,7 @@
           "Browsers"
         ],
         "summary": "Get Browser Proxy",
+        "description": "Return the current proxy of a running standalone browser: `mode`, `country` and `exitIp`.",
         "operationId": "get_browser_session_proxy_browsers__session_id__proxy_get",
         "security": [
           {
@@ -3330,6 +2892,7 @@
           "Browsers"
         ],
         "summary": "Update Browser Proxy",
+        "description": "Change the proxy of a running standalone browser. The browser does not restart, so tabs, cookies and local storage stay.",
         "operationId": "update_browser_session_proxy_browsers__session_id__proxy_patch",
         "security": [
           {
@@ -4051,6 +3614,456 @@
           }
         }
       }
+    },
+    "/schedules": {
+      "post": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "Create Schedule",
+        "description": "Schedule a task to run once or on a recurring cron. Provide exactly one non-null timing field: cronExpr or runAt. Each fire uses the same session. If you omit the session ID, the first fire starts a new session. Requires v4:schedules:create for scoped API keys, or schedules:create for credentials that use permissions. API schedules must be enabled for the project and region. When using permissions, referencing an AgentCard wallet, Stripe Link connection, or 1Password integration also requires wallets:use, link:use, or integrations:use, respectively.",
+        "operationId": "create_schedule_schedules_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid run settings for the project or session, such as an unavailable agent harness."
+          },
+          "401": {
+            "description": "The API key is missing or invalid."
+          },
+          "403": {
+            "description": "The credential lacks a required permission or scope, or project policy blocks schedule creation."
+          },
+          "404": {
+            "description": "API schedules are unavailable for this project or a referenced resource was not found."
+          },
+          "422": {
+            "description": "The request contains invalid data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This project already has 50 enabled schedules."
+          },
+          "409": {
+            "description": "The session belongs to a different runtime cohort or its browser profile changed during admission."
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "List Schedules",
+        "description": "List schedules in the API key\u2019s project, newest first. Use the returned cursor to fetch the next page. Requires v4:schedules:read for scoped API keys, or schedules:list for credentials that use permissions. API schedules must be enabled for the project and region.",
+        "operationId": "list_schedules_schedules_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Page size. Defaults to 50 and is clamped to 1\u2013200."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keyset cursor from a prior response.",
+              "title": "Cursor"
+            },
+            "description": "Keyset cursor from a prior response. Use while hasMore is true."
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Return only enabled or only disabled schedules."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid."
+          },
+          "403": {
+            "description": "This API key or project cannot perform this operation."
+          },
+          "404": {
+            "description": "API schedules are unavailable for this project or a referenced resource was not found."
+          },
+          "422": {
+            "description": "The request contains invalid data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleValidationError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The pagination cursor is malformed."
+          }
+        }
+      }
+    },
+    "/schedules/{schedule_id}": {
+      "get": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "Get Schedule",
+        "description": "Get a schedule in the API key\u2019s project. Requires v4:schedules:read for scoped API keys, or schedules:read for credentials that use permissions. API schedules must be enabled for the project and region.",
+        "operationId": "get_schedule_schedules__schedule_id__get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Schedule Id"
+            },
+            "description": "ID of the schedule."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid."
+          },
+          "403": {
+            "description": "This API key or project cannot perform this operation."
+          },
+          "404": {
+            "description": "API schedules are unavailable for this project or a referenced resource was not found."
+          },
+          "422": {
+            "description": "The request contains invalid data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "Update Schedule",
+        "description": "Change the task, timing, time zone, or enabled state. Omitted fields keep their values. To change timing, supply one of cronExpr or runAt. Pausing an API-created schedule cancels its pending fires. To resume an expired one-time schedule, supply a new runAt. Requires v4:schedules:create for scoped API keys, or schedules:update for credentials that use permissions. API schedules must be enabled for the project and region.",
+        "operationId": "update_schedule_schedules__schedule_id__patch",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Schedule Id"
+            },
+            "description": "ID of the schedule."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid run settings for the project or session, such as an unavailable agent harness."
+          },
+          "401": {
+            "description": "The API key is missing or invalid."
+          },
+          "403": {
+            "description": "The credential lacks a required permission or scope, or project policy blocks the update. Zero Data Retention allows a pause-only update."
+          },
+          "404": {
+            "description": "API schedules are unavailable for this project or a referenced resource was not found."
+          },
+          "422": {
+            "description": "The request contains invalid data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This project already has 50 enabled schedules."
+          },
+          "409": {
+            "description": "The session belongs to a different runtime cohort or its browser profile changed during admission."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "Delete Schedule",
+        "description": "Delete a schedule and cancel pending fires for an API-created schedule. Runs that already started continue. Requires v4:schedules:delete for scoped API keys, or schedules:delete for credentials that use permissions. API schedules must be enabled for the project and region.",
+        "operationId": "delete_schedule_schedules__schedule_id__delete",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Schedule Id"
+            },
+            "description": "ID of the schedule."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Schedule deleted."
+          },
+          "401": {
+            "description": "The API key is missing or invalid."
+          },
+          "403": {
+            "description": "This API key or project cannot perform this operation."
+          },
+          "404": {
+            "description": "API schedules are unavailable for this project or a referenced resource was not found."
+          },
+          "422": {
+            "description": "The request contains invalid data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/schedules/{schedule_id}/runs": {
+      "get": {
+        "tags": [
+          "Schedules"
+        ],
+        "summary": "List Schedule Runs",
+        "description": "List recorded runs for this schedule, newest first. Runs recorded before schedule tracking was enabled may be absent. Run results are limited by the credential\u2019s run access. Requires v4:schedules:read and v4:runs:read for scoped API keys, or schedules:read and runs:list for credentials that use permissions. API schedules must be enabled for the project and region.",
+        "operationId": "list_schedule_runs_schedules__schedule_id__runs_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Schedule Id"
+            },
+            "description": "ID of the schedule."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Page size. Defaults to 50 and is clamped to 1\u2013200."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keyset cursor from a prior response.",
+              "title": "Cursor"
+            },
+            "description": "Keyset cursor from a prior response. Use while hasMore is true."
+          },
+          {
+            "name": "metadata",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND).",
+              "title": "Metadata"
+            },
+            "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND). Use at most 10 distinct keys. Keys and values are limited to 100 and 1000 characters, respectively."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid."
+          },
+          "403": {
+            "description": "The credential lacks the schedule or run-list scope or permission."
+          },
+          "404": {
+            "description": "API schedules are unavailable for this project or a referenced resource was not found."
+          },
+          "422": {
+            "description": "The request contains invalid data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleValidationError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The pagination cursor or metadata filter is malformed."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4084,8 +4097,27 @@
         "title": "APIKeySpendLimitDetail",
         "description": "Machine-readable 402 detail shared by run and browser creation."
       },
+      "PaymentRequiredReason": {
+        "type": "string",
+        "enum": [
+          "insufficient_credits",
+          "profile_limit_reached",
+          "api_key_monthly_spend_limit_reached",
+          "payment_failed",
+          "cost_limit_reached",
+          "wallet_insufficient_balance"
+        ],
+        "description": "insufficient_credits: The project has insufficient credits.\nprofile_limit_reached: The project reached its profile limit.\napi_key_monthly_spend_limit_reached: The API key reached its monthly spend limit.\npayment_failed: The payment provider did not complete the request.\ncost_limit_reached: The run reached its cost limit.\nwallet_insufficient_balance: The AgentCard wallet has insufficient available balance."
+      },
       "APIKeySpendLimitError": {
         "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PaymentRequiredReason",
+            "enum": [
+              "insufficient_credits",
+              "api_key_monthly_spend_limit_reached"
+            ]
+          },
           "detail": {
             "anyOf": [
               {
@@ -4100,7 +4132,8 @@
         },
         "type": "object",
         "required": [
-          "detail"
+          "detail",
+          "reason"
         ],
         "title": "APIKeySpendLimitError",
         "description": "FastAPI wraps endpoint errors in a top-level ``detail`` field."
@@ -4980,16 +5013,25 @@
         "description": "A value the caller supplies directly with the run."
       },
       "InsufficientCreditsError": {
+        "required": [
+          "reason"
+        ],
         "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PaymentRequiredReason",
+            "enum": [
+              "profile_limit_reached"
+            ]
+          },
           "detail": {
             "type": "string",
             "title": "Detail",
-            "default": "Insufficient credits"
+            "default": "Profile limit reached. Delete unused profiles to create new ones."
           }
         },
         "type": "object",
         "title": "InsufficientCreditsError",
-        "description": "Error response when there are insufficient credits"
+        "description": "Profile limit error: reason is profile_limit_reached."
       },
       "IntegrationCategoryResponse": {
         "properties": {
@@ -5107,7 +5149,7 @@
             "type": "string",
             "format": "uuid",
             "title": "Integrationid",
-            "description": "1Password integration to resolve through. Must belong to this project."
+            "description": "1Password integration to resolve through. Must belong to this project. Optional when the project has exactly one active 1Password integration."
           },
           "vaultId": {
             "type": "string",
@@ -5133,7 +5175,6 @@
         "type": "object",
         "required": [
           "type",
-          "integrationId",
           "vaultId",
           "itemId",
           "fieldId"
@@ -6001,6 +6042,8 @@
               "gpt-5.6",
               "gpt-6-astra",
               "gpt-6-sol",
+              "gpt-6.2-astra",
+              "gpt-6.2-sol",
               "gpt-6.1-sol",
               "gpt-6.1-terra",
               "gpt-6-luna",
@@ -6381,6 +6424,8 @@
                   "gpt-5.6",
                   "gpt-6-astra",
                   "gpt-6-sol",
+                  "gpt-6.2-astra",
+                  "gpt-6.2-sol",
                   "gpt-6.1-sol",
                   "gpt-6.1-terra",
                   "gpt-6-luna",
@@ -6399,7 +6444,7 @@
             ],
             "default": null,
             "title": "Model",
-            "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. Null means omitted."
+            "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted."
           },
           "modelParams": {
             "anyOf": [
@@ -6419,7 +6464,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RunJudgeSettings",
-        "description": "Opt-in LLM judgement of the finished run. Presence of this object turns\nthe judge on (send {} for defaults); CP judges the run's trajectory after\nit goes terminal and surfaces the verdict as RunSummary.judgement (null\nuntil it lands). Judge model choice is being rolled out. Until it is enabled for a project, judge: {} uses gemini-3-flash and non-null model or modelParams return 422. Once enabled, the default is gpt-6.1-terra with {\"reasoning\":{\"effort\":\"high\"}}. Null means omitted. The judge call is billed to the run at the judge model's token prices."
+        "description": "Opt-in LLM judgement of the finished run. Presence of this object turns\nthe judge on (send {} for defaults); CP judges the run's trajectory after\nit goes terminal and surfaces the verdict as RunSummary.judgement (null\nuntil it lands). Judge model choice is being rolled out. Until it is enabled for a project, judge: {} uses gemini-3-flash and non-null model or modelParams return 422. Once enabled, the default is gpt-6.1-terra with {\"reasoning\":{\"effort\":\"high\"}}. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted. The judge call is billed to the run at the judge model's token prices."
       },
       "RunListResponse": {
         "properties": {
@@ -6477,11 +6522,6 @@
       },
       "RunSummary": {
         "properties": {
-          "scheduleId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "ID of the schedule that created this run. Omitted for runs without recorded schedule attribution."
-          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6642,6 +6682,33 @@
             "type": "string",
             "format": "date-time",
             "title": "Updatedat"
+          },
+          "scheduleId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID of the schedule that created this run. Omitted for runs without recorded schedule attribution."
+          },
+          "durationSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "Caller-supplied labels set on this run. Omitted when there are none."
+          },
+          "stepCount": {
+            "type": "integer",
+            "description": "Number of recorded LLM calls."
           }
         },
         "type": "object",
@@ -7731,6 +7798,18 @@
         "title": "NetworkPolicyListResponse",
         "description": "A page of network policies."
       },
+      "NetworkPolicyNotFoundError": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": "Network policy not found"
+          }
+        },
+        "type": "object",
+        "title": "NetworkPolicyNotFoundError",
+        "description": "Error response when a network policy is not found"
+      },
       "ScheduleCreateRequest": {
         "type": "object",
         "title": "ScheduleCreateRequest",
@@ -7747,7 +7826,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "description": "Cron expression in the schedule time zone. Fires must be at least one minute apart."
+                "description": "Cron expression in the schedule time zone. Fires must be at least one minute apart.",
+                "maxLength": 100
               },
               {
                 "type": "null"
@@ -7757,13 +7837,16 @@
           "runAt": {
             "anyOf": [
               {
-                "type": "string",
-                "description": "One-time date or timestamp. A value without an offset uses the schedule time zone."
+                "type": "string"
+              },
+              {
+                "type": "number"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "One-time date, timestamp, or Unix time in seconds or milliseconds. A date or timestamp without an offset uses the schedule time zone."
           },
           "timezone": {
             "type": "string",
@@ -7806,6 +7889,8 @@
               "gpt-5.6",
               "gpt-6-astra",
               "gpt-6-sol",
+              "gpt-6.2-astra",
+              "gpt-6.2-sol",
               "gpt-6.1-sol",
               "gpt-6.1-terra",
               "gpt-6-luna",
@@ -7820,7 +7905,7 @@
               "bu-fast"
             ],
             "title": "Model",
-            "description": "bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams."
+            "description": "bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams. gpt-6.2-astra and gpt-6.2-sol run in the US region only."
           },
           "modelParams": {
             "anyOf": [
@@ -8052,11 +8137,19 @@
           },
           "cronExpr": {
             "type": "string",
-            "description": "Cron expression in the schedule time zone. Fires must be at least one minute apart."
+            "description": "Cron expression in the schedule time zone. Fires must be at least one minute apart.",
+            "maxLength": 100
           },
           "runAt": {
-            "type": "string",
-            "description": "One-time date or timestamp. A value without an offset uses the schedule time zone."
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "description": "One-time date, timestamp, or Unix time in seconds or milliseconds. A date or timestamp without an offset uses the schedule time zone."
           },
           "timezone": {
             "type": "string",
@@ -8174,7 +8267,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Cursor for the last schedule on the page, or null when the page is empty. Use hasMore to tell whether another page is available."
           },
           "hasMore": {
             "type": "boolean"
@@ -8215,6 +8309,8 @@
               "gpt-5.6",
               "gpt-6-astra",
               "gpt-6-sol",
+              "gpt-6.2-astra",
+              "gpt-6.2-sol",
               "gpt-6.1-sol",
               "gpt-6.1-terra",
               "gpt-6-luna",
@@ -8229,7 +8325,7 @@
               "bu-fast"
             ],
             "title": "Model",
-            "description": "bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams."
+            "description": "bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams. gpt-6.2-astra and gpt-6.2-sol run in the US region only."
           },
           "modelParams": {
             "anyOf": [
@@ -8617,18 +8713,6 @@
         ],
         "title": "ScheduleValidationError",
         "description": "A message or list of field errors for an invalid schedule request."
-      },
-      "NetworkPolicyNotFoundError": {
-        "properties": {
-          "detail": {
-            "type": "string",
-            "title": "Detail",
-            "default": "Network policy not found"
-          }
-        },
-        "type": "object",
-        "title": "NetworkPolicyNotFoundError",
-        "description": "Error response when a network policy is not found"
       }
     },
     "securitySchemes": {

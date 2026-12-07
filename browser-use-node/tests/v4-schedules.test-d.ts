@@ -12,6 +12,7 @@ import type {
 test("schedule types preserve timing choices and optional settings", () => {
   expectTypeOf<{ task: string; cronExpr: string }>().toMatchTypeOf<ScheduleCreateBody>();
   expectTypeOf<{ task: string; runAt: string }>().toMatchTypeOf<ScheduleCreateBody>();
+  expectTypeOf<{ task: string; runAt: number }>().toMatchTypeOf<ScheduleCreateBody>();
   expectTypeOf<{
     task: string;
     cronExpr: string;

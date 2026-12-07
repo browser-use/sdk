@@ -14,6 +14,12 @@ Read the title of a page every day at 9 a.m. in New York and return it as
 finishes, list the runs to see the output. Pause the schedule to stop future
 runs, or delete it when you're done.
 
+For a scoped API key, creating and updating schedules requires
+`v4:schedules:create`, reading schedules requires `v4:schedules:read`, and
+deleting schedules requires `v4:schedules:delete`. Listing a schedule's runs
+requires both `v4:schedules:read` and `v4:runs:read`. Credentials that use
+permissions need both `schedules:read` and `runs:list` for the runs list.
+
 <CodeGroup>
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -89,7 +95,7 @@ curl -X DELETE "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
 
 ## Choose when and where it runs
 
-- For a one-time schedule, use `run_at` (Python) or `runAt` (TypeScript and REST) in place of the cron. A timestamp such as `2027-03-15T09:00:00-04:00` includes its own offset. A timestamp without an offset uses the schedule's time zone, which defaults to UTC. To resume a one-time schedule after that time has passed, set a new time.
+- For a one-time schedule, use `run_at` (Python) or `runAt` (TypeScript and REST) in place of the cron. A timestamp such as `2027-03-15T09:00:00-04:00` includes its own offset. A timestamp without an offset uses the schedule's time zone, which defaults to UTC. You can also pass Unix time in seconds or milliseconds. To resume a one-time schedule after that time has passed, set a new time.
 - Pass `session_id` / `sessionId` to continue an existing session. Otherwise, the first run starts the reserved session.
 - For a daily cron, a time skipped by daylight saving runs at the first valid local time. A repeated time runs at its first occurrence.
 - Deleting the API key that owns a schedule pauses it. To resume, set `enabled` to `true` using another key for the same project.
@@ -97,6 +103,6 @@ curl -X DELETE "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
 ## Limits
 
 - A project can have up to 50 enabled schedules. A schedule can fire at most once per minute.
-- Schedules are unavailable on [Zero Data Retention](/cloud/zero-data-retention) projects.
+- On [Zero Data Retention](/cloud/zero-data-retention) projects, you can read, pause, and delete existing schedules. Creating schedules and other updates are blocked.
 - Use [1Password references](/cloud/guides/1password) for secrets.
 - A full queue skips that occurrence of a recurring schedule. A one-time schedule waits for space in the queue and starts late. If a run is refused, for example because the project is out of credits, that occurrence is skipped. Check the schedule's runs list to see which runs started.

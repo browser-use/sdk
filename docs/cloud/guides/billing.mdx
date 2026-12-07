@@ -8,6 +8,11 @@ Browser Use Cloud uses pay-as-you-go billing. Add credits to the project that ow
 
 Use the [pricing page](https://browser-use.com/pricing) for current model, browser, proxy, and network rates. New top-ups have a \$5 minimum and use whole-dollar amounts.
 
+## Key facts
+
+- Cloud is pay as you go; custom proxies are an enterprise feature enabled by sales (sales@browser-use.com), not by a subscription; do not tell customers to buy a new subscription to use custom proxies or supported provider BYOK. Usage funding and model eligibility still apply. With BYOK, your model provider bills token usage separately; Browser Use charges orchestration plus browser/network usage. See https://docs.browser-use.com/cloud/guides/billing.md.
+- Signup credits are a one-time grant; purchased top-up credits do not expire. Check the API key’s project before diagnosing missing credits. API-key monthly spending caps are soft limits, not a strict prepaid wallet; concurrent or already-running work can exceed them. Auto recharge has separate trigger and purchase amounts and can charge immediately when enabled below the threshold. Use https://browser-use.com/pricing for current rates.
+
 ## Which credits does my API key use?
 
 Credits belong to a **project**. All keys in that project use its balance. Funding one project does not fund a key from another project, even if both belong to you.
@@ -52,8 +57,6 @@ A Claude consumer subscription is not an Anthropic API key. BYOK means a support
 The browser-time estimate is not the total session price: network usage is billed separately, including with a custom proxy. Managed residential proxy traffic and direct/custom-proxy egress have different rates. Use the [pricing page](https://browser-use.com/pricing) for current rates and your project's billing terms for legacy pricing.
 
 For example, at a browser rate of \$0.06/hour billed by the minute, 12 minutes 13 seconds rounds to 13 billable minutes (\$0.013). At \$0.20/GB, 74.13 MB of direct/custom-proxy traffic adds about \$0.01448 (74.13 / 1024 × 0.20). The combined \$0.02748 rounds to **\$0.03** in a two-decimal display; this does not mean browser time alone cost three cents.
-
-[For enterprise we offer cheaper prices; save with a commitment.](https://browser-use.com/enterprise#talk-to-sales)
 
 A [custom proxy](/cloud/browser/proxies), an enterprise feature (contact sales@browser-use.com), replaces the Browser Use managed proxy. Your proxy provider bills its own usage, and Browser Use browser/network charges still apply. Disabling the managed proxy also leaves browser and direct network usage billable.
 
@@ -109,6 +112,13 @@ Auto recharge has two separate settings:
 For example, a \$10 threshold with a \$50 recharge amount purchases \$50 when the balance falls below \$10. It does not target a final balance of \$50.
 
 Enabling auto recharge while already below the threshold can trigger a charge immediately. Choose an amount that covers your expected workload and check payment history if a recharge fails. Funding and concurrent workloads can change the displayed balance while a payment is being processed.
+
+## When a run uses up your credits
+
+Creating a run without enough usable credit returns HTTP 402. If a paid V4 run uses up the balance while it is running, a later model step is stopped once the exhausted balance is detected and confirmed. Billing settlement and balance checks can delay this, so it is not an instantaneous spending cap. The stopped run ends with `status` `failed` and an `error` that starts with `Out of credits. Buy credits:` followed by a link to add credits.
+
+- Adding credits does not resume the stopped run. Start a new run after the top-up.
+- Projects with auto recharge enabled, BYOK model calls, and free-tier runs are not stopped this way. For auto recharge, this stop is skipped while the setting is on, whether or not a recharge succeeds, so a failed recharge does not top up the balance; check payment history if one fails.
 
 ## API-key monthly spending caps
 

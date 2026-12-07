@@ -10,11 +10,12 @@ type RunListResponse = components["schemas"]["RunListResponse"];
 /** Known V4 schedule model ids. */
 export type ScheduleModel = NonNullable<ScheduleCreateRequest["model"]>;
 
-export type ScheduleCreateBody = Omit<ScheduleCreateRequest, "model" | "cronExpr" | "runAt"> & {
+export type ScheduleCreateBody = Omit<ScheduleCreateRequest, "model" | "cronExpr" | "runAt" | "timezone"> & {
   model?: ScheduleModel | (string & {});
+  timezone?: ScheduleCreateRequest["timezone"];
 } & (
   | { cronExpr: string; runAt?: null }
-  | { runAt: string; cronExpr?: null }
+  | { runAt: NonNullable<ScheduleCreateRequest["runAt"]>; cronExpr?: null }
 );
 
 export interface ScheduleListParams {
@@ -55,7 +56,7 @@ export class Schedules {
     return this.http.delete<void>(`/schedules/${scheduleId}`);
   }
 
-  /** List the runs started by a schedule, newest first. */
+  /** List scheduled runs. Scoped API keys need v4:schedules:read and v4:runs:read. */
   runs(scheduleId: string, params?: ScheduleRunsParams): Promise<RunListResponse> {
     return this.http.get<RunListResponse>(
       `/schedules/${scheduleId}/runs`,

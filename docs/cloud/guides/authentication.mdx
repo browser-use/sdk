@@ -10,12 +10,18 @@ logged in.
 
 <picture className="block dark:hidden">
   <source media="(max-width: 600px)" srcSet="/cloud/images/browser-profile-light-mobile.svg" />
-  <img src="/cloud/images/browser-profile-light.svg" alt="All three browsers start with the same profileId. Browser 1 logs in, and its state is saved to the profile when it stops. Browsers 2 and 3 load that state and begin logged in." noZoom />
+  <img src="/cloud/images/browser-profile-light.svg" alt="All three browsers start with the same profileId. Browser 1 logs in and saves its state to the profile. Browsers 2 and 3 load that state and begin logged in." noZoom />
 </picture>
 <picture className="hidden dark:block">
   <source media="(max-width: 600px)" srcSet="/cloud/images/browser-profile-dark-mobile.svg" />
-  <img src="/cloud/images/browser-profile-dark.svg" alt="All three browsers start with the same profileId. Browser 1 logs in, and its state is saved to the profile when it stops. Browsers 2 and 3 load that state and begin logged in." noZoom />
+  <img src="/cloud/images/browser-profile-dark.svg" alt="All three browsers start with the same profileId. Browser 1 logs in and saves its state to the profile. Browsers 2 and 3 load that state and begin logged in." noZoom />
 </picture>
+
+In the US, browsers that use the same profile at the same time share it live:
+a cookie (`httpOnly` included) or local storage change in one reaches the
+others within about a second. In the [EU](/cloud/eu-deployment), by default, a browser
+saves its state to the profile when it stops, and browsers started after that
+load it.
 
 Create or select one under [Dashboard → Profiles](https://cloud.browser-use.com/settings?tab=profiles),
 then pass its ID in V4 browser settings:
@@ -63,3 +69,18 @@ run, or within the run's `keepAlive` seconds. Otherwise, and in later sessions,
 a fresh browser loads the same profile.
 
 For the fastest setup, [sync an existing local login](/cloud/guides/profile-sync).
+
+## What a profile saves
+
+| Data | Saved |
+| --- | --- |
+| Cookies, including partitioned (CHIPS) cookies | Yes |
+| localStorage | Yes |
+| Browser fingerprint | Yes |
+| IndexedDB, sessionStorage | No |
+| HTTP cache, saved passwords | No |
+
+In the US, cookie and localStorage changes reach the profile while the browser
+runs. In the EU, they reach it when the browser stops. Browsers on the same
+profile also share one exit IP on a best-effort basis. See [Sticky identity](/cloud/browser/sticky-identity)
+for the details and for running several browsers on one profile.

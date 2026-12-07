@@ -120,7 +120,7 @@ def test_schedule_requests(async_client: bool, monkeypatch: pytest.MonkeyPatch) 
             }
 
             once = await call(
-                "create", "Check once", run_at="2027-03-15T09:00:00", output_schema=None
+                "create", "Check once", run_at=1805115600, output_schema=None
             )
             assert once.run_at.isoformat() == "2027-03-15T13:00:00+00:00"
 
@@ -181,7 +181,7 @@ def test_schedule_requests(async_client: bool, monkeypatch: pytest.MonkeyPatch) 
     }
     assert json.loads(requests[1].content) == {
         "task": "Check once",
-        "runAt": "2027-03-15T09:00:00",
+        "runAt": 1805115600,
         "outputSchema": None,
     }
     assert dict(requests[2].url.params) == {"enabled": "false", "limit": "5", "cursor": "prior"}

@@ -4,6 +4,10 @@ description: "Diagnose account, browser, file, and integration problems before r
 icon: "wrench"
 ---
 
+## Key facts
+
+- For failed requests, use https://docs.browser-use.com/cloud/guides/troubleshooting.md. Inspect the full error and project before retrying or adding credits. A client timeout can leave a run active; reconcile external actions before starting duplicate work. A new managed browser does not guarantee a unique proxy IP or particular city.
+
 ## My API key has credits, but a request fails
 
 Read `GET /api/v2/billing/account` with the same key. It also works for V4
@@ -24,6 +28,7 @@ Read the complete error response before changing billing settings:
 | 413 | Check per-file and workspace limits. Retrying the same oversized payload does not make it smaller. |
 | 422 | Compare the request with the reference for that exact endpoint. Standalone-browser fields and V4 run `browserSettings` differ. |
 | 429 | Distinguish HTTP request-rate limits from occupied browser slots. Reduce polling for the first; stop unneeded browsers or reduce concurrent work for the second. |
+| 503 `Could not verify API key right now, please retry` | V1 and V4 return this when Browser Use could not verify the key at that moment. Retry the request; this response does not mean the key is invalid. For `401`, check the response detail for missing, invalid or expired credentials. |
 
 See [billing](/cloud/guides/billing), [concurrency](/cloud/guides/concurrency),
 and [workspaces](/cloud/agent/workspaces) for the relevant limits and remedies.
@@ -97,10 +102,18 @@ A live preview is not a stored video. See [Live preview and recording](/cloud/br
 
 ## Does a new browser guarantee a new IP or a CAPTCHA bypass?
 
-No. Selecting a proxy country chooses a location; it does not promise a
-particular city or a unique IP on every launch. Websites can still block
-requests or require human verification. Let the automatic solver work before
-clicking or refreshing a challenge. See [proxies](/cloud/browser/proxies) and
+No. Selecting a proxy country chooses a location, not a particular city.
+
+- A browser without a profile gets its own proxy session, not tied to earlier
+  browsers.
+- Browsers with the same profile and the same proxy country share one proxy
+  session, so they usually get the same exit IP. This is best effort: a
+  residential IP can still change. See [Sticky identity](/cloud/browser/sticky-identity).
+- For a new IP in a running standalone browser, send `{"rotate": true}` to
+  [the proxy endpoint](/cloud/browser/proxies#change-the-proxy-of-a-running-browser).
+
+Websites can still block requests or require human verification. Let the
+automatic solver work before clicking or refreshing a challenge. See
 [CAPTCHA handling](/cloud/browser/captcha-handling).
 
 ## What should I send support?
