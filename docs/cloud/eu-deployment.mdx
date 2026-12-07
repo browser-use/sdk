@@ -136,7 +136,7 @@ that code. Run that client in Europe if your requirements include its location.
 | Data or processing | Location and boundary |
 | --- | --- |
 | Agent execution and cloud browsers | Frankfurt AWS infrastructure. |
-| Prompts, run history, screenshots, recordings, workspace uploads/downloads and saved browser profiles | EU database/object storage when retained. Profiles include saved browser state such as cookies. |
+| Prompts, run history, screenshots, recordings, workspace uploads/downloads and saved browser profiles | EU database/object storage when retained. Profiles include saved browser state such as cookies. Automatic CAPTCHA solving can send an image of a CAPTCHA outside the EU; see below. |
 | Regional API keys and stored model keys | Regional EU storage. US API keys do not authenticate EU API requests. |
 | OpenAI model requests | OpenAI's EU service. |
 | Enabled application and browser-host logs | Frankfurt CloudWatch/host journals, forwarded to Datadog EU. Operational logs may contain identifiers, URLs or error details. |
@@ -154,6 +154,20 @@ inspected object-access records did not contain file bodies, screenshots or
 prompts. Filenames themselves can contain sensitive information, so avoid
 putting personal data in them. This deployment is not an all-metadata-EU-only
 offering.
+
+**Automatic CAPTCHA solving sends some CAPTCHA images outside the EU.** The
+solver service runs in Frankfurt and stores no images. For hCaptcha, AWS WAF,
+Temu, GeeTest click, text and Arkose challenges, it sends an image of the
+CAPTCHA box, cropped from the page, and the question text of the challenge to
+OpenRouter and the model providers that OpenRouter routes to. These are outside
+the EU: currently Z.AI in Singapore and Fireworks in the US. The request holds
+no page address and no account, project or session identifier. The image shows
+whatever the page displays inside the CAPTCHA box. reCAPTCHA image grids and
+GeeTest slide puzzles are solved by Browser Use models in Frankfurt.
+Cloudflare, DataDome, PerimeterX and Akamai checks are solved inside the
+browser. To keep every CAPTCHA image in the EU, turn automatic solving off: set
+`"solveCaptchas": false` when you create a browser, or in the `browserSettings`
+of a V4 run. See [CAPTCHA handling](/cloud/browser/captcha-handling).
 
 **External destinations follow their own locations and policies.** Browsers
 can visit websites outside Europe. Your client receives API results and
@@ -186,9 +200,6 @@ security team before sending sensitive data.
   traffic out through that location, so keep an EU country when traffic must
   leave from the EU. When the agent changes its own browser's proxy country
   during a run, it can choose only EU member states.
-- **Automatic CAPTCHA solving is on by default.** The solver runs in
-  Frankfurt. Set `"solveCaptchas": false` to turn it off; see
-  [CAPTCHA handling](/cloud/browser/captcha-handling).
 - **Browser response caching is disabled.**
 - **No [proxy endpoint](/cloud/browser/proxy-endpoint).**
   `proxy.browser-use.com` accepts only US API keys.
