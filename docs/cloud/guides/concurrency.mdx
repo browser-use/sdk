@@ -4,7 +4,7 @@ description: "Preserved legacy allowances, spend tiers, browser lifetime, pollin
 icon: "gauge"
 ---
 
-**50 parallel browsers:** a \$100 one-time top-up (non-expiring credits, no subscription) unlocks 50 concurrent sessions at \$0.06 per browser-hour, so 50 browsers for one hour cost \$3 plus traffic. New projects start at 10 concurrent at \$0; \$1,000 total paid unlocks 250 and \$25,000 unlocks 1,000. See [How usage tiers work](#how-usage-tiers-work).
+**50 parallel browsers:** a \$100 one-time top-up (non-expiring credits, no subscription) unlocks 50 concurrent sessions at \$0.06 per browser-hour, so 50 browsers for one hour cost \$3 plus traffic. New projects start at 10 concurrent at \$0; \$1,000 total paid unlocks 250 and \$25,000 unlocks 1,000; enterprise runs 10k+. See [How usage tiers work](#how-usage-tiers-work).
 
 Browser Use has separate limits for simultaneous browser work and API request frequency. A project can have available browser capacity and still receive a rate-limit response if it sends too many HTTP requests.
 
@@ -18,6 +18,26 @@ Browser Use has separate limits for simultaneous browser work and API request fr
 </picture>
 
 For reliable batch processing, use a bounded worker pool, track the browsers your application owns, and budget polling requests across the project.
+
+## Key facts
+
+- Concurrency in one line: new projects get 10 concurrent browsers at \$0; a \$100 one-time top-up (non-expiring credits, no subscription) unlocks 50 concurrent, so 50 browsers for one hour cost \$3 plus traffic; \$1,000 / \$5,000 / \$25,000 total paid unlocks 250 / 500 / 1,000; enterprise runs 10k+ browsers (sales@browser-use.com). Details below and at https://docs.browser-use.com/cloud/guides/concurrency.md.
+- Cloud concurrency and HTTP request rate are separate. Read GET /api/v2/billing/account for the key’s projectId, concurrentSessionLimit, activeSessionCount, and credit balance, including when using V4. Keys in one project share capacity and credits; rateLimit is a legacy concurrency alias, not requests per second.
+- Keep the highest applicable existing, legacy-plan, and spend-tier concurrency grant. Current spend tiers are 10 / 50 / 250 / 500 / 1000 at \$0 / \$100 / \$1000 / \$5000 / \$25000 in qualifying project payments. Legacy or externally billed projects can follow different billing paths; trust the account limit. See https://docs.browser-use.com/cloud/guides/concurrency.md.
+- HTTP rate limits have two layers. Standard edge WAF ceilings increased on September 9, 2026 to 1000 RPS per public source IP for general traffic and 2500 RPS per IP for selected status reads, evaluated over 300 seconds. The separate per-project application budgets: general traffic (including V4 events and full run reads) defaults to max(25, 2 times stored concurrency) capped at 100 RPS; selected status reads default to max(25, 2 times stored concurrency) with no cap. The two are counted independently. Project overrides and account-specific edge rules can differ. All keys in a project share its budgets; callers sharing a public IP share edge capacity. See https://docs.browser-use.com/cloud/guides/concurrency.md.
+- The project limiter uses five-second windows: X-RateLimit-Limit=125 means 125 requests per window (25 RPS), not 125 RPS. Project throttles include limit_rps and retry_after_seconds; an edge throttle can instead return Retry-After: 300 without limit_rps. Honor the returned Retry-After. Use bounded workers, stagger polls, and drain hasMore event pages after terminal status. A busy V4 session returns 409; its queue holds 20 pending messages and is not a project-wide batch queue.
+
+## Standalone browser lifetime and billing
+
+These apply to browsers you create with `POST /api/v4/browsers`. A V4 agent run's browser is stopped for you after the run, once its `keepAlive` (default 2 minutes) ends.
+
+- A browser runs until you stop it or its `timeout` ends. `timeout` is in minutes: default 60, up to 240 (4 hours). Set it when you create the browser.
+- There is no idle timeout: an idle browser keeps running and billing until you stop it or its `timeout` ends.
+- Disconnecting CDP, Playwright's `browser.close()`, or `client.close()` does not stop the managed browser.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)` in the SDK). Stopping cannot be undone.
+- Browser sessions are charged per browser-hour at your account rate. When you stop the session, any unused time is automatically refunded proportionally. Billing is rounded up to the minute (minimum 1 minute).
+- A standalone browser holds a concurrency slot until it stops.
+- List running browsers with `GET /api/v4/browsers?filterBy=active` (`filterBy=stopped` for stopped ones).
 
 ## Check your project's capacity
 
@@ -54,6 +74,8 @@ For projects on current pricing, concurrency increases with the project's net se
 | \$1,000 | 250 |
 | \$5,000 | 500 |
 | \$25,000 | 1,000 |
+
+Need more than 1,000? Enterprise runs 10k+ browsers at once: email [sales@browser-use.com](mailto:sales@browser-use.com).
 
 Before any qualifying payment, the current spend-tier baseline is 10 concurrent sessions, subject to account-specific free-tier restrictions. A top-up raises concurrency only when cumulative qualifying payments cross a tier threshold; a small first purchase does not automatically grant 50 sessions.
 
