@@ -157,17 +157,26 @@ offering.
 
 **Automatic CAPTCHA solving sends some CAPTCHA images outside the EU.** The
 solver service runs in Frankfurt and stores no images. For hCaptcha, AWS WAF,
-Temu, GeeTest click, text and Arkose challenges, it sends an image of the
-CAPTCHA box, cropped from the page, and the question text of the challenge to
-OpenRouter and the model providers that OpenRouter routes to. These are outside
-the EU: currently Z.AI in Singapore and Fireworks in the US. The request holds
-no page address and no account, project or session identifier. The image shows
-whatever the page displays inside the CAPTCHA box. reCAPTCHA image grids and
-GeeTest slide puzzles are solved by Browser Use models in Frankfurt.
-Cloudflare, DataDome, PerimeterX and Akamai checks are solved inside the
-browser. To keep every CAPTCHA image in the EU, turn automatic solving off: set
-`"solveCaptchas": false` when you create a browser, or in the `browserSettings`
-of a V4 run. See [CAPTCHA handling](/cloud/browser/captcha-handling).
+Temu, GeeTest click, text and Arkose challenges, it sends images of the
+challenge and, when the challenge has one, its question text to OpenRouter.
+OpenRouter routes the request to a model provider outside the EU. The preferred
+providers today are Z.AI and Fireworks, and OpenRouter can use another provider
+when they are unavailable. An image is a crop of the CAPTCHA box on the page,
+or the picture of the challenge itself, so it shows whatever the page displays
+inside that box. The request holds no page address and no account, project or
+session identifier. reCAPTCHA image grids and GeeTest slide puzzles are solved
+by Browser Use models in Frankfurt. Cloudflare, DataDome, PerimeterX and Akamai
+checks are solved inside the browser.
+
+To keep CAPTCHA images in the EU, turn automatic solving off:
+
+- **Standalone browser:** set `"solveCaptchas": false` when you create it. See
+  [CAPTCHA handling](/cloud/browser/captcha-handling).
+- **V4 agent run:** set `"solveCaptchas": false` in `browserSettings`. Not every
+  project can use this field yet. The API returns 422 when your project cannot,
+  and then the run does not start.
+- **Ultrafast agent runs** ignore this setting. Their browser starts with the
+  solver off, and the agent starts the solver when it meets a CAPTCHA.
 
 **External destinations follow their own locations and policies.** Browsers
 can visit websites outside Europe. Your client receives API results and
