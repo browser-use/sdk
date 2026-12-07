@@ -7,18 +7,24 @@ icon: "calendar"
 A schedule starts a V4 run at a specific time or on a recurring cron. Every
 run from the schedule uses the same [session](/cloud/agent/sessions).
 
+| Operation | Scoped API key scopes | Permissions |
+| --- | --- | --- |
+| Create schedule | `v4:schedules:create` | `schedules:create` |
+| List schedules | `v4:schedules:read` | `schedules:list` |
+| Get schedule | `v4:schedules:read` | `schedules:read` |
+| Update schedule | `v4:schedules:create` | `schedules:update` |
+| Delete schedule | `v4:schedules:delete` | `schedules:delete` |
+| List schedule runs | `v4:schedules:read` and `v4:runs:read` | `schedules:read` and `runs:list` |
+
+When using permissions, creating a schedule that references an AgentCard wallet,
+Stripe Link connection, or 1Password integration also requires `wallets:use`,
+`link:use`, or `integrations:use`, respectively.
+
 ## Monitor a page daily
 
-Read the title of a page every day at 9 a.m. in New York and return it as
-[structured output](/cloud/agent/structured-output). After the first run
-finishes, list the runs to see the output. Pause the schedule to stop future
-runs, or delete it when you're done.
-
-For a scoped API key, creating and updating schedules requires
-`v4:schedules:create`, reading schedules requires `v4:schedules:read`, and
-deleting schedules requires `v4:schedules:delete`. Listing a schedule's runs
-requires both `v4:schedules:read` and `v4:runs:read`. Credentials that use
-permissions need both `schedules:read` and `runs:list` for the runs list.
+Create a schedule that reads the title of a page every day at 9 a.m. in New York
+and returns it as [structured output](/cloud/agent/structured-output). Save the
+schedule ID for later.
 
 <CodeGroup>
 ```python Python
@@ -35,14 +41,7 @@ schedule = client.schedules.create(
         "required": ["title"],
     },
 )
-
-# After the schedule fires
-for run in client.schedules.runs(schedule.id).runs:
-    if run.status.value == "completed":
-        print(run.output)
-
-client.schedules.update(schedule.id, enabled=False)
-client.schedules.delete(schedule.id)
+print(schedule.id)
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -58,15 +57,7 @@ const schedule = await client.schedules.create({
     required: ["title"],
   },
 });
-
-// After the schedule fires
-const { runs } = await client.schedules.runs(schedule.id);
-for (const run of runs) {
-  if (run.status === "completed") console.log(run.output);
-}
-
-await client.schedules.update(schedule.id, { enabled: false });
-await client.schedules.delete(schedule.id);
+console.log(schedule.id);
 ```
 ```bash curl
 curl https://api.browser-use.com/api/v4/schedules \
@@ -77,19 +68,75 @@ curl https://api.browser-use.com/api/v4/schedules \
        "timezone":"America/New_York",
        "outputSchema":{"type":"object",
          "properties":{"title":{"type":"string"}},"required":["title"]}}'
+```
+</CodeGroup>
 
-# Set SCHEDULE_ID to the id from the create response.
-# After the schedule fires, read output on completed runs.
-curl "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID/runs" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+After the schedule has fired, for example the next day, list its runs using the
+saved ID. The terminal statuses are `completed`, `failed`, and `cancelled`.
 
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+for run in client.schedules.runs("YOUR_SCHEDULE_ID").runs:
+    if run.status.value == "completed":
+        print(run.output)
+    elif run.status.value in ("failed", "cancelled"):
+        print(f"{run.status.value}: {run.error}")
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const { runs } = await client.schedules.runs("YOUR_SCHEDULE_ID");
+for (const run of runs) {
+  if (run.status === "completed") {
+    console.log(run.output);
+  } else if (run.status === "failed" || run.status === "cancelled") {
+    console.error(run.status, run.error);
+  }
+}
+```
+```bash curl
+SCHEDULE_ID="YOUR_SCHEDULE_ID"
+curl -fsS "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID/runs" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" |
+  jq '.runs[] | if .status == "completed" then .output
+    elif .status == "failed" or .status == "cancelled" then {status, error}
+    else empty end'
+```
+</CodeGroup>
+
+When you want to stop future runs, pause the schedule. If you're done with it,
+you can delete it.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+schedule_id = "YOUR_SCHEDULE_ID"
+client.schedules.update(schedule_id, enabled=False)
+# client.schedules.delete(schedule_id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const scheduleId = "YOUR_SCHEDULE_ID";
+await client.schedules.update(scheduleId, { enabled: false });
+// await client.schedules.delete(scheduleId);
+```
+```bash curl
+SCHEDULE_ID="YOUR_SCHEDULE_ID"
 curl -X PATCH "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"enabled":false}'
 
-curl -X DELETE "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+# curl -X DELETE "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
+#   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 </CodeGroup>
 
