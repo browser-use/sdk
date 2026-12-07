@@ -18,6 +18,7 @@
                     "Runs"
                 ],
                 "summary": "Create Run",
+                "description": "Create a run: one turn in a session. Poll `GET /runs/{run_id}/status` until terminal, then fetch the full result with `GET /runs/{run_id}`.",
                 "operationId": "create_run_runs_post",
                 "security": [
                     {
@@ -87,6 +88,7 @@
                     "Runs"
                 ],
                 "summary": "List Runs",
+                "description": "List runs, paginated with `limit` (default 50) and `cursor`. Pass `sessionId` to list one session's runs.",
                 "operationId": "list_runs_runs_get",
                 "security": [
                     {
@@ -231,6 +233,7 @@
                     "Runs"
                 ],
                 "summary": "Get Run",
+                "description": "The full result of a run. Poll `GET /runs/{run_id}/status` until terminal, then fetch this once.",
                 "operationId": "get_run_runs__run_id__get",
                 "security": [
                     {
@@ -1585,6 +1588,7 @@
                     "Workspaces"
                 ],
                 "summary": "Get Workspace",
+                "description": "Get a workspace: its `id`, `name`, `archived` flag and timestamps.",
                 "operationId": "get_workspace_workspaces__workspace_id__get",
                 "security": [
                     {
@@ -2513,7 +2517,7 @@
                     "Browsers"
                 ],
                 "summary": "List Browser Sessions",
-                "description": "Get paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
+                "description": "List browser sessions, 10 per page by default (`pageSize` up to 100). Pass `filterBy=active` for running browsers or `filterBy=stopped` for stopped ones. Filter by `metadata` labels or `agentSessionId`.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recordingUrl` is always `null` here). Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession.",
                 "operationId": "list_browser_sessions_browsers_get",
                 "security": [
                     {
@@ -2627,7 +2631,7 @@
                     "Browsers"
                 ],
                 "summary": "Create Browser Session",
-                "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
+                "description": "Create a cloud browser and get its `cdpUrl`. It runs until you stop it with `PATCH /browsers/{session_id}` and `{\"action\": \"stop\"}`, or until its `timeout` ends: default 60 minutes, up to 240. Closing the CDP connection does not stop it.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
                 "operationId": "create_browser_session_browsers_post",
                 "security": [
                     {
@@ -2771,7 +2775,7 @@
                     "Browsers"
                 ],
                 "summary": "Update Browser Session",
-                "description": "Stop a browser session.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
+                "description": "Stop a browser session with `{\"action\": \"stop\"}`. Closing the CDP connection does not stop the browser; this call does. Stopping cannot be undone.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
                 "operationId": "update_browser_session_browsers__session_id__patch",
                 "security": [
                     {
@@ -2840,6 +2844,7 @@
                     "Browsers"
                 ],
                 "summary": "Get Browser Proxy",
+                "description": "Return the current proxy of a running standalone browser: `mode`, `country` and `exitIp`.",
                 "operationId": "get_browser_session_proxy_browsers__session_id__proxy_get",
                 "security": [
                     {
@@ -2887,6 +2892,7 @@
                     "Browsers"
                 ],
                 "summary": "Update Browser Proxy",
+                "description": "Change the proxy of a running standalone browser. The browser does not restart, so tabs, cookies and local storage stay.",
                 "operationId": "update_browser_session_proxy_browsers__session_id__proxy_patch",
                 "security": [
                     {
