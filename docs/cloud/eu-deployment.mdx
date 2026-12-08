@@ -136,7 +136,7 @@ that code. Run that client in Europe if your requirements include its location.
 | Data or processing | Location and boundary |
 | --- | --- |
 | Agent execution and cloud browsers | Frankfurt AWS infrastructure. |
-| Prompts, run history, screenshots, recordings, workspace uploads/downloads and saved browser profiles | EU database/object storage when retained. Profiles include saved browser state such as cookies. |
+| Prompts, run history, screenshots, recordings, workspace uploads/downloads and saved browser profiles | EU database/object storage when retained. Profiles include saved browser state such as cookies. Automatic CAPTCHA solving can send an image of a CAPTCHA outside the EU; see below. |
 | Regional API keys and stored model keys | Regional EU storage. US API keys do not authenticate EU API requests. |
 | OpenAI model requests | OpenAI's EU service. |
 | Enabled application and browser-host logs | Frankfurt CloudWatch/host journals, forwarded to Datadog EU. Operational logs may contain identifiers, URLs or error details. |
@@ -154,6 +154,31 @@ inspected object-access records did not contain file bodies, screenshots or
 prompts. Filenames themselves can contain sensitive information, so avoid
 putting personal data in them. This deployment is not an all-metadata-EU-only
 offering.
+
+**Automatic CAPTCHA solving sends some CAPTCHA images outside the EU.** EU
+browsers and agent runs solve CAPTCHAs automatically by default. The solver
+service runs in Frankfurt and stores no images. For hCaptcha, AWS WAF,
+Temu, GeeTest click, text and Arkose challenges, it sends images of the
+challenge and, when the challenge has one, its question text to OpenRouter.
+OpenRouter routes the request to a model provider outside the EU. The preferred
+providers today are Z.AI and Fireworks, and OpenRouter can use another provider
+when they are unavailable. An image is a crop of the CAPTCHA box on the page,
+or the picture of the challenge itself, so it shows whatever the page displays
+inside that box. The request holds no page address and no account, project or
+session identifier. reCAPTCHA image grids and GeeTest slide puzzles are solved
+by Browser Use models in Frankfurt. Cloudflare, DataDome, PerimeterX and Akamai
+checks are solved inside the browser.
+
+To keep CAPTCHA images in the EU, turn automatic solving off:
+
+- **Standalone browser:** set `"solveCaptchas": false` when you create it. See
+  [CAPTCHA handling](/cloud/browser/captcha-handling).
+- **V4 agent run:** set `"solveCaptchas": false` in `browserSettings`. Every EU
+  project can use this field.
+- **Ultrafast agent runs** (the `bu-ultrafast` and `bu-fast` models) ignore
+  this setting. Their browser starts with the solver off, and the agent starts
+  the solver when it meets a CAPTCHA. Do not use these models when CAPTCHA
+  images must stay in the EU.
 
 **External destinations follow their own locations and policies.** Browsers
 can visit websites outside Europe. Your client receives API results and
@@ -186,7 +211,7 @@ security team before sending sensitive data.
   traffic out through that location, so keep an EU country when traffic must
   leave from the EU. When the agent changes its own browser's proxy country
   during a run, it can choose only EU member states.
-- **Automatic CAPTCHA solving and browser response caching are disabled.**
+- **Browser response caching is disabled.**
 - **No [proxy endpoint](/cloud/browser/proxy-endpoint).**
   `proxy.browser-use.com` accepts only US API keys.
 - **Some optional agent features are unavailable**, including AgentMail,
