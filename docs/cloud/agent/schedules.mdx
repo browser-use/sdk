@@ -1,0 +1,155 @@
+---
+title: Schedules
+description: "Run a V4 agent task once or on a recurring schedule."
+icon: "calendar"
+---
+
+A schedule starts a V4 run at a specific time or on a recurring cron. Every
+run from the schedule uses the same [session](/cloud/agent/sessions).
+
+| Operation | Scoped API key scopes | Permissions |
+| --- | --- | --- |
+| Create schedule | `v4:schedules:create` | `schedules:create` |
+| List schedules | `v4:schedules:read` | `schedules:list` |
+| Get schedule | `v4:schedules:read` | `schedules:read` |
+| Update schedule | `v4:schedules:create` | `schedules:update` |
+| Delete schedule | `v4:schedules:delete` | `schedules:delete` |
+| List schedule runs | `v4:schedules:read` and `v4:runs:read` | `schedules:read` and `runs:list` |
+
+When using permissions, creating a schedule that references an AgentCard wallet,
+Stripe Link connection, or 1Password integration also requires `wallets:use`,
+`link:use`, or `integrations:use`, respectively.
+
+## Monitor a page daily
+
+Create a schedule that reads the title of a page every day at 9 a.m. in New York
+and returns it as [structured output](/cloud/agent/structured-output). Save the
+schedule ID for later.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+schedule = client.schedules.create(
+    "Open https://www.python.org/ and return the page title.",
+    cron_expr="0 9 * * *",
+    timezone="America/New_York",
+    output_schema={
+        "type": "object",
+        "properties": {"title": {"type": "string"}},
+        "required": ["title"],
+    },
+)
+print(schedule.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const schedule = await client.schedules.create({
+  task: "Open https://www.python.org/ and return the page title.",
+  cronExpr: "0 9 * * *",
+  timezone: "America/New_York",
+  outputSchema: {
+    type: "object",
+    properties: { title: { type: "string" } },
+    required: ["title"],
+  },
+});
+console.log(schedule.id);
+```
+```bash curl
+curl https://api.browser-use.com/api/v4/schedules \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task":"Open https://www.python.org/ and return the page title.",
+       "cronExpr":"0 9 * * *",
+       "timezone":"America/New_York",
+       "outputSchema":{"type":"object",
+         "properties":{"title":{"type":"string"}},"required":["title"]}}'
+```
+</CodeGroup>
+
+After the schedule has fired, for example the next day, list its runs using the
+saved ID. The terminal statuses are `completed`, `failed`, and `cancelled`.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+for run in client.schedules.runs("YOUR_SCHEDULE_ID").runs:
+    if run.status.value == "completed":
+        print(run.output)
+    elif run.status.value in ("failed", "cancelled"):
+        print(f"{run.status.value}: {run.error}")
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const { runs } = await client.schedules.runs("YOUR_SCHEDULE_ID");
+for (const run of runs) {
+  if (run.status === "completed") {
+    console.log(run.output);
+  } else if (run.status === "failed" || run.status === "cancelled") {
+    console.error(run.status, run.error);
+  }
+}
+```
+```bash curl
+SCHEDULE_ID="YOUR_SCHEDULE_ID"
+curl -fsS "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID/runs" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" |
+  jq '.runs[] | if .status == "completed" then .output
+    elif .status == "failed" or .status == "cancelled" then {status, error}
+    else empty end'
+```
+</CodeGroup>
+
+When you want to stop future runs, pause the schedule. If you're done with it,
+you can delete it.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+schedule_id = "YOUR_SCHEDULE_ID"
+client.schedules.update(schedule_id, enabled=False)
+# client.schedules.delete(schedule_id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const scheduleId = "YOUR_SCHEDULE_ID";
+await client.schedules.update(scheduleId, { enabled: false });
+// await client.schedules.delete(scheduleId);
+```
+```bash curl
+SCHEDULE_ID="YOUR_SCHEDULE_ID"
+curl -X PATCH "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"enabled":false}'
+
+# curl -X DELETE "https://api.browser-use.com/api/v4/schedules/$SCHEDULE_ID" \
+#   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+</CodeGroup>
+
+## Choose when and where it runs
+
+- For a one-time schedule, use `run_at` (Python) or `runAt` (TypeScript and REST) in place of the cron. A timestamp such as `2027-03-15T09:00:00-04:00` includes its own offset. A timestamp without an offset uses the schedule's time zone, which defaults to UTC. You can also pass Unix time in seconds or milliseconds. To resume a one-time schedule after that time has passed, set a new time.
+- Pass `session_id` / `sessionId` to continue an existing session. Otherwise, the first run starts the reserved session.
+- For a daily cron, a time skipped by daylight saving runs at the first valid local time. A repeated time runs at its first occurrence.
+- Deleting the API key that owns a schedule pauses it. To resume, set `enabled` to `true` using another key for the same project.
+
+## Limits
+
+- A project can have up to 50 enabled schedules. A schedule can fire at most once per minute.
+- On [Zero Data Retention](/cloud/zero-data-retention) projects, you can read, pause, and delete existing schedules. Creating schedules and other updates are blocked.
+- Use [1Password references](/cloud/guides/1password) for secrets.
+- A full queue skips that occurrence of a recurring schedule. A one-time schedule waits for space in the queue and starts late. If a run is refused, for example because the project is out of credits, that occurrence is skipped. Check the schedule's runs list to see which runs started.

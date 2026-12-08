@@ -1,4 +1,5 @@
 from .client import AsyncBrowserUse, BrowserUse
+from .resources.schedules import AsyncSchedules, Schedules
 from .._core.errors import APIKeySpendLimitError, BrowserUseError
 
 from ..generated.v4.models import (
@@ -21,12 +22,15 @@ from ..generated.v4.models import (
     DisconnectResponse,
     ExtensionListResponse,
     ExtensionView,
+    Harness as ScheduleHarness,
     InlineSecretSource,
     IntegrationCategoryResponse,
     IntegrationListResponse,
     IntegrationResponse,
     Mode2 as BrowserProxyMode,
     Model as RunModel,
+    Model2 as ScheduleModel,
+    Mode4 as ScheduleMode,
     NetworkPolicyCreateRequest,
     NetworkPolicyDomainList,
     NetworkPolicyListResponse,
@@ -56,6 +60,14 @@ from ..generated.v4.models import (
     RunListResponse,
     RunStatusResponse,
     RunSummary,
+    ScheduleBrowserSettings,
+    ScheduleCreateRequest,
+    ScheduleListResponse,
+    ScheduleSecretBinding,
+    ScheduleSettings,
+    ScheduleUpdateRequest,
+    ScheduleValidationError,
+    ScheduleView,
     SecretBinding,
     SecretBindings,
     SessionCompactResponse,
@@ -104,6 +116,20 @@ __all__ = [
     "OnePasswordSecretSource",
     "SecretBinding",
     "SecretBindings",
+    # Schedule models
+    "Schedules",
+    "AsyncSchedules",
+    "ScheduleBrowserSettings",
+    "ScheduleCreateRequest",
+    "ScheduleListResponse",
+    "ScheduleSecretBinding",
+    "ScheduleSettings",
+    "ScheduleUpdateRequest",
+    "ScheduleValidationError",
+    "ScheduleView",
+    "ScheduleHarness",
+    "ScheduleModel",
+    "ScheduleMode",
     # Browser models
     "BrowserProxyUpdateRequest",
     "BrowserProxyView",
