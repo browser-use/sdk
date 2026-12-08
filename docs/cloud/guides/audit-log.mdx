@@ -11,21 +11,21 @@ and we keep it for 400 days on every plan.
 
 | Event | When | For |
 |---|---|---|
-| `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked` | A credential or one of its keys changes, with the dashboard user who did it | every credential |
+| `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked`, `credential.work_stopped` | A credential or one of its keys changes, or a revoke stops its runs and browsers, with the dashboard user who did it | every credential |
 | `project.setting.changed` | A security setting of the project changes | the project |
 | `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
 | `api.request`, `api.request.summary` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
 | `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
-| `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, or a surface that does not accept the credential | restricted credentials |
+| `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, a surface that does not accept the credential, or a refused token request | restricted credentials |
 | `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
-| `limit.reached` | A rate limit or a browser limit refused a call | restricted credentials |
+| `limit.reached` | A rate limit or a browser limit refused a call or a token request | restricted credentials |
 | `oauth.token.issued` | The token endpoint gave an access token | OAuth clients |
 | `shared.changed` | A network policy, an extension, or an integration changed, with the browsers and runs of restricted credentials that use it | the project |
 | `share.read` | Someone opened a public share link of a restricted credential's session, with the source address | restricted credentials |
 
 Good to know:
 
-- Repeated failures from one network are grouped: the first one is written at once, and one summary event each minute gives the count.
+- Repeated failures from one network are grouped: the first one is written at once, and one summary event each minute gives the count. A summary event has the type of its event with `.summary`, such as `auth.failed.summary`.
 - `access.denied` can arrive a short time after the `404`.
 - Repeated polls of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
 - A stream call has no `api.result`.
@@ -35,12 +35,20 @@ Good to know:
 
 ## Read the log
 
+In the dashboard, a project owner opens Settings → API keys → **Audit log**.
+The page shows the events of the last 30 days.
+
 `GET /api/v4/audit-events` returns the events oldest first: the `api.*` events
 of the last 30 days, and every other event of the last 400 days. It needs the
 permission `audit:read`, which no ready set and no wildcard gives. Only a
 restricted API key or an OAuth client can hold it: add the permission by name
 there. The log always shows
 the whole project, also for a credential with `own` access.
+
+<Note>
+  The EU API does not serve `GET /audit-events` and the daily files yet. In the
+  EU, read the log in the dashboard, or send it to a webhook endpoint.
+</Note>
 
 ```bash
 curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=auth.failed&limit=100" \
@@ -98,12 +106,16 @@ project has an `api.*` event on that day. A day with no file answers `404`.
 
 ## Send the log to your SIEM
 
-A project owner adds an audit webhook endpoint in the dashboard. A credential
-cannot add one, so a stolen key cannot send your log somewhere else.
+A project owner adds an audit webhook endpoint in the dashboard: Settings →
+API keys → **Audit log** → **Webhook endpoints** → **New webhook endpoint**. A
+credential cannot add one, so a stolen key cannot send your log somewhere else.
 
-- We post up to 500 events in one signed request, at least every 5 seconds while there are events.
+- The URL is an HTTPS URL of a public host on port 443. A project has at most 10 endpoints.
+- We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
+- You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
+- Answer with a `2xx` status within 3 seconds.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
-- If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: read the gap with the API, and resume the endpoint.
+- If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
 - You can filter an endpoint by event type and operation.
 
 ## Retention
