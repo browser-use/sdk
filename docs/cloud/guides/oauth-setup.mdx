@@ -71,10 +71,10 @@ The public key is not a secret. Keep `oauth-private-key.pem` private.
 3. **Name**: `oauth test client`.
 4. Click the tab **Public key**, and paste the line of JSON from step 1 into the field **Public key**.
 5. Click **Change permissions**, then click the ready set **Browsers only**. The group **Browsers** shows "3 of 8".
-6. Open the group **Browsers**, and also tick **See the list of browsers** (`browsers:list`).
+6. Open the group **Browsers**, and also tick **See the list of browsers (ID, status, and times)** (`browsers:list`).
 7. Open the group **Other**, and tick **Read the audit log of the project: who did what, with which key** (`audit:read`).
 8. **Resource access**: leave **Own**. **IP ranges**: leave empty.
-9. **Requests per minute**: `60`. **Concurrent browsers**: `1`.
+9. **Requests per minute**: `60`. **Concurrent browsers**: `1`. If the form does not show these 2 fields, continue.
 10. Click **New OAuth client** at the bottom. The dialog **OAuth client created** shows the **Client ID**, which starts with `boc_`. Copy it.
 
 The client ID is not a secret. There is no client secret.
@@ -146,7 +146,7 @@ curl -sS https://auth.browser-use.com/oauth/token \
 
 **Connect to a browser.** `POST /browsers` returns no `cdpUrl` for an OAuth client. Ask for a ticket with `POST /browsers/{id}/access-tokens` and the body `{}`. The answer has `token` and `cdpBaseUrl`. Open the WebSocket at `cdpBaseUrl` with `wss://` in place of `https://`, and send the header `Authorization: Bearer <token>`. A ticket opens exactly 1 connection, so each new connection needs a new ticket.
 
-**Read the audit log.** `GET /audit-events?limit=100` returns the events of the project, oldest first. It needs the permission `audit:read`. In the dashboard, the owner opens Settings → API keys → **Audit log**.
+**Read the audit log.** `GET /audit-events?limit=100` returns the events of the project in the order of their write. It needs the permission `audit:read`. In the dashboard, the owner opens Settings → API keys → **Audit log**.
 
 ## 5. Refuse an address, then revoke (dashboard, project owner)
 
@@ -174,7 +174,7 @@ A revoked client cannot return. For a new test, make a new client. Then delete t
 | You see | Cause and fix |
 |---|---|
 | No **New OAuth client** button | The project is not in the early access, or you are not signed in as an owner of the project |
-| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, or the client ID is wrong. Run `keygen` again and compare its line with the stored key |
+| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is more than 60 seconds wrong. Run `keygen` again and compare its line with the stored key |
 | Line 1: `403` `access_denied` | The client has IP ranges, and your address is not inside them |
 | Line 2 or 4: `403` `insufficient_scope` | The client lacks the permission that the answer names. The owner adds it with **...** → **Edit restrictions** |
 | Line 4: `429` | The client or the project has no free browser. Stop a browser, or wait 5 minutes: each test browser stops by itself |
