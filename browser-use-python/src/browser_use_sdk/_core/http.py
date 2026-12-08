@@ -4,7 +4,7 @@ import time
 import asyncio
 import random
 import ssl
-from datetime import datetime
+from datetime import date, time as dt_time
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -23,16 +23,19 @@ _MAX_RETRY_DELAY = 10.0
 def _clean_json(data: Any) -> Any:
     """Prepare data for JSON serialization."""
     if isinstance(data, dict):
-        return {k: _clean_json(v) for k, v in data.items()}
-    if isinstance(data, list):
+        return {
+            (_clean_json(k) if isinstance(k, (Enum, UUID, date, dt_time)) else k): _clean_json(v)
+            for k, v in data.items()
+        }
+    if isinstance(data, (list, tuple)):
         return [_clean_json(v) for v in data]
     if isinstance(data, BaseModel):
-        return data.model_dump(by_alias=True, exclude_none=True)
+        return data.model_dump(by_alias=True, exclude_none=True, mode="json")
     if isinstance(data, Enum):
-        return data.value
+        return _clean_json(data.value)
     if isinstance(data, UUID):
         return str(data)
-    if isinstance(data, datetime):
+    if isinstance(data, (date, dt_time)):
         return data.isoformat()
     return data
 
@@ -273,6 +276,16 @@ class AsyncHttpClient:
         await self._client.aclose()
 
 
+def _stringify_param(value: Any) -> str:
+    if isinstance(value, Enum):
+        return _stringify_param(value.value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (date, dt_time)):
+        return value.isoformat()
+    return str(value)
+
+
 def _clean_params(
     params: dict[str, Any] | None,
 ) -> dict[str, str | list[str]] | None:
@@ -284,13 +297,7 @@ def _clean_params(
         if v is None:
             continue
         if isinstance(v, (list, tuple)):
-            cleaned[k] = [
-                "true" if value is True else "false" if value is False else str(value)
-                for value in v
-                if value is not None
-            ]
-        elif isinstance(v, bool):
-            cleaned[k] = "true" if v else "false"
+            cleaned[k] = [_stringify_param(value) for value in v if value is not None]
         else:
-            cleaned[k] = str(v)
+            cleaned[k] = _stringify_param(v)
     return cleaned
