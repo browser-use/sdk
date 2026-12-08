@@ -88,11 +88,13 @@ download URL that lives 300 seconds, the row count, and the SHA-256 of the
 file.
 
 ```bash
-curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events/exports?day=2026-10-01" \
+DAY=$(date -u -d "2 days ago" +%F 2>/dev/null || date -u -v-2d +%F)  # GNU date, or BSD date on macOS
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events/exports?day=$DAY" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{day, rowCount, sha256, expiresInSeconds}'
 ```
 
-A day with no file answers `404`.
+A day has a file from about 1 hour after its end in UTC, and only when the
+project has an `api.*` event on that day. A day with no file answers `404`.
 
 ## Send the log to your SIEM
 
