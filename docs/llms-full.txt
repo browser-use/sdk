@@ -1225,8 +1225,8 @@ proxy host must resolve to an IPv4 address.
 `PATCH /api/v4/browsers/{id}/proxy` changes the proxy of a running standalone
 browser. The browser does not restart, so tabs, cookies and local storage
 stay. `GET /api/v4/browsers/{id}/proxy` returns the current proxy. Both
-endpoints need an API key with the `v4:browsers:create` scope (**Write** on
-`browsers`), and they also exist in API v2 and v3.
+endpoints need an API key with the [permission](/cloud/guides/permissions)
+`browsers:update`. They also exist in API v2 and v3, with the scopes of those versions.
 
 | Body | Result |
 | --- | --- |
@@ -1460,10 +1460,12 @@ other customers can still use the same IP.
 
 ## API key
 
-The password is a Browser Use API key. A full-access key works. A
-[restricted key](/cloud/guides/troubleshooting#restricted-api-keys) needs
-**Write** on `proxy` (scope `v4:proxy:create`). With only **Read**, the proxy
-answers `407` with `key_not_allowed`.
+The password is a Browser Use API key. A full-access key works. A key
+with chosen permissions needs the permission `proxy:use` ("Use this key as the password of the proxy
+network"). A key from before the permission list needs **Write** on `proxy`
+(scope `v4:proxy:create`). Without it, the proxy answers `407` with
+`key_not_allowed`. A [restricted API key](/cloud/guides/restricted-api-keys)
+does not work as the proxy password.
 
 The proxy endpoint belongs to the US deployment, so use an API key from the
 [US dashboard](https://cloud.browser-use.com/settings?tab=api-keys). The
@@ -1575,7 +1577,7 @@ X-Proxy-Error: bad_params
 | 407 | `bad_auth` | The login is not Basic auth in the form `username:password`. |
 | 407 | `bad_params` | The username is invalid. See [Username](#username). |
 | 407 | `invalid_api_key` | The API key is unknown, expired, revoked or malformed. |
-| 407 | `key_not_allowed` | The API key lacks **Write** on `proxy`. |
+| 407 | `key_not_allowed` | The API key lacks the permission `proxy:use`. |
 | 402 | `no_balance` | The project has no credits. |
 | 402 | `spend_limit` | The API key reached its monthly spend limit. |
 | 403 | `blocked` | The network policy or the security blocklist blocks the host. |
@@ -2021,13 +2023,13 @@ security blocklist still applies.
 
 ## Endpoints
 
-| Method and path | Scope | Result |
+| Method and path | [Permission](/cloud/guides/permissions) | Result |
 | --- | --- | --- |
-| [`POST /api/v4/network-policies`](/cloud/api-v4/network-policies/create-network-policy) | `v4:network-policies:create` | `201` with the policy. |
-| [`GET /api/v4/network-policies?pageNumber=1&pageSize=10`](/cloud/api-v4/network-policies/list-network-policies) | `v4:network-policies:read` | `200` with `items`, `totalItems`, `pageNumber`, and `pageSize`, newest first. `pageSize` is 1 to 100. |
-| [`GET /api/v4/network-policies/{id}`](/cloud/api-v4/network-policies/get-network-policy) | `v4:network-policies:read` | `200` with the policy, or `404`. |
-| [`PATCH /api/v4/network-policies/{id}`](/cloud/api-v4/network-policies/update-network-policy) | `v4:network-policies:create` | `200` with the policy, or `404`. |
-| [`DELETE /api/v4/network-policies/{id}`](/cloud/api-v4/network-policies/delete-network-policy) | `v4:network-policies:delete` | `204`. |
+| [`POST /api/v4/network-policies`](/cloud/api-v4/network-policies/create-network-policy) | `network-policies:create` | `201` with the policy. |
+| [`GET /api/v4/network-policies?pageNumber=1&pageSize=10`](/cloud/api-v4/network-policies/list-network-policies) | `network-policies:list` | `200` with `items`, `totalItems`, `pageNumber`, and `pageSize`, newest first. `pageSize` is 1 to 100. |
+| [`GET /api/v4/network-policies/{id}`](/cloud/api-v4/network-policies/get-network-policy) | `network-policies:read` | `200` with the policy, or `404`. |
+| [`PATCH /api/v4/network-policies/{id}`](/cloud/api-v4/network-policies/update-network-policy) | `network-policies:update` | `200` with the policy, or `404`. |
+| [`DELETE /api/v4/network-policies/{id}`](/cloud/api-v4/network-policies/delete-network-policy) | `network-policies:delete` | `204`. |
 
 See also [Proxies](/cloud/browser/proxies).
 
@@ -5759,7 +5761,7 @@ If your server asks Link for the card on an approved spend request (for example 
 | `POST /api/v4/link/connections/{id}/default` | Makes it the project's default, which `GET /api/v4/stripe-link` and the dashboard use. Connecting a user's wallet never changes the default on its own. |
 | `DELETE /api/v4/link/connections/{id}` | Disconnects it: Link revokes the access, and runs using it lose access on their next payment step. |
 
-A project only ever sees and uses its own connections: ids from another project return `404`. API keys need the matching scopes: `v4:link:read`, `v4:link:create`, `v4:link:delete`, and `v4:link:pay` for the proxy.
+A project only ever sees and uses its own connections: ids from another project return `404`. API keys need the matching [permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` for the default, `link:delete`, and `link:pay` for the proxy.
 
 ## Cards vs Shared Payment Tokens
 
@@ -5786,7 +5788,7 @@ Some Stripe checkouts offer a Link payment button for AI agents; the agent uses 
 | What you see | Why | Fix |
 |---|---|---|
 | `422 {"detail":"stripe link connection not found"}` on `POST /runs` | The id is not the project's active connection: wrong project, removed, or needs reconnecting | Call `GET /api/v4/stripe-link` with the same API key and use its `connectionId`, or reconnect in Integrations |
-| `403` on `GET /api/v4/stripe-link` | The API key lacks **Read** on runs | Use a key with runs read access |
+| `403` on `GET /api/v4/stripe-link` | The API key lacks the permission `link:read` | Use a key with `link:read` |
 | The agent says the wallet is disconnected, or its payment step fails with `link_unauthorized` | The wallet was removed, or Link revoked access (the status API may still say connected) | Reconnect in Integrations and start a new run |
 | No approval request arrives | The agent has not reached the payment step yet, or the run was started without `stripeLinkConnectionId` | Check the run's events for `stripe_link.spend_request`; send the field on the run |
 | "Not yet available in your region" when connecting | Link agent wallets are US-only for now | Use a US Link account |
@@ -6373,9 +6375,9 @@ curl -X DELETE "https://api.browser-use.com/api/v4/integrations/gmail" \
 - Zero Data Retention and PHI projects get `403` on authorize. They can still
 list and disconnect existing connections.
 - Connected apps are not available on the [EU deployment](/cloud/eu-deployment).
-- A [restricted API key](/cloud/guides/troubleshooting#restricted-api-keys)
-needs `integrations` **Read** to list connections and check status, and
-**Write** to authorize or disconnect.
+- An API key with chosen [permissions](/cloud/guides/permissions#integrations-and-imessage)
+needs `integrations:read` to list connections and check status,
+`integrations:create` to authorize, and `integrations:delete` to disconnect.
 
 ---
 
@@ -7151,6 +7153,834 @@ No human available? Use [x402](/cloud/guides/x402): pay per request from a walle
 
 ---
 
+# Credentials
+
+Source: https://docs.browser-use.com/cloud/guides/credentials
+
+> API keys, restricted API keys, and OAuth clients: what each one can do, and which one to use.
+
+Restricted API keys, OAuth clients, the key form with named permissions and
+an end date, and the audit log are in early access for selected projects. A
+project that is not selected sees no change: its API keys and its key form
+work as before.
+
+A credential is what your program uses to call the Browser Use API. There are
+three kinds. An API key that you already have keeps working as it does today.
+
+## Which one for me
+
+| You want to | Use |
+|---|---|
+| Get started, run scripts, use API v2 or v3, the MCP server, or the CLI | [API key](/cloud/guides/api-keys) |
+| Give a key only some actions, such as read only | [API key](/cloud/guides/api-keys) with chosen permissions |
+| Give one program its own browsers, runs, and profiles | [Restricted API key](/cloud/guides/restricted-api-keys) |
+| Accept calls only from your own IP ranges | [Restricted API key](/cloud/guides/restricted-api-keys) or [OAuth client](/cloud/guides/oauth-client-credentials) |
+| See every API call of a credential in an audit log | [Restricted API key](/cloud/guides/restricted-api-keys) or [OAuth client](/cloud/guides/oauth-client-credentials) |
+| Keep the long-lived secret inside your own systems and send only 15-minute tokens | [OAuth client](/cloud/guides/oauth-client-credentials) |
+
+## What each kind does
+
+| | API key | Restricted API key | OAuth client |
+|---|---|---|---|
+| What your program holds | a key that starts with `bu_` | a key that starts with `bu_` | a private key that never leaves you |
+| What it sends with each call | the key | the key | an access token that lives 15 minutes |
+| API versions | v2, v3, v4 | v4 only | v4 only |
+| MCP server, CLI, proxy endpoint | yes | no | no |
+| [Permissions](/cloud/guides/permissions) | full access, or the ones you choose | only the ones you choose | only the ones you choose |
+| Sees | everything in the project that no restricted credential owns | only what it created (`own`), or the whole project (`project`) | only what it created (`own`), or the whole project (`project`) |
+| IP allow list | no | yes | yes |
+| Its own rate limit and browser limit | no | yes | yes |
+| [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps) | yes | yes | yes |
+| [Audit log](/cloud/guides/audit-log) | changes of the key | every API call | every API call |
+| Browser connection | `cdpUrl` in the answer | a single-use [ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) | a single-use [ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) |
+| Expiry | up to 1 year | up to 1 year | none, or a date that you choose |
+
+A restricted API key and an OAuth client follow the same rules. This guide
+calls both a restricted credential.
+
+## Own and project access
+
+A restricted credential has one of two kinds of access.
+
+- **`own`** (the default): it sees and changes only the browsers, runs,
+sessions, profiles, workspaces, files, and schedules that it created. One of
+these that it did not create answers `404`, the same as an ID that does not exist. One key belongs
+to one program, for example your production worker. There is no limit on how
+many things it can create.
+- **`project`**: it also sees the rest of the project. On something that
+another restricted credential created, it can list, read, stop, cancel, and
+delete, and it can change a profile. It cannot take it over: no browser connection, no live link, no
+follow-up message, no share link, no schedule change. A follow-up message,
+a queued message, and a schedule change work only on its own sessions and
+schedules. Use it for an operations tool.
+
+An API key with no restriction does not see what a restricted credential
+created. A dashboard member still sees everything in the project.
+
+Read access with `project` includes the recording URL, the downloads, and the
+workspace file URLs of each row. An operations tool that only needs to see and
+stop things needs only permissions such as `browsers:list`, `browsers:stop`, `runs:list`, and `runs:cancel`.
+
+## Where a restricted credential does not work
+
+These refuse a restricted API key and an OAuth client. Use an API key there.
+
+| Surface | Answer |
+|---|---|
+| API v2 and v3 | `401`, the answer for an unknown key. The browser and profile routes answer `403` with the code `insufficient_scope` |
+| MCP server | `401` at each tool call |
+| [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused |
+| Browser Use CLI login with a key | refused |
+| Launch coupon and phone verification endpoints | `403` |
+| Dashboard-only endpoints, such as session history | `403` |
+| A browser connection with an OAuth access token or the API key itself | refused: [connect with a ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) |
+
+The SDKs raise `CredentialNotSupportedError`, a kind of `BrowserUseError`, when
+the API answers with the code `credential_not_supported`.
+
+## Lock a project to restricted credentials
+
+A project owner can turn on **Restricted credentials only** on the
+[Settings → **Security**](https://cloud.browser-use.com/settings?tab=security) page. The switch deletes every API key of the project that has no
+restriction, after a confirmation that lists them, and no one can create such a
+key again while it is on. Turn it on after your programs have moved to
+restricted credentials.
+
+## New answer codes
+
+| Status | When | What to do |
+|---|---|---|
+| `401` | The key expired or was revoked, or the access token is invalid or expired | Use a live key. For an OAuth client, ask for a new access token |
+| `401` with `invalid_client` at the token endpoint | The OAuth client reached its expiry date. The description is "The client expired." | Create a new client |
+| `401` | An OAuth client creates or changes a schedule, and the client has no live client key. A scheduled run of such a client does not start | Add a key with **Add public key** in the dashboard |
+| `402` with `api_key_monthly_spend_limit_reached` | The spend of the credential in the UTC month reached its [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps) | Raise the limit, or wait for the next month |
+| `403` | The credential lacks a permission. The message names it: `API key is missing required scope: browsers:connect` | Add the permission to the credential |
+| `403` with `ip_not_allowed` | The call came from an address outside the IP allow list. The token endpoint answers `403` with `access_denied` | Call from an allowed range, or change the list |
+| `403` or `503` with `credential_not_supported` | The surface does not accept a restricted credential | Use API v4, or an API key |
+| `404` | The ID does not exist, or another credential owns it | Check the ID, or use the credential that created it or one with `project` access |
+| `422` | A run, a queued message, or a schedule names a Stripe Link connection that the credential cannot reach. The answer is the same as for an unknown ID | Name one that the credential can reach |
+| `422` | `Idempotency-Key` on a browser access token request of a restricted credential | Leave the header out. Each request gives a new ticket |
+| `422` | `Idempotency-Key` repeated on `POST /browsers` with a different body | Use a new key for a different request |
+| `409` with `create_in_progress` | The first `POST /browsers` with this `Idempotency-Key` is still running | Repeat the request after a moment |
+| `429` | The rate limit or the browser limit of the credential is reached | Slow down, or raise the limit of the credential |
+
+## If we roll back a release
+
+We can roll our API back to an earlier build during an incident. That build is
+closed for restricted credentials and never more open:
+
+- Each call of a restricted API key answers `503` with `credential_not_supported`, and an OAuth access token answers `401`, until the newer build is back.
+- Browser connections that are already open stay open.
+- A scheduled run that was due in that time is skipped. It does not start later.
+- A queued message stays in the queue and runs when the newer build is back.
+- An API key with chosen v4 permissions can lose some v4 access in that time. It never gains access.
+
+Your data and your credentials do not change. Retry after the `503` ends.
+
+---
+
+# API keys
+
+Source: https://docs.browser-use.com/cloud/guides/api-keys
+
+> Create an API key, choose its permissions, and handle expiry, rotation, and revoke.
+
+Restricted API keys, OAuth clients, the key form with named permissions and
+an end date, and the audit log are in early access for selected projects. A
+project that is not selected sees no change: its API keys and its key form
+work as before.
+
+An API key is the simplest credential. It works on every API version, the MCP
+server, the CLI, and the proxy endpoint. Send it in the
+`X-Browser-Use-API-Key` header.
+
+Not sure this is the right kind? See [which one for me](/cloud/guides/credentials#which-one-for-me).
+
+## Create a key
+
+Open [Settings → API Keys](https://cloud.browser-use.com/settings?tab=api-keys&new=1)
+and create a new key.
+
+- The switch **Full access** is on by default.
+- Turn the switch off to choose a [ready set](/cloud/guides/permissions#ready-sets), or to tick each permission yourself. Each checkbox has one sentence that says what it permits. See the [permission list](/cloud/guides/permissions).
+- With the switch off, **Limit this key** makes a [restricted API key](/cloud/guides/restricted-api-keys) instead.
+
+You see the key one time. Store it in a secret manager.
+
+A new key has the form `bu_<region>_<random part>_<checksum>`, where the region
+is `us` or `eu`. Older keys have a shorter form and stay valid. Do not check
+the form of a key in your code.
+
+## Expiry
+
+- Each new key that you create in the dashboard has an end date. The default is 90 days, and the longest is 1 year.
+- A key that you created before this rule keeps its state. If it had no end date, it still has none.
+- Project owners get an email 14 days and 3 days before a key ends. The email names the schedules that stop with the key.
+- After the end date the API answers `401`.
+
+A schedule runs with the credential that created it. When the last key of that
+credential ends, its schedules stop. Rotate the key before the end date to keep
+them running.
+
+## Rotate a key
+
+Rotation replaces a key with no downtime. A project owner does it in the
+dashboard: open the key and choose **Rotate**.
+
+1. You get a second key for the same credential.
+2. Both keys work during the overlap. The default overlap is 24 hours, and the longest is 7 days.
+3. Move your program to the new key.
+4. The old key ends when the overlap ends. Rotation never gives the old key more life than it had.
+
+Good to know:
+
+- The new key has the same permissions as the old one.
+- Schedules and queued messages of the old key move to the new key.
+- Browser connections that the old key opened close when the old key ends. Connect again with the new key.
+- A credential has at most 2 live keys, so finish one rotation before you start the next. A credential rotates at most 5 times each hour.
+- A key cannot rotate itself. Only a signed-in project owner can, with MFA when the project enforces it.
+- Project owners get an email for each rotation.
+
+## Revoke
+
+There are two actions in the dashboard.
+
+| Action | What ends |
+|---|---|
+| **Revoke** on a key | That one key and the browser connections that it opened. A second key of the same credential keeps working. For a restricted API key, schedules that this key created pause, and messages that it queued are cancelled |
+| **Revoke the credential** | Every key of the credential and each browser connection that they opened |
+
+Both offer **Also stop its running work**. With it, the revoke also cancels the running
+runs and stops the running browsers. Without it, work that already runs
+continues to its end, and no new work starts.
+
+A revoke reaches API v4 within a few seconds. API v2 and v3 can accept a
+revoked key for up to 6 minutes.
+
+When you revoke an API key that has no restriction, its schedules are not
+paused and its queued messages are not cancelled: each schedule turns off at
+its next run time and starts no run. Delete or move those schedules first.
+
+---
+
+# Restricted API keys
+
+Source: https://docs.browser-use.com/cloud/guides/restricted-api-keys
+
+> A key with its own resources, permissions, IP ranges, limits, and audit log.
+
+Restricted API keys, OAuth clients, the key form with named permissions and
+an end date, and the audit log are in early access for selected projects. A
+project that is not selected sees no change: its API keys and its key form
+work as before.
+
+A restricted API key belongs to one program. It has only the permissions that
+you choose, it can be limited to your IP ranges, and every call that it makes
+is in the [audit log](/cloud/guides/audit-log). It works on API v4 only.
+
+Not sure this is the right kind? See [which one for me](/cloud/guides/credentials#which-one-for-me).
+
+## Create one
+
+A project owner creates it in the dashboard.
+
+**Open the key form**
+Go to [Settings → API Keys](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and create a new key.
+**Turn off Full access, then turn on Limit this key**
+Pick a [ready set](/cloud/guides/permissions#ready-sets), or tick each permission yourself.
+**Choose the access**
+`own`: the key reaches only what it created. `project`: it also sees the rest of the project. See [own and project access](/cloud/guides/credentials#own-and-project-access).
+**Add IP ranges and limits (optional)**
+Up to 16 public IPv4 or IPv6 ranges, **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
+
+A key cannot change from normal to restricted or back. To restrict a program
+that runs today, create a restricted key and move the program to it.
+
+## Use it
+
+Send the key as you send any API key. The SDK needs no other setup:
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()  # reads BROWSER_USE_API_KEY
+browser = client.browsers.create()
+print(browser.id, browser.cdp_url)  # cdp_url is None for a restricted key
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse(); // reads BROWSER_USE_API_KEY
+const browser = await client.browsers.create();
+console.log(browser.id, browser.cdpUrl); // cdpUrl is null for a restricted key
+await client.browsers.stop(browser.id);
+```
+```bash curl
+browser=$(curl -sS --fail-with-body https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}')
+echo "$browser" | jq '{id, cdpUrl, cdpBaseUrl}'
+
+curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$browser" | jq -r .id)" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}' | jq .status
+```
+
+## Connect to a browser
+
+A restricted key never gets a URL with a long-lived token. In browser answers,
+`cdpUrl` and `liveUrl` are `null`, and `cdpBaseUrl` is the address with no
+token. To connect, ask for a ticket. A ticket:
+
+- opens exactly one WebSocket connection,
+- must be used within `ttlSeconds` seconds (60 by default, from 60 to 300),
+- works only from the IP ranges of the key, or from a narrower list that you pass as `allowedCidrs`.
+
+The time limit is only for connecting. An open connection stays open until the
+browser stops, the key ends, or the policy of the key changes.
+
+`browsers.connect()` gets a ticket and returns the WebSocket URL and the
+header for your CDP client. It needs the permission `browsers:connect`.
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+with sync_playwright() as p:
+    chrome = client.browsers.connect_over_cdp(p.chromium, browser.id)
+    print(chrome.version)
+    chrome.close()
+
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+import { chromium } from "playwright";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+const chrome = await client.browsers.connectOverCDP(chromium, browser.id);
+console.log(chrome.version());
+await chrome.close();
+
+await client.browsers.stop(browser.id);
+```
+
+For Puppeteer or another CDP client, use the URL and the header yourself:
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+connection = client.browsers.connect(browser.id, ttl_seconds=120)
+print(connection.url)      # wss://… with no token
+print(connection.headers)  # {"Authorization": "Bearer bucdp_…"}
+
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+const connection = await client.browsers.connect(browser.id, { ttlSeconds: 120 });
+console.log(connection.url); // wss://… with no token
+console.log(connection.headers); // { Authorization: "Bearer bucdp_…" }
+
+await client.browsers.stop(browser.id);
+```
+```bash curl
+browser_id=$(curl -sS --fail-with-body https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" -d '{}' | jq -r .id)
+
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/browsers/$browser_id/access-tokens" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"ttlSeconds": 120}' | jq '{token, cdpBaseUrl, expiresAt}'
+
+curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/$browser_id" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" -d '{"action":"stop"}' | jq .status
+```
+
+With curl, connect to the `wss://` form of `cdpBaseUrl` and send
+`Authorization: Bearer <token>`. A client that cannot set a header can add
+`?token=<token>` to the URL.
+
+Good to know:
+
+- Each connection needs a new ticket. To connect again to the same browser, call `connect()` again.
+- Do not send `Idempotency-Key` with a ticket request. The API answers `422`, because each request gives a new ticket. If you lose an answer, ask again: the unused ticket ends by itself.
+- Browser connections are IPv4. If the key has an IP allow list, include the IPv4 ranges that your CDP client connects from.
+
+## Create a browser exactly once
+
+If your program loses the answer of `POST /browsers`, it does not know whether
+a browser started. Send an `Idempotency-Key`: a repeat with the same key and
+the same body returns the first browser and starts no second one. If you
+stopped that browser in between, the repeat returns the stopped browser.
+
+The SDKs send a new key with each `browsers.create()` call. To repeat a create
+safely after an error, pass your own key and use it again:
+
+```python Python
+import uuid
+
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+key = str(uuid.uuid4())  # store it before the first try
+
+first = client.browsers.create(timeout=30, idempotency_key=key)
+again = client.browsers.create(timeout=30, idempotency_key=key)
+print(first.id == again.id)  # True for a restricted key
+
+client.browsers.stop(first.id)
+```
+```typescript TypeScript
+import { randomUUID } from "node:crypto";
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const idempotencyKey = randomUUID(); // store it before the first try
+
+const first = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
+const again = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
+console.log(first.id === again.id); // true for a restricted key
+
+await client.browsers.stop(first.id);
+```
+
+- The same key with a different body answers `422`.
+- A repeat while the first create still runs answers `409` with the code `create_in_progress`. Repeat after a moment.
+- The header has an effect only for a restricted credential. An API key with no restriction starts a new browser each time.
+
+## Live view
+
+A restricted key gets a link to the live view only when it asks for one, and
+the link is short-lived. `browsers.live_link()` needs the permission
+`browsers:connect`.
+
+Live links are not available yet. Until then, each request for a link answers
+`409` with the code `live_view_not_available`.
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+link = client.browsers.live_link(browser.id, ttl_seconds=300)
+print(link.live_url)
+
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+const link = await client.browsers.liveLink(browser.id, { ttlSeconds: 300 });
+console.log(link.liveUrl);
+
+await client.browsers.stop(browser.id);
+```
+
+A project owner can turn the live view off for the
+whole project on the [Settings → **Security**](https://cloud.browser-use.com/settings?tab=security) page. Then every request for a link is
+refused.
+
+## What else is different
+
+**IP allow list.** A call from another address answers `403` with the code
+`ip_not_allowed` and is written to the audit log. Tickets and live links carry
+the same list. When you change the list, the permissions, or the access, open
+browser connections of the key close. Connect again with a new ticket.
+
+**Limits.** With no limit of its own, the key has the rate limit of the
+project. The key row in the dashboard shows the limit that applies. Above a limit the API
+answers `429`. The browser limit also counts the browsers of the key's agent
+runs. When the spend of the key in the UTC month reaches its
+[monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps),
+new work answers `402` with the code `api_key_monthly_spend_limit_reached`.
+
+**Signed URLs.** Recording, download, and file URLs live at most 300 seconds.
+Storage URLs cannot check your IP allow list, so treat them as secrets and ask
+for a new one when you need it.
+
+**Share links.** A share link of a restricted key always ends: after 7 days by
+default, and after 30 days at most. Set `ttlSeconds` when you create it, and
+read `expiresAt` in the answer. A revoke of the credential ends its share
+links. The key needs `shares:create`. Tick it by name: the ready sets **Read
+only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list`.
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+session_id = client.sessions.list(limit=1).sessions[0].session_id
+
+share = client.sessions.create_share(session_id, ttl_seconds=86400)
+print(share.share_url, share.expires_at)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const sessionId = (await client.sessions.list({ limit: 1 })).sessions[0].sessionId;
+
+const share = await client.sessions.createShare(sessionId, { ttlSeconds: 86400 });
+console.log(share.shareUrl, share.expiresAt);
+```
+
+**Sessions.** A session belongs to the credential that started it. A
+restricted key can continue only its own sessions, and it can name only its
+own session or workspace when it creates a run, also with `project` access.
+
+**Profiles.** A profile holds logins. With `own` access a key reads and uses
+only the profiles that it created.
+
+**Network policies and extensions.** These are shared: a restricted key can
+read and use every policy and extension of the project. With `own` access it
+can change only its own. With `project` access it can also change each one
+that no restricted credential owns. A change of a policy reaches each running browser that uses it, so
+give `network-policies:create` and `network-policies:update` only to the
+credential of your security team. The delete of an extension answers `409`
+while a run that types saved passwords is active in the project, also when another
+credential started that run. Repeat the delete after the run ends.
+
+**Workspaces.** `workspaces.list()` returns the workspaces that the key
+reaches.
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+page = client.workspaces.list(page_size=20)
+print(page.total_items, [workspace.id for workspace in page.items])
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const page = await client.workspaces.list({ pageSize: 20 });
+console.log(page.totalItems, page.items.map((workspace) => workspace.id));
+```
+
+**Money.** A run that pays with a wallet needs `wallets:use`, and one that
+pays with a Stripe Link connection needs `link:use`. Without them a run
+permission alone spends no money beyond the run itself.
+
+**Schedules and queued work.** They run with the key that created them. Each
+start checks the key again: if it is revoked, expired with no second key, or
+lacks a permission that the start needs, nothing starts.
+
+**Passkey approvals.** The Browser Use iOS app does not show the passkey
+requests of a restricted key's browsers. Approve them with the key itself
+(`passkeys:update`).
+
+**Dashboard members.** A member of the project still sees every browser, run,
+and file. Limit your members with roles and MFA. A member cannot continue a
+session of a revoked credential.
+
+## Expiry, rotation, revoke
+
+These work as for every key: see [API keys](/cloud/guides/api-keys#expiry).
+For a restricted key, rows, limits, and the audit log belong to the
+credential, so they stay the same across a rotation.
+
+---
+
+# OAuth 2.0 client credentials
+
+Source: https://docs.browser-use.com/cloud/guides/oauth-client-credentials
+
+> Call the API with short-lived access tokens that your program gets with its own private key (private_key_jwt).
+
+Restricted API keys, OAuth clients, the key form with named permissions and
+an end date, and the audit log are in early access for selected projects. A
+project that is not selected sees no change: its API keys and its key form
+work as before.
+
+With an OAuth client, the long-lived secret is a private key that never leaves
+your systems. We store only the public key. Your program signs a short message
+with the private key, gets an access token that lives 15 minutes, and sends
+that token with each API call.
+
+An OAuth client follows every rule of a
+[restricted API key](/cloud/guides/restricted-api-keys): API v4 only, named
+permissions, `own` or `project` access, IP ranges, limits, tickets for browser
+connections, and the audit log.
+
+Not sure this is the right kind? See [which one for me](/cloud/guides/credentials#which-one-for-me).
+
+To set up and test a client step by step with no SDK, follow
+[Set up and test OAuth 2.0](/cloud/guides/oauth-setup).
+
+## 1. Make a key pair
+
+Use ES256 (recommended), EdDSA with Ed25519, or PS256. Other algorithms are
+refused.
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out private-key.pem
+openssl ec -in private-key.pem -pubout -out public-key.pem
+```
+
+Keep `private-key.pem` in your secret manager.
+
+The dashboard takes the public key as a JSON Web Key Set (JWKS). This prints
+the JWKS of an ES256 key:
+
+```python Python
+# pip install "pyjwt[crypto]"
+import json
+from pathlib import Path
+
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from jwt.algorithms import ECAlgorithm
+
+private_key = load_pem_private_key(Path("private-key.pem").read_bytes(), None)
+print(json.dumps({"keys": [ECAlgorithm.to_jwk(private_key.public_key(), as_dict=True)]}))
+```
+
+## 2. Create the client
+
+A project owner creates the client in the dashboard, with **New OAuth client**
+under [Settings → API Keys → **OAuth clients**](https://cloud.browser-use.com/settings?tab=api-keys&view=oauth-clients): its permissions, its
+access, its IP ranges and limits, its expiry, and its public key. Give the public key in
+one of two ways:
+
+- **Public key**: paste the public key as a JSON Web Key (JWK) or as a JSON Web Key Set (JWKS).
+- **JWKS URL** (`jwks_uri`): an HTTPS URL on port 443 where you publish your keys. We read it every 10 minutes.
+
+You get a client ID that starts with `boc_`. There is no client secret.
+
+**Expiry** is **Never** or **A date**. A client with a date ends at the end of
+that day. Then each token request answers `401` with "The client expired.",
+and the audit log has `credential.revoked` with the reason `expired`.
+
+**Monthly spend limit (USD)** is optional. When the spend of the client in the
+UTC month reaches it, new work answers `402` with the code
+`api_key_monthly_spend_limit_reached`. See [monthly spending caps](/cloud/guides/billing#api-key-monthly-spending-caps).
+
+## 3. Call the API
+
+`OAuthClientCredentials` signs the assertion, caches the access token, and
+gets a new one 60 seconds before the old one ends. Every SDK call then works
+as it does with a key. This example needs `browsers:create`,
+`browsers:connect`, and `browsers:stop`.
+
+```python Python
+# pip install "browser-use-sdk[oauth]"
+import os
+from pathlib import Path
+
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+
+client = BrowserUse(
+    auth=OAuthClientCredentials(
+        client_id=os.environ["BROWSER_USE_CLIENT_ID"],
+        private_key=Path("private-key.pem").read_text(),
+    )
+)
+
+browser = client.browsers.create()
+connection = client.browsers.connect(browser.id)  # a ticket for your CDP client
+print(connection.url)
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { readFileSync } from "node:fs";
+import { BrowserUse, OAuthClientCredentials } from "browser-use-sdk/v4";
+
+const client = new BrowserUse({
+  auth: new OAuthClientCredentials({
+    clientId: process.env.BROWSER_USE_CLIENT_ID!,
+    privateKey: readFileSync("private-key.pem", "utf8"),
+  }),
+});
+
+const browser = await client.browsers.create();
+const connection = await client.browsers.connect(browser.id); // a ticket for your CDP client
+console.log(connection.url);
+await client.browsers.stop(browser.id);
+```
+
+For the EU, pass the EU issuer and the EU API:
+
+```python Python
+import os
+from pathlib import Path
+
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+
+client = BrowserUse(
+    auth=OAuthClientCredentials(
+        client_id=os.environ["BROWSER_USE_CLIENT_ID"],
+        private_key=Path("private-key.pem").read_text(),
+        issuer="https://auth.eu.browser-use.com",
+    ),
+    base_url="https://api.eu.browser-use.com/api/v4",
+)
+```
+```typescript TypeScript
+import { readFileSync } from "node:fs";
+import { BrowserUse, OAuthClientCredentials } from "browser-use-sdk/v4";
+
+const client = new BrowserUse({
+  auth: new OAuthClientCredentials({
+    clientId: process.env.BROWSER_USE_CLIENT_ID!,
+    privateKey: readFileSync("private-key.pem", "utf8"),
+    issuer: "https://auth.eu.browser-use.com",
+  }),
+  baseUrl: "https://api.eu.browser-use.com/api/v4",
+});
+```
+
+## The flow without the SDK
+
+This is the standard client credentials grant
+([RFC 6749](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)) with
+`private_key_jwt` client authentication
+([RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)). An OAuth 2.0 library
+that supports both works, when it sets `aud` to the issuer and does not send
+`typ: JWT`.
+
+**Sign a client assertion**
+A JWT with the header `typ: client-authentication+jwt` and these claims:
+
+| Claim | Value |
+|---|---|
+| `iss` and `sub` | your client ID |
+| `aud` | the issuer, `https://auth.browser-use.com`, as the only value |
+| `iat` | now |
+| `exp` | at most 60 seconds after now |
+| `jti` | a new random value for each assertion. A second use is refused |
+**Post it to the token endpoint**
+`POST https://auth.browser-use.com/oauth/token` as a form, with
+`grant_type=client_credentials`,
+`client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`,
+and `client_assertion=<the JWT>`. Send no `Authorization` header and no
+client secret.
+**Call the API with the access token**
+Send `Authorization: Bearer <access_token>`. Ask for a new token before
+`expires_in` ends. There is no refresh token.
+
+A full example with [PyJWT](https://pyjwt.readthedocs.io) and `httpx`:
+
+```python Python
+# pip install "pyjwt[crypto]" httpx
+import os
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+import jwt
+
+ISSUER = "https://auth.browser-use.com"
+API = "https://api.browser-use.com/api/v4"
+client_id = os.environ["BROWSER_USE_CLIENT_ID"]
+
+now = int(time.time())
+assertion = jwt.encode(
+    {"iss": client_id, "sub": client_id, "aud": ISSUER, "iat": now, "exp": now + 30, "jti": str(uuid.uuid4())},
+    Path("private-key.pem").read_text(),
+    algorithm="ES256",
+    headers={"typ": "client-authentication+jwt"},
+)
+
+token = httpx.post(
+    f"{ISSUER}/oauth/token",
+    data={
+        "grant_type": "client_credentials",
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion": assertion,
+        "scope": "browsers:create browsers:stop",  # optional: fewer permissions than the client has
+    },
+).raise_for_status().json()
+print(token["token_type"], token["expires_in"], token["scope"])
+
+headers = {"Authorization": f"Bearer {token['access_token']}"}
+browser = httpx.post(f"{API}/browsers", headers=headers, json={}, timeout=60).raise_for_status().json()
+print(browser["id"], browser["cdpUrl"])  # cdpUrl is None: a connection needs a ticket and browsers:connect
+
+httpx.patch(f"{API}/browsers/{browser['id']}", headers=headers, json={"action": "stop"}).raise_for_status()
+```
+
+The token answer:
+
+```json
+{
+  "access_token": "eyJ…",
+  "token_type": "Bearer",
+  "expires_in": 900,
+  "scope": "browsers:create browsers:stop"
+}
+```
+
+## Endpoints
+
+| | US | EU |
+|---|---|---|
+| Issuer | `https://auth.browser-use.com` | `https://auth.eu.browser-use.com` |
+| Token endpoint | `https://auth.browser-use.com/oauth/token` | `https://auth.eu.browser-use.com/oauth/token` |
+| Metadata | `/.well-known/oauth-authorization-server` on the issuer | same |
+| Our signing keys | `/.well-known/jwks.json` on the issuer | same |
+| API | `https://api.browser-use.com/api/v4` | `https://api.eu.browser-use.com/api/v4` |
+
+A client and a token of one region do not work in the other.
+
+## Rules of the token endpoint
+
+- The only grant is `client_credentials`, and the only client authentication is `private_key_jwt`.
+- The assertion is signed with ES256, EdDSA, or PS256. Its `typ` is `client-authentication+jwt` or absent. `typ: JWT` is refused.
+- `scope` is optional. Without it the token gets each permission of the client. With it, each name must be a permission of the client.
+- The access token is a JWT that lives 15 minutes, or less when the client ends sooner: read `expires_in`. Its `scope` claim holds the [permissions](/cloud/guides/permissions).
+- The IP allow list of the client also applies at the token endpoint.
+- The token endpoint has its own rate limit for each client, each project, and each address. A `429` and a `503` have a `Retry-After` header.
+
+| Answer | `error` | Meaning |
+|---|---|---|
+| `400` | `invalid_request` | The body is not a form of the type `application/x-www-form-urlencoded` of at most 64 KB, or a parameter appears twice |
+| `400` | `unsupported_grant_type` | `grant_type` is not `client_credentials` |
+| `400` | `invalid_scope` | The client does not have a requested permission |
+| `401` | `invalid_client` | The assertion is not valid. `error_description` says why: unknown, revoked, or expired client, wrong algorithm or `typ`, wrong `aud`, expired, no `iat`, `jti` used before, no matching key, or a removed key |
+| `403` | `access_denied` | The address is not in the IP allow list of the client |
+| `429` | `slow_down` | Too many token requests |
+| `503` | `temporarily_unavailable` | An internal failure, or we could not read your `jwks_uri`. Try again with a new assertion |
+
+## Rotate or remove a client key
+
+A client has at most 2 live keys, so you can rotate with no downtime: add the
+new public key, move your program to the new private key, then remove the old
+public key.
+
+- **Remove a key in the dashboard**: access tokens of that key stop working within seconds. This is the action for a leaked key. Schedules that the key created pause, and its queued messages are cancelled. **Also stop its running work** also cancels its runs.
+- **Remove a key from your `jwks_uri`**: we end the key at our next successful read, within about 10 minutes. A failed read ends no key, and a document with no key or with more than 2 keys counts as a failed read. Use **Load keys from the JWKS URL again** in the dashboard for an immediate read, at most one time each minute.
+- A removed key cannot return. Create a new key pair.
+- **Revoke the client** ends every key, every access token, and every browser connection of the client. **Show revoked** lists the revoked clients, and **Remove from the list** hides one. The audit log keeps its events and its name.
+
+## What an access token cannot do
+
+- **Connect to a browser.** Ask the API for a [ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) with `browsers.connect()`.
+- **Create or change a schedule while the client has no live key.** The API answers `401`. A scheduled run also needs a live client key when it starts.
+
+---
+
 # Set up and test OAuth 2.0
 
 Source: https://docs.browser-use.com/cloud/guides/oauth-setup
@@ -7321,6 +8151,31 @@ These steps are optional. They show the IP allow list and the revoke.
 
 A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
 
+## With the SDK
+
+The Browser Use SDK does the token steps for you from version 3.14.0. Give it
+the client ID and the private key of this guide. `OAuthClientCredentials`
+signs the proof, gets the access token, and gets a new one before the old one
+ends.
+
+```python Python
+# pip install "browser-use-sdk[oauth]"
+from pathlib import Path
+
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+
+client = BrowserUse(
+    auth=OAuthClientCredentials(
+        client_id="boc_...",  # the Client ID of step 2
+        private_key=Path("oauth-private-key.pem").read_text(),
+    )
+)
+print(len(client.browsers.list().items))
+```
+
+[OAuth 2.0 client credentials](/cloud/guides/oauth-client-credentials) has the
+TypeScript form, the EU hosts, and the browser connection.
+
 ## If something differs
 
 | You see | Cause and fix |
@@ -7450,6 +8305,380 @@ if __name__ == "__main__":
     else:
         print("Use: python oauth_test.py keygen   or   python oauth_test.py run <client ID>")
 ```
+
+---
+
+# Permissions
+
+Source: https://docs.browser-use.com/cloud/guides/permissions
+
+> The full list of permissions for API keys, restricted API keys, and OAuth clients.
+
+Restricted API keys, OAuth clients, the key form with named permissions and
+an end date, and the audit log are in early access for selected projects. A
+project that is not selected sees no change: its API keys and its key form
+work as before.
+
+A permission is `resource:action`, for example `browsers:create`. API keys,
+restricted API keys, and OAuth clients use the same names. An OAuth access
+token carries them in its `scope` claim.
+
+Permissions apply to API v4. API v2 and v3 keep their own scopes, such as
+`v3:sessions:read`.
+
+## The key form
+
+A new API key has full access, and the key form shows only the switch
+**Full access**. Turn the switch off to choose the permissions yourself.
+
+The form then shows one checkbox for each permission, with one sentence that
+says what it permits. The checkboxes are in five groups: **Browsers**,
+**Agent**, **Storage**, **Connections and payments**, and **Other**. Each group
+shows a count, such as "3 of 8", and a control that selects all or none.
+
+A permission that can spend money, control a browser, make a public link,
+start runs on a schedule, act in a connected app, or read the audit log has
+the mark **Sensitive**:
+`browsers:connect`, `schedules:create`, `shares:create`, `integrations:use`,
+`wallets:use`, `link:use`, `link:pay`, and `audit:read`.
+
+- **Full access** on an API key is every permission except `audit:read`, and each permission that we add later.
+- No ready set and no wildcard gives `audit:read`. Only a restricted API key or an OAuth client can hold it: choose it by name there.
+- A restricted API key and an OAuth client hold only named permissions, with no wildcard.
+
+When a call lacks a permission, the API answers `403` and names it:
+
+```json
+{ "detail": "API key is missing required scope: browsers:connect" }
+```
+
+For a restricted API key and an OAuth client, the answer also has
+`"code": "insufficient_scope"`. For an OAuth client, the text is
+`Missing required permission: browsers:connect`.
+
+## Ready sets
+
+A ready set fills the checkboxes. You can change each checkbox after.
+In the form of an API key, the switch **Full access** replaces the first set.
+
+| Ready set | Permissions |
+|---|---|
+| **Full access** | every permission except `audit:read` |
+| **Read only** | each `list` and each `read` permission and `browsers:access-read`, except `audit:read` |
+| **Browsers only** | `browsers:create`, `browsers:stop`, `browsers:connect` |
+| **Agent runs only** | each standard action of runs, sessions, workspaces, files, browsers, and profiles, with `browsers:stop`, `browsers:connect`, and `runs:cancel` |
+
+Only **Full access** holds `link:pay`, `link:use`, `wallets:use`,
+`integrations:use`, an `imessage` create permission, or a `shares` create
+permission. Add each one by name when you need it.
+
+The rows of API v3, v2, and v1 are in the closed part **Older API versions**.
+**Full access** and **Read only** also set these rows. The 2 other sets clear them.
+
+## Permissions that a run needs
+
+Some permissions do not open an endpoint. They let a run, a queued message, or
+a schedule use something that costs money or reaches another service.
+
+| Permission | Needed when |
+|---|---|
+| `wallets:use` | a run names a wallet |
+| `link:use` | a run names a Stripe Link connection |
+| `integrations:use` | a run uses a connected app or a 1Password secret |
+
+The API checks them when the work starts, not only when you create it. A
+schedule whose credential lost `wallets:use` does not start its next run.
+
+Two endpoints need more than one permission:
+
+- `POST /sessions/{id}/purge` needs `sessions:delete`, and outside [zero data retention](/cloud/zero-data-retention) also `files:delete` and `workspaces:delete`.
+- `POST /secret-requests` with a `browserId` needs `secrets:create` and `browsers:create`.
+
+## The full list
+
+Paths are under `/api/v4`.
+
+### Browsers
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `browsers:list` | See which browsers exist: ID, status, and times only | `GET /browsers` |
+| `browsers:read` | See the detail of a browser, its downloads, and its recording | `GET /browsers/{id}`, `GET /browsers/{id}/downloads` |
+| `browsers:create` | Start a browser | `POST /browsers` |
+| `browsers:stop` | Stop a browser | `PATCH /browsers/{id}` |
+| `browsers:update` | Read and change the proxy of a running browser, and upload a file to it | `GET /browsers/{id}/proxy`, `PATCH /browsers/{id}/proxy`, `POST /browsers/{id}/files` |
+| `browsers:connect` | Get a ticket or a token to control a browser, or a live view link | `POST /browsers/{id}/access-tokens`, `POST /browsers/{id}/live-links` |
+| `browsers:access-read` | See the tokens of a browser and who connected to it | `GET /browsers/{id}/access-tokens`, `GET /browsers/{id}/access-events` |
+| `browsers:revoke` | End one token or every token of a browser | `DELETE /browsers/{id}/access-tokens/{token}`, `POST /browsers/{id}/access-tokens/revoke-all` |
+
+### Agent runs
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `runs:list` | See which runs exist | `GET /runs` |
+| `runs:read` | See a run: status, events, streams, and attachments | `GET /runs/{id}`, `GET /runs/{id}/status`, `GET /runs/{id}/events`, `GET /runs/{id}/stream`, `GET /runs/{id}/attachments`, `GET /sessions/{id}/stream` |
+| `runs:create` | Start a run, and make a login link for a run | `POST /runs`, `POST /runs/{id}/login-requests/{request}/link` |
+| `runs:cancel` | Cancel a run | `POST /runs/{id}/cancel` |
+
+### Sessions
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `sessions:list` | See which sessions exist | `GET /sessions` |
+| `sessions:read` | See a session: detail, latest run, cost, cost cap, queue, and feedback | `GET /sessions/{id}`, `GET /sessions/{id}/latest-run`, `GET /sessions/{id}/cost`, `GET /sessions/{id}/cost-cap`, `GET /sessions/{id}/queue`, `GET /sessions/{id}/queue/{message}`, `GET /sessions/{id}/feedback` |
+| `sessions:create` | Queue a message for a session | `POST /sessions/{id}/queue` |
+| `sessions:update` | Change a session: title, cost cap, feedback, and compact | `PATCH /sessions/{id}`, `PATCH /sessions/{id}/cost-cap`, `POST /sessions/{id}/feedback`, `POST /sessions/{id}/compact` |
+| `sessions:delete` | Delete or purge a session, and cancel a queued message | `DELETE /sessions/{id}`, `POST /sessions/{id}/purge`, `DELETE /sessions/{id}/queue/{message}` |
+
+### Share links
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `shares:read` | See the share link of a session | `GET /sessions/{id}/share` |
+| `shares:create` | Make a public share link | `POST /sessions/{id}/share` |
+| `shares:update` | Turn a share link on or off | `PUT /sessions/{id}/share` |
+
+### Profiles
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `profiles:list` | See which profiles exist | `GET /profiles` |
+| `profiles:read` | See a profile | `GET /profiles/{id}` |
+| `profiles:create` | Make a profile | `POST /profiles` |
+| `profiles:update` | Change a profile | `PATCH /profiles/{id}` |
+| `profiles:delete` | Delete a profile | `DELETE /profiles/{id}` |
+
+### Workspaces and files
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `workspaces:list` | See which workspaces exist | `GET /workspaces` |
+| `workspaces:read` | See a workspace and its size | `GET /workspaces/{id}`, `GET /workspaces/{id}/size` |
+| `workspaces:create` | Make a workspace | `POST /workspaces` |
+| `workspaces:update` | Rename a workspace | `PATCH /workspaces/{id}` |
+| `workspaces:delete` | Delete a workspace | `DELETE /workspaces/{id}` |
+| `files:list` | See the files of a workspace, with download links | `GET /workspaces/{id}/files` |
+| `files:create` | Upload files | `POST /workspaces/{id}/files/upload` |
+| `files:delete` | Delete a file | `DELETE /workspaces/{id}/files` |
+
+### Network policies and extensions
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `network-policies:list` | See which policies exist | `GET /network-policies` |
+| `network-policies:read` | See a policy | `GET /network-policies/{id}` |
+| `network-policies:create` | Make a policy | `POST /network-policies` |
+| `network-policies:update` | Change a policy, also for running browsers | `PATCH /network-policies/{id}` |
+| `network-policies:delete` | Delete a policy | `DELETE /network-policies/{id}` |
+| `extensions:list` | See which extensions exist | `GET /extensions` |
+| `extensions:read` | See an extension | `GET /extensions/{id}` |
+| `extensions:create` | Upload an extension | `POST /extensions` |
+| `extensions:delete` | Delete an extension | `DELETE /extensions/{id}` |
+
+### Schedules
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `schedules:list` | See which schedules exist | `GET /schedules` |
+| `schedules:read` | See a schedule and its runs | `GET /schedules/{id}`, `GET /schedules/{id}/runs` |
+| `schedules:create` | Make a schedule. Each scheduled run also needs it when it starts | `POST /schedules` |
+| `schedules:update` | Change a schedule | `PATCH /schedules/{id}` |
+| `schedules:delete` | Delete a schedule | `DELETE /schedules/{id}` |
+
+### Secret requests and passkeys
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `secrets:read` | See a secret request | `GET /secret-requests/{id}` |
+| `secrets:create` | Ask a person for a secret during a run | `POST /secret-requests` |
+| `passkeys:read` | See the open passkey sign-in requests | `GET /passkeys/device-requests` |
+| `passkeys:update` | Approve or refuse a sign-in request | `POST /passkeys/device-requests/{id}` |
+
+### Integrations and iMessage
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `integrations:read` | See the integrations and their state | `GET /integrations`, `GET /integrations/categories`, `GET /integrations/{provider}/status` |
+| `integrations:create` | Connect an app | `POST /integrations/{provider}/authorize` |
+| `integrations:delete` | Disconnect an app | `DELETE /integrations/{provider}` |
+| `integrations:use` | Let a run use a connected app or a 1Password secret | named in a run |
+| `imessage:read` | See the iMessage state | `GET /imessage` |
+| `imessage:create` | Make a chat, and make a new code for it. Each message of the chat also needs it when it starts a run | `POST /imessage/chats`, `POST /imessage/chats/{id}/code` |
+
+### Wallets and Stripe Link
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `wallets:read` | See the wallets and their balances | `GET /agentcard/wallets` |
+| `wallets:use` | Let a run pay with a wallet | named in a run |
+| `link:read` | See the Link connections and the Link state | `GET /link/connections`, `GET /link/connections/{id}`, `GET /link/connect-sessions/{id}`, `GET /stripe-link` |
+| `link:create` | Start the connect flow for an end user | `POST /link/connect-sessions` |
+| `link:update` | Set the default connection | `POST /link/connections/{id}/default` |
+| `link:delete` | Disconnect a Link connection | `DELETE /link/connections/{id}` |
+| `link:use` | Let a run pay with a Link connection | named in a run |
+| `link:pay` | Call the Link payment API directly. Highest risk | `GET /link/connections/{id}/proxy/...`, `POST /link/connections/{id}/proxy/...` |
+
+### LLM gateway, proxy, licenses
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `llm:use` | Call a model, list models, and search through our gateway | `POST /llm/v1/responses`, `GET /llm/v1/models`, `POST /search` |
+| `proxy:use` | Use an API key as the password of the [proxy endpoint](/cloud/browser/proxy-endpoint). It spends proxy traffic | checked by the proxy network |
+| `licenses:use` | Use an API key for the enterprise license check | checked by the license service |
+
+### Audit log
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `audit:read` | Read the [audit log](/cloud/guides/audit-log) of the project | `GET /audit-events`, `GET /audit-events/exports` |
+
+`POST /feedback` needs no permission. Each credential can send feedback.
+
+## Keys from before the permission list
+
+An API key that you created before this list keeps exactly the v4 access that
+it had. We translate its old scopes to the new names for you.
+
+- `v4:browsers:read` becomes `browsers:list` and `browsers:read`.
+- `v4:proxy:create` becomes `proxy:use`, and `v4:licenses:create` becomes `licenses:use`. The scopes `read` and `delete` of `proxy` and `licenses` opened nothing, so they give no permission.
+- `v4:browsers:create` becomes `browsers:create`, `browsers:stop`, and `browsers:update`.
+- A key that could create runs, queue messages, or create schedules gets `wallets:use`, `link:use`, and `integrations:use`, because its runs could use them before.
+- Where an old scope opened only part of a new permission, the dashboard shows the rest as **Access from before the new permissions**. You cannot add this to another key.
+
+A translated key gets nothing that it could not do before, and its `403`
+messages keep the old scope names.
+
+---
+
+# Audit log
+
+Source: https://docs.browser-use.com/cloud/guides/audit-log
+
+> See who did what in your project, with which credential, and from which address.
+
+Restricted API keys, OAuth clients, the key form with named permissions and
+an end date, and the audit log are in early access for selected projects. A
+project that is not selected sees no change: its API keys and its key form
+work as before.
+
+The audit log records security events of your project. Nothing turns it off,
+and we keep it for 400 days on every plan.
+
+## What is recorded
+
+| Event | When | For |
+|---|---|---|
+| `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked`, `credential.work_stopped` | A credential or one of its keys changes, or a revoke stops its runs and browsers, with the dashboard user who did it. An OAuth client that reaches its expiry date gets `credential.revoked` with the reason `expired` and no user | every credential |
+| `project.setting.changed` | A security setting of the project changes | the project |
+| `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
+| `api.request`, `api.request.summary` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
+| `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
+| `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, a surface that does not accept the credential, or a refused token request | restricted credentials |
+| `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
+| `limit.reached` | A rate limit, a browser limit, or the monthly spend limit refused a call or a token request | restricted credentials |
+| `oauth.token.issued` | The token endpoint gave an access token | OAuth clients |
+| `shared.changed` | A network policy, an extension, or an integration changed, with the browsers and runs of restricted credentials that use it | the project |
+| `share.read` | Someone opened a public share link of a restricted credential's session, with the source address | restricted credentials |
+
+Good to know:
+
+- Repeated failures from one network are grouped: the first one is written at once, and one summary event each minute gives the count. A summary event has the type of its event with `.summary`, such as `auth.failed.summary`.
+- `access.denied` can arrive a short time after the `404`.
+- Repeated polls of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
+- A stream call has no `api.result`.
+- Another call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
+- A call with a key that matches no credential belongs to no project, so it is not in your log.
+- Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
+
+## Read the log
+
+In the dashboard, a project owner opens [Settings → **Audit log**](https://cloud.browser-use.com/settings?tab=audit-log).
+The page shows the last 24 hours, and you can choose up to 30 days.
+
+`GET /api/v4/audit-events` returns the events in the order of their write: the `api.*` events
+of the last 30 days, and every other event of the last 400 days. It needs the
+permission `audit:read`, which no ready set and no wildcard gives. Only a
+restricted API key or an OAuth client can hold it: add the permission by name
+there. The log always shows
+the whole project, also for a credential with `own` access.
+
+The EU API does not serve `GET /audit-events` and the daily files yet. In the
+EU, read the log in the dashboard, or send it to a webhook endpoint.
+
+```bash
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=auth.failed&limit=100" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{hasMore, nextCursor, count: (.items | length)}'
+```
+
+| Query parameter | Meaning |
+|---|---|
+| `credentialId` | Only events of one credential |
+| `type` | Only this event type. Repeat it for more types |
+| `from`, `to` | A time range |
+| `limit` | 1 to 1000 events |
+| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true` |
+
+Each event:
+
+```json
+{
+  "id": "…",
+  "type": "api.request",
+  "createdAt": "2026-12-03T10:15:00Z",
+  "projectId": "…",
+  "credentialId": "…",
+  "credentialKind": "api_key",
+  "secretId": "…",
+  "actorUserId": null,
+  "sourceIp": "203.0.113.7",
+  "userAgent": "browser-use-sdk",
+  "requestId": "…",
+  "operation": "create_browser_session",
+  "resourceId": null,
+  "status": null,
+  "detail": { "method": "POST", "path": "/api/v4/browsers" }
+}
+```
+
+A cursor never skips an event. A program that repeats a request after a lost
+answer gets the same events again, so use the event `id` to drop a repeat.
+
+## Older days
+
+For `api.*` events older than 30 days, ask for the file of that day. The file
+holds only the `api.*` events. The answer has a
+download URL that lives 300 seconds, the row count, and the SHA-256 of the
+file.
+
+```bash
+DAY=$(date -u -d "2 days ago" +%F 2>/dev/null || date -u -v-2d +%F)  # GNU date, or BSD date on macOS
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events/exports?day=$DAY" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{day, rowCount, sha256, expiresInSeconds}'
+```
+
+A day has a file from 1 to 2 hours after its end in UTC, and only when the
+project has an `api.*` event on that day. A day with no file answers `404`.
+
+## Send the log to your SIEM
+
+A project owner adds an audit webhook endpoint in the dashboard: Settings →
+**Audit log** → **Webhook endpoints** → **New webhook endpoint**. A
+credential cannot add one, so a stolen key cannot send your log somewhere else.
+
+- The URL is an HTTPS URL of a public host on port 443. A project has at most 10 endpoints.
+- We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
+- You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
+- Answer with a `2xx` status within 3 seconds.
+- Delivery is in order and at least once. Use the event `id` to drop a repeat.
+- If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
+- You can filter an endpoint by event type and operation.
+
+## Retention
+
+- 400 days for every event, on every plan.
+- The `api.*` events are in the API for 30 days, and in the daily files after that. Every other event stays in the API.
+- We store EU events in the EU. A copy that an audit webhook sends goes to the place of your endpoint. The [EU deployment guide](/cloud/eu-deployment) names the AWS audit metadata that can reach the US.
+- When you delete a project, its audit log is deleted with it.
 
 ---
 
@@ -8463,7 +9692,7 @@ Read the complete error response before changing billing settings:
 | 401 | Send `X-Browser-Use-API-Key`; do not put the API key in a Bearer header. |
 | 402 | Distinguish insufficient project credits from `api_key_monthly_spend_limit_reached`. A top-up does not raise a key's spending cap. |
 | 403 `Custom proxies are an enterprise feature` | The project has no custom proxy access. Email [sales@browser-use.com](mailto:sales@browser-use.com) to enable it, or drop `customProxy` to use the managed proxy. See [Custom proxy](/cloud/browser/proxies#custom-proxy). |
-| 403 `API key is missing required scope: v4:runs:create` | The key is restricted. Create a key that includes that resource, or use a full-access key. See [restricted API keys](#restricted-api-keys). |
+| 403 `API key is missing required scope: runs:create` | The key lacks that permission. Create a key that holds it, or use a full-access key. See [API keys with chosen permissions](#api-keys-with-chosen-permissions). |
 | 404 for a profile/workspace/session | Check the ID type, API version, and owning project. An ID visible in one dashboard project may be inaccessible to another key. |
 | 409 | Check the detail: a busy conversation and a workspace-file overwrite conflict require different actions. |
 | 413 | Check per-file and workspace limits. Retrying the same oversized payload does not make it smaller. |
@@ -8474,22 +9703,16 @@ Read the complete error response before changing billing settings:
 See [billing](/cloud/guides/billing), [concurrency](/cloud/guides/concurrency),
 and [workspaces](/cloud/agent/workspaces) for the relevant limits and remedies.
 
-## Restricted API keys
+## API keys with chosen permissions
 
-When you create a key in [Settings → API keys](https://cloud.browser-use.com/settings?tab=api-keys),
-turn off **Full access** to pick a permission per resource: **Read** lists and
-gets, **Write** also creates and deletes. A request outside the key's
-permissions returns `403` with the missing scope.
+When you create a key in [Settings → API Keys](https://cloud.browser-use.com/settings?tab=api-keys),
+turn off **Full access** to tick each permission of the key. A request outside
+the key's permissions returns `403` with the missing permission. See
+[Permissions](/cloud/guides/permissions) for the full list.
 
-Scopes have the form `<version>:<resource>:<action>`, with actions `read`,
-`create`, and `delete`, and `*` as a wildcard. Full-access keys hold `*:*:*`.
-V4 resources are `runs`, `sessions`, `workspaces`, `files`, `browsers`,
-`profiles`, `proxy`, `integrations`, `licenses`, `extensions`, and `imessage`.
-The wallet endpoints (`GET /agentcard/wallets`, `GET /stripe-link`) need
-**Read** on `runs`.
-Scopes cannot be changed after a key is created, and a restricted key does not
-gain resources added later unless it holds a wildcard such as `v4:*:*`. Create
-a new key with the permissions you need.
+A key from before the permission list keeps its access, and its `403` names
+the old scope, such as `v4:runs:create`. See
+[keys from before the permission list](/cloud/guides/permissions#keys-from-before-the-permission-list).
 
 ## Why am I charged when I bring my own key or proxy?
 
@@ -9203,6 +10426,8 @@ X-Browser-Use-API-Key: bu_your_key_here
 ```
 
 Get a key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/settings?tab=api-keys&new=1). Keys start with `bu_`.
+
+To limit a key to its own resources, its own permissions, and your IP ranges, or to use OAuth 2.0 with a private key, see [Credentials](/cloud/guides/credentials).
 
 ## Base URL
 
