@@ -147,8 +147,11 @@ class OAuthClientCredentials(httpx.Auth):
         request.headers["Authorization"] = f"Bearer {sent.get_secret_value()}"
         response = yield request
         # A refused token leaves the cache, and a late 401 for an older token keeps the newer one.
-        if response.status_code == 401 and self._token is sent:
-            self._token = SecretStr("")
+        if response.status_code == 401:
+            # The lock keeps a token that another thread stores between the check and the reset.
+            with self._thread_lock:
+                if self._token is sent:
+                    self._token = SecretStr("")
 
     async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
         """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
