@@ -130,8 +130,8 @@ client = BrowserUse()
 browser = client.browsers.create()
 
 connection = client.browsers.connect(browser.id, ttl_seconds=120)
-print(connection.url)      # wss://… with no token
-print(connection.headers)  # {"Authorization": "Bearer bucdp_…"}
+print(connection.url)  # wss://… with no token
+# connection.headers is {"Authorization": "Bearer bucdp_…"}: give it to your CDP client, and do not log it
 
 client.browsers.stop(browser.id)
 ```
@@ -143,7 +143,7 @@ const browser = await client.browsers.create();
 
 const connection = await client.browsers.connect(browser.id, { ttlSeconds: 120 });
 console.log(connection.url); // wss://… with no token
-console.log(connection.headers); // { Authorization: "Bearer bucdp_…" }
+// connection.headers is { Authorization: "Bearer bucdp_…" }: give it to your CDP client, and do not log it
 
 await client.browsers.stop(browser.id);
 ```
@@ -165,7 +165,9 @@ curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/
 
 With curl, connect to the `wss://` form of `cdpBaseUrl` and send
 `Authorization: Bearer <token>`. A client that cannot set a header can add
-`?token=<token>` to the URL.
+`?token=<token>` to the URL. A URL goes into the logs of proxies and tools, so
+use the header where you can. A ticket opens 1 connection and ends after 60
+to 300 seconds.
 
 Good to know:
 
@@ -270,6 +272,8 @@ answers `429`. The browser limit also counts the browsers of the key's agent
 runs. When the spend of the key in the UTC month reaches its
 [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps),
 new work answers `402` with the code `api_key_monthly_spend_limit_reached`.
+The limit can stop new work up to about 60 seconds late, and it does not stop
+work that already runs.
 
 **Signed URLs.** Recording, download, and file URLs live at most 300 seconds.
 Storage URLs cannot check your IP allow list, so treat them as secrets and ask

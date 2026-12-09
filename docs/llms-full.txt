@@ -7227,7 +7227,7 @@ These refuse a restricted API key and an OAuth client. Use an API key there.
 
 | Surface | Answer |
 |---|---|
-| API v2 and v3 | `401`, the answer for an unknown key. The browser and profile routes answer `403` with the code `insufficient_scope` |
+| API v2 and v3 | `401`, the answer for an unknown key. The browser routes answer `403` with the code `insufficient_scope` |
 | MCP server | `401` at each tool call |
 | [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused |
 | Browser Use CLI login with a key | refused |
@@ -7482,8 +7482,8 @@ client = BrowserUse()
 browser = client.browsers.create()
 
 connection = client.browsers.connect(browser.id, ttl_seconds=120)
-print(connection.url)      # wss://… with no token
-print(connection.headers)  # {"Authorization": "Bearer bucdp_…"}
+print(connection.url)  # wss://… with no token
+# connection.headers is {"Authorization": "Bearer bucdp_…"}: give it to your CDP client, and do not log it
 
 client.browsers.stop(browser.id)
 ```
@@ -7495,7 +7495,7 @@ const browser = await client.browsers.create();
 
 const connection = await client.browsers.connect(browser.id, { ttlSeconds: 120 });
 console.log(connection.url); // wss://… with no token
-console.log(connection.headers); // { Authorization: "Bearer bucdp_…" }
+// connection.headers is { Authorization: "Bearer bucdp_…" }: give it to your CDP client, and do not log it
 
 await client.browsers.stop(browser.id);
 ```
@@ -7516,7 +7516,9 @@ curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/
 
 With curl, connect to the `wss://` form of `cdpBaseUrl` and send
 `Authorization: Bearer <token>`. A client that cannot set a header can add
-`?token=<token>` to the URL.
+`?token=<token>` to the URL. A URL goes into the logs of proxies and tools, so
+use the header where you can. A ticket opens 1 connection and ends after 60
+to 300 seconds.
 
 Good to know:
 
@@ -7615,6 +7617,8 @@ answers `429`. The browser limit also counts the browsers of the key's agent
 runs. When the spend of the key in the UTC month reaches its
 [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps),
 new work answers `402` with the code `api_key_monthly_spend_limit_reached`.
+The limit can stop new work up to about 60 seconds late, and it does not stop
+work that already runs.
 
 **Signed URLs.** Recording, download, and file URLs live at most 300 seconds.
 Storage URLs cannot check your IP allow list, so treat them as secrets and ask
@@ -7764,13 +7768,15 @@ access, its IP ranges and limits, its expiry, and its public key. Give the publi
 one of two ways:
 
 - **Public key**: paste the public key as a JSON Web Key (JWK) or as a JSON Web Key Set (JWKS).
-- **JWKS URL** (`jwks_uri`): an HTTPS URL on port 443 where you publish your keys. We read it every 10 minutes.
+- **JWKS URL** (`jwks_uri`): an HTTPS URL on port 443 where you publish your keys. We read it every 10 minutes. Read [security of a JWKS URL](#security-of-a-jwks-url) first.
 
 You get a client ID that starts with `boc_`. There is no client secret.
 
 **Expiry** is **Never** or **A date**. A client with a date ends at the end of
 that day. Then each token request answers `401` with "The client expired.",
-and the audit log has `credential.revoked` with the reason `expired`.
+and each access token ends at that time. When an owner moves the expiry to an
+earlier time, a token from before the change can work up to about 1 minute
+after the new end. The audit log has `credential.revoked` with the reason `expired`.
 
 **Monthly spend limit (USD)** is optional. When the spend of the client in the
 UTC month reaches it, new work answers `402` with the code
@@ -7951,6 +7957,8 @@ A client and a token of one region do not work in the other.
 - `scope` is optional. Without it the token gets each permission of the client. With it, each name must be a permission of the client.
 - The access token is a JWT that lives 15 minutes, or less when the client ends sooner: read `expires_in`. Its `scope` claim holds the [permissions](/cloud/guides/permissions).
 - The IP allow list of the client also applies at the token endpoint.
+- `exp` of the assertion must be after our time and at most 60 seconds after it. There is no clock tolerance. The SDK uses 30 seconds, so keep the clock of your machine in sync with NTP.
+- A token keeps the permissions of its request. After an owner adds a permission to the client, get a new token. A removed permission, a new IP range, and a revoke reach each token within about 1 second.
 - The token endpoint has its own rate limit for each client, each project, and each address. A `429` and a `503` have a `Retry-After` header.
 
 | Answer | `error` | Meaning |
@@ -7973,6 +7981,12 @@ public key.
 - **Remove a key from your `jwks_uri`**: we end the key at our next successful read, within about 10 minutes. A failed read ends no key, and a document with no key or with more than 2 keys counts as a failed read. Use **Load keys from the JWKS URL again** in the dashboard for an immediate read, at most one time each minute.
 - A removed key cannot return. Create a new key pair.
 - **Revoke the client** ends every key, every access token, and every browser connection of the client. **Show revoked** lists the revoked clients, and **Remove from the list** hides one. The audit log keeps its events and its name.
+
+## Security of a JWKS URL
+
+- The person who controls the host or the DNS name of the `jwks_uri` controls the client: a key that the URL serves can get tokens. For most programs, a pasted public key is the safer choice.
+- Our reader sends `User-Agent: browser-use-fetcher`. It waits 3 seconds at most, reads 64 KB at most, and follows no redirect.
+- The URL must be a public `https` URL on port 443, with 1 or 2 keys.
 
 ## What an access token cannot do
 
@@ -8007,8 +8021,7 @@ Do steps 1, 3, and 4 yourself. They are commands.
 Steps 2 and 5 need a person who is signed in to the dashboard as an owner of
 the project. An API key cannot create or revoke an OAuth client. Give that
 person the exact text of the step with the public key from step 1, and wait
-for the client ID. If you control a browser where the owner is signed in, do
-the clicks yourself.
+for the client ID.
 
 ## Hosts
 
@@ -8034,7 +8047,7 @@ curl -sS https://docs.browser-use.com/cloud/guides/oauth-setup.md \
 venv/bin/python oauth_test.py keygen
 ```
 
-The script is also at the [end of this page](#the-script). `keygen` writes the
+The script is also at the [end of this page](#the-script). Read it there before you run it: it has 122 lines. `keygen` writes the
 private key to `oauth-private-key.pem` and prints the public key as 1 line of
 JSON (a JSON Web Key):
 
@@ -8149,7 +8162,18 @@ These steps are optional. They show the IP allow list and the revoke.
 1. Token request: 401 {'error': 'invalid_client', 'error_description': 'The client was revoked.'}
 ```
 
-A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
+A revoke ends each access token and each open browser connection of the client within about 1 second. A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
+
+## Before production
+
+The test client of this guide is open on purpose. For a client of a real program:
+
+- **IP ranges**: give the ranges of your servers. They apply at the token endpoint, at the API, and at the browser connection.
+- **Expiry**: choose **A date**, and make a new client before that date.
+- **Permissions**: tick only what the program calls. Leave `audit:read` off for a worker: it shows the audit events of the whole project, also with **Own** access.
+- **Private key**: keep it in a secret manager, not in the code and not in an image.
+- **Limits**: set **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
+- **After a leak**: remove the public key or revoke the client in the dashboard, then read the audit log for calls that you did not make.
 
 ## With the SDK
 
@@ -8181,7 +8205,7 @@ TypeScript form, the EU hosts, and the browser connection.
 | You see | Cause and fix |
 |---|---|
 | No **New OAuth client** button | The project is not in the early access, or you are not signed in as an owner of the project |
-| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is more than 60 seconds wrong. Run `keygen` again and compare its line with the stored key |
+| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is more than 30 seconds wrong. The token endpoint has no clock tolerance, so keep the clock in sync with NTP. Run `keygen` again and compare its line with the stored key |
 | Line 1: `403` `access_denied` | The client has IP ranges, and your address is not inside them |
 | Line 2 or 4: `403` `insufficient_scope` | The client lacks the permission that the answer names. The owner adds it with the button with 3 dots → **Edit restrictions** |
 | Line 4: `429` | The client or the project has no free browser. Stop a browser, or wait 5 minutes: each test browser stops by itself |
@@ -8240,7 +8264,7 @@ def keygen():
 def signed_assertion(client_id):
     """Returns the signed JWT that proves that this program holds the private key."""
     now = int(time.time())
-    claims = {"iss": client_id, "sub": client_id, "aud": TOKEN_HOST, "iat": now, "exp": now + 50, "jti": uuid.uuid4().hex}
+    claims = {"iss": client_id, "sub": client_id, "aud": TOKEN_HOST, "iat": now, "exp": now + 30, "jti": uuid.uuid4().hex}
     head = b64(json.dumps({"alg": "ES256", "typ": "client-authentication+jwt"}).encode())
     body = b64(json.dumps(claims).encode())
     r, s = utils.decode_dss_signature(load_key().sign(f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256())))
@@ -8668,10 +8692,27 @@ credential cannot add one, so a stolen key cannot send your log somewhere else.
 - The URL is an HTTPS URL of a public host on port 443. A project has at most 10 endpoints.
 - We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
 - You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
+- `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request that is older than 5 minutes, so that a recorded request cannot be sent again.
+- To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between.
 - Answer with a `2xx` status within 3 seconds.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
 - If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
 - You can filter an endpoint by event type and operation.
+
+Check each request before you use its events:
+
+```python Python
+import hashlib
+import hmac
+import time
+
+def is_valid(secret: str, timestamp: str, signature: str, raw_body: bytes) -> bool:
+    """Check the signature and the age of 1 audit webhook request."""
+    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+        return False
+    expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature)
+```
 
 ## Retention
 
