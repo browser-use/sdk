@@ -40,7 +40,13 @@ export type {
 } from "./v4/resources/runs.js";
 
 export { Sessions } from "./v4/resources/sessions.js";
-export type { QueueMessageRequest, SendMessageOptions, SessionListParams, SessionShareCreateBody } from "./v4/resources/sessions.js";
+export type {
+  QueueMessageRequest,
+  SendMessageOptions,
+  SessionListParams,
+  SessionShareCreateBody,
+  SessionShareInfo,
+} from "./v4/resources/sessions.js";
 
 export { Workspaces } from "./v4/resources/workspaces.js";
 export type { WorkspaceFilesParams, WorkspaceListParams, WorkspaceListResponse } from "./v4/resources/workspaces.js";
@@ -64,8 +70,11 @@ export type RunEvent = S["RunEvent"];
 export type RunEventsResponse = S["RunEventsResponse"];
 export type RunAttachment = S["RunAttachment"];
 export type RunAttachmentsResponse = S["RunAttachmentsResponse"];
-export type RunBrowserSettings = S["RunBrowserSettings"];
-export type RunJudgeSettings = S["RunJudgeSettings"];
+// Fields with a server default that the API added after 3.12.1 stay optional, so older code still compiles.
+export type RunBrowserSettings = Omit<S["RunBrowserSettings"], "solveCaptchas"> &
+  Partial<Pick<S["RunBrowserSettings"], "solveCaptchas">>;
+export type RunJudgeSettings = Omit<S["RunJudgeSettings"], "model" | "modelParams"> &
+  Partial<Pick<S["RunJudgeSettings"], "model" | "modelParams">>;
 export type InlineSecretSource = S["InlineSecretSource"];
 export type OnePasswordSecretSource = S["OnePasswordSecretSource"];
 export type SecretBinding = S["SecretBinding"];
@@ -103,7 +112,6 @@ export type SessionUpdateRequest = S["SessionUpdateRequest"];
 export type SessionCostResponse = S["SessionCostResponse"];
 export type SessionCostCapRequest = S["SessionCostCapRequest"];
 export type SessionCostCapResponse = S["SessionCostCapResponse"];
-export type SessionShareInfo = S["SessionShareInfo"];
 export type SessionShareUpdateRequest = S["SessionShareUpdateRequest"];
 
 // Integration models

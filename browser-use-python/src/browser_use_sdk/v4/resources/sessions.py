@@ -7,6 +7,7 @@ from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
     QueuedMessage,
     QueueListResponse,
+    QueueMessageRequest as _QueueMessageRequest,
     SessionCompactResponse,
     SessionCostCapResponse,
     SessionCostResponse,
@@ -17,6 +18,17 @@ from ...generated.v4.models import (
 
 if TYPE_CHECKING:
     from uuid import UUID
+
+
+class QueueMessageRequest(_QueueMessageRequest):
+    """Body of a queued message, with the fields of either form as attributes."""
+
+    def __getattr__(self, name: str) -> Any:
+        # Code written for 3.12.1 reads the fields on the request, and the generated model keeps them on `root`.
+        root = self.__dict__.get("root")
+        if root is not None and name in type(root).model_fields:
+            return getattr(root, name)
+        return super().__getattr__(name)  # type: ignore[misc]
 
 
 def _build_message_body(

@@ -12,14 +12,16 @@ type RunEvent = components["schemas"]["RunEvent"];
 type RunAttachmentsResponse = components["schemas"]["RunAttachmentsResponse"];
 
 /** Known V4 model ids; `RunCreateBody.model` also accepts ids added after this release. */
-export type RunModel = RunCreateRequest["model"];
+// The API schema no longer lists `deepseek-v4-flash-vision`, but the API still accepts it.
+export type RunModel = RunCreateRequest["model"] | "deepseek-v4-flash-vision";
 
 export type RunCreateBody = Pick<RunCreateRequest, "task"> &
-  Partial<Omit<RunCreateRequest, "task" | "model" | "browserSettings" | "stripeLinkConnectionId">> & {
+  Partial<Omit<RunCreateRequest, "task" | "model" | "browserSettings" | "judge" | "stripeLinkConnectionId">> & {
     // `string & {}` keeps autocomplete for known ids without rejecting new ones.
     model?: RunModel | (string & {});
-    // Generated types mark defaulted fields (proxyCountryCode) required; the server fills them.
+    // Generated types mark defaulted fields (proxyCountryCode, judge model) required; the server fills them.
     browserSettings?: Partial<RunCreateRequest["browserSettings"] & {}> | null;
+    judge?: Partial<RunCreateRequest["judge"] & {}> | null;
   };
 
 const INITIAL_VISIBILITY_GRACE_MS = 5_000;

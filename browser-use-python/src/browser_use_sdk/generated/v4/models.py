@@ -951,6 +951,7 @@ class Model(Enum):
     grok_4_5 = 'grok-4.5'
     grok_4_6 = 'grok-4.6'
     glm_5_3_flash = 'glm-5.3-flash'
+    deepseek_v4_flash_vision = 'deepseek-v4-flash-vision'
     kimi_k3 = 'kimi-k3'
     minimax_m3 = 'minimax-m3'
     claude_opus_4_7 = 'claude-opus-4.7'

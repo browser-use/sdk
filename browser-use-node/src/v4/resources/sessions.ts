@@ -11,7 +11,9 @@ type SessionUpdateRequest = components["schemas"]["SessionUpdateRequest"];
 type SessionCostResponse = components["schemas"]["SessionCostResponse"];
 type SessionCostCapRequest = components["schemas"]["SessionCostCapRequest"];
 type SessionCostCapResponse = components["schemas"]["SessionCostCapResponse"];
-type SessionShareInfo = components["schemas"]["SessionShareInfo"];
+type ShareInfo = components["schemas"]["SessionShareInfo"];
+/** The share of a session; a restricted credential with project access gets no link for a share of another credential. */
+export type SessionShareInfo = ShareInfo & Required<Pick<ShareInfo, "shareToken" | "shareUrl">>;
 type SessionShareUpdateRequest = components["schemas"]["SessionShareUpdateRequest"];
 export type SessionShareCreateBody = NonNullable<
   operations["create_session_share_sessions__session_id__share_post"]["requestBody"]
