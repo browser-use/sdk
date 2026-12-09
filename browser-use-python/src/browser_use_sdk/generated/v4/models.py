@@ -25,7 +25,28 @@ class APIKeySpendLimitDetail(BaseModel):
     spent: float = Field(..., title='Spent')
 
 
+class PaymentRequiredReason(Enum):
+    insufficient_credits = 'insufficient_credits'
+    profile_limit_reached = 'profile_limit_reached'
+    api_key_monthly_spend_limit_reached = 'api_key_monthly_spend_limit_reached'
+    payment_failed = 'payment_failed'
+    cost_limit_reached = 'cost_limit_reached'
+    wallet_insufficient_balance = 'wallet_insufficient_balance'
+
+
+class Reason(Enum):
+    insufficient_credits = 'insufficient_credits'
+    profile_limit_reached = 'profile_limit_reached'
+    api_key_monthly_spend_limit_reached = 'api_key_monthly_spend_limit_reached'
+    payment_failed = 'payment_failed'
+    cost_limit_reached = 'cost_limit_reached'
+    wallet_insufficient_balance = 'wallet_insufficient_balance'
+    insufficient_credits_1 = 'insufficient_credits'
+    api_key_monthly_spend_limit_reached_1 = 'api_key_monthly_spend_limit_reached'
+
+
 class APIKeySpendLimitError(BaseModel):
+    reason: Reason
     detail: str | APIKeySpendLimitDetail = Field(..., title='Detail')
 
 
@@ -99,6 +120,11 @@ class BrowserSessionUpdateAction(Enum):
 class BrowserSessionView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",
+    )
+    cdp_base_url: str | None = Field(
+        None,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket.',
     )
     solve_captchas: bool | None = Field(
         None, alias='solveCaptchas', description='Effective CAPTCHA solving setting.'
@@ -339,8 +365,22 @@ class InlineSecretSource(BaseModel):
     )
 
 
+class Reason1(Enum):
+    insufficient_credits = 'insufficient_credits'
+    profile_limit_reached = 'profile_limit_reached'
+    api_key_monthly_spend_limit_reached = 'api_key_monthly_spend_limit_reached'
+    payment_failed = 'payment_failed'
+    cost_limit_reached = 'cost_limit_reached'
+    wallet_insufficient_balance = 'wallet_insufficient_balance'
+    profile_limit_reached_1 = 'profile_limit_reached'
+
+
 class InsufficientCreditsError(BaseModel):
-    detail: str | None = Field('Insufficient credits', title='Detail')
+    reason: Reason1
+    detail: str | None = Field(
+        'Profile limit reached. Delete unused profiles to create new ones.',
+        title='Detail',
+    )
 
 
 class IntegrationCategoryResponse(BaseModel):
@@ -792,7 +832,7 @@ class QueuedMessage(BaseModel):
     )
     created_at: AwareDatetime = Field(..., alias='createdAt', title='Createdat')
     needs_confirmation: bool = Field(
-        ...,
+        False,
         alias='needsConfirmation',
         description='This pending instruction is held until explicitly reviewed and authorized for a new execution.',
     )
@@ -847,7 +887,7 @@ class RunBrowserSettings(BaseModel):
     solve_captchas: bool | None = Field(
         True,
         alias='solveCaptchas',
-        description='Solve CAPTCHAs on new browsers except ultrafast/EU; some projects cannot use this field yet and return 422.',
+        description='Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422.',
     )
     profile_id: UUID | None = Field(
         None,
@@ -911,6 +951,7 @@ class Model(Enum):
     grok_4_5 = 'grok-4.5'
     grok_4_6 = 'grok-4.6'
     glm_5_3_flash = 'glm-5.3-flash'
+    deepseek_v4_flash_vision = 'deepseek-v4-flash-vision'
     kimi_k3 = 'kimi-k3'
     minimax_m3 = 'minimax-m3'
     claude_opus_4_7 = 'claude-opus-4.7'
@@ -1239,13 +1280,18 @@ class SessionNotFoundError(BaseModel):
 
 
 class SessionShareInfo(BaseModel):
+    expires_at: AwareDatetime | None = Field(
+        None,
+        alias='expiresAt',
+        description='End of the link. A share has it when its create named ttlSeconds or when it has an owner credential.',
+    )
     id: UUID = Field(..., title='Id')
-    share_token: str = Field(..., alias='shareToken', title='Sharetoken')
+    share_token: str | None = Field(None, alias='shareToken', title='Sharetoken')
     session_id: UUID = Field(..., alias='sessionId', title='Sessionid')
     is_active: bool = Field(..., alias='isActive', title='Isactive')
     view_count: int = Field(..., alias='viewCount', title='Viewcount')
     created_at: AwareDatetime = Field(..., alias='createdAt', title='Createdat')
-    share_url: str = Field(..., alias='shareUrl', title='Shareurl')
+    share_url: str | None = Field(None, alias='shareUrl', title='Shareurl')
 
 
 class SessionShareUpdateRequest(BaseModel):
@@ -1538,6 +1584,11 @@ class NetworkPolicyNotFoundError(BaseModel):
 class BrowserSessionItemView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",
+    )
+    cdp_base_url: str | None = Field(
+        None,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket.',
     )
     solve_captchas: bool | None = Field(
         None, alias='solveCaptchas', description='Effective CAPTCHA solving setting.'

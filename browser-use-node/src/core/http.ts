@@ -1,4 +1,4 @@
-import { APIKeySpendLimitError, BrowserUseError } from "./errors.js";
+import { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "./errors.js";
 import type { FetchLike } from "./x402.js";
 
 const MAX_RETRY_DELAY = 10_000;
@@ -54,8 +54,17 @@ async function sleep(delay: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Gives the bearer token of each request, such as an OAuth 2.0 access token. */
+export interface TokenProvider {
+  token(): Promise<string>;
+  /** Drop the cached token when it is this one, after the API refused it with 401. */
+  invalidate?(token: string): void;
+}
+
 export interface HttpClientOptions {
   apiKey: string;
+  /** When set, each request sends `Authorization: Bearer <token>`. */
+  auth?: TokenProvider;
   baseUrl: string;
   maxRetries?: number;
   timeout?: number;
@@ -72,16 +81,18 @@ const MAX_RETRY_AFTER_MS = 10_000;
 const SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached";
 
 export class HttpClient {
-  private readonly apiKey: string;
+  // A `#` field stays out of `console.log`, `util.inspect`, and `JSON.stringify` of the client.
+  readonly #apiKey: string;
   private readonly baseUrl: string;
   private readonly maxRetries: number;
   private readonly timeout: number;
   private readonly fetchPromise: Promise<FetchLike>;
   private readonly useApiKeyHeader: boolean;
   private readonly customFetch: boolean;
+  private readonly auth: TokenProvider | undefined;
 
   constructor(options: HttpClientOptions) {
-    this.apiKey = options.apiKey;
+    this.#apiKey = options.apiKey;
     // Strip trailing slashes without a regex — CodeQL flags /\/+$/ as a
     // polynomial ReDoS even though baseUrl is developer config, not runtime
     // input. Linear and provably safe.
@@ -99,6 +110,7 @@ export class HttpClient {
     // an empty apiKey means "accountless" (wallet is identity); a non-empty
     // apiKey means "top up the existing key's project".
     this.useApiKeyHeader = options.apiKey !== "";
+    this.auth = options.auth;
   }
 
   async request<T>(
@@ -128,7 +140,13 @@ export class HttpClient {
 
     const headers: Record<string, string> = { ...options?.headers };
     if (this.useApiKeyHeader) {
-      headers["X-Browser-Use-API-Key"] = this.apiKey;
+      headers["X-Browser-Use-API-Key"] = this.#apiKey;
+    }
+    let bearer: string | undefined;
+    if (this.auth) {
+      options?.signal?.throwIfAborted();
+      bearer = await this.auth.token();
+      headers.Authorization = `Bearer ${bearer}`;
     }
     // FormData bodies are sent as-is so fetch sets the multipart boundary.
     const isForm = typeof FormData !== "undefined" && options?.body instanceof FormData;
@@ -154,6 +172,7 @@ export class HttpClient {
         const fetchImpl = await this.fetchPromise;
         let response: Response;
         let text: string | undefined;
+        let refusal: unknown;
         let readingBody = false;
         try {
           response = await fetchImpl(url.toString(), {
@@ -172,6 +191,13 @@ export class HttpClient {
           // Read success bodies here so a GET cut off mid-body is retried like a reset.
           readingBody = true;
           if (response.ok && response.status !== 204) text = await response.text();
+          // The refusal of a restricted credential is a permanent 503, so its body decides before a retry.
+          else if (isGet && response.status === 503) {
+            refusal = await response.json().catch((error: unknown) => {
+              // A timeout during the read is an abort, and an abort gets no retry.
+              if (signal.aborted) throw error;
+            });
+          }
           readingBody = false;
         } catch (error) {
           const code = networkErrorCode(error);
@@ -204,7 +230,8 @@ export class HttpClient {
         const shouldRetry =
           (response.status === 429 ||
             (isGet && [502, 503, 504].includes(response.status))) &&
-          attempt < this.maxRetries;
+          attempt < this.maxRetries &&
+          (refusal as { code?: unknown } | undefined)?.code !== "credential_not_supported";
         const delay = shouldRetry ? retryDelay(response, attempt) : undefined;
 
         if (delay !== undefined) {
@@ -214,9 +241,12 @@ export class HttpClient {
           continue;
         }
 
+        // A refused token leaves the cache, and a late 401 for an older token keeps the newer one.
+        if (response.status === 401 && bearer !== undefined) this.auth?.invalidate?.(bearer);
+
         let errorBody: unknown;
         try {
-          errorBody = await response.json();
+          errorBody = refusal ?? (await response.json());
         } catch {
           /* ignore parse errors */
         }
@@ -249,6 +279,10 @@ export class HttpClient {
             { code: SPEND_LIMIT_CODE, cap: num(fields.cap), spent: num(fields.spent) },
             retryAfter,
           );
+        }
+        const code = (errorBody as { code?: unknown } | null)?.code;
+        if (code === "credential_not_supported") {
+          throw new CredentialNotSupportedError(response.status, message, errorBody, retryAfter);
         }
         throw new BrowserUseError(response.status, message, errorBody, retryAfter);
       } catch (error) {

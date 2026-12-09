@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 from .._core.http import AsyncHttpClient, SyncHttpClient
+from .._core.oauth import OAuthClientCredentials, require_https
 from .resources.browsers import AsyncBrowsers, Browsers
 from .resources.integrations import AsyncIntegrations, Integrations
 from .resources.network_policies import AsyncNetworkPolicies, NetworkPolicies
@@ -27,20 +28,24 @@ class BrowserUse:
         self,
         api_key: str | None = None,
         *,
+        auth: OAuthClientCredentials | None = None,
         base_url: str | None = None,
         timeout: float = 30.0,
         max_retries: int = 3,
     ) -> None:
-        resolved_key = api_key or os.environ.get("BROWSER_USE_API_KEY") or ""
-        if not resolved_key:
+        resolved_key = "" if auth else api_key or os.environ.get("BROWSER_USE_API_KEY") or ""
+        if not resolved_key and not auth:
             raise ValueError(
-                "No API key provided. Pass api_key or set BROWSER_USE_API_KEY."
+                "No API key provided. Pass api_key or set BROWSER_USE_API_KEY. An OAuth client passes auth."
             )
+        if auth:
+            require_https(base_url or _V4_BASE_URL, "base_url")
         self._http = SyncHttpClient(
             base_url=base_url or _V4_BASE_URL,
             api_key=resolved_key,
             timeout=timeout,
             max_retries=max_retries,
+            auth=auth,
         )
         self.browsers = Browsers(self._http)
         self.integrations = Integrations(self._http)
@@ -74,20 +79,24 @@ class AsyncBrowserUse:
         self,
         api_key: str | None = None,
         *,
+        auth: OAuthClientCredentials | None = None,
         base_url: str | None = None,
         timeout: float = 30.0,
         max_retries: int = 3,
     ) -> None:
-        resolved_key = api_key or os.environ.get("BROWSER_USE_API_KEY") or ""
-        if not resolved_key:
+        resolved_key = "" if auth else api_key or os.environ.get("BROWSER_USE_API_KEY") or ""
+        if not resolved_key and not auth:
             raise ValueError(
-                "No API key provided. Pass api_key or set BROWSER_USE_API_KEY."
+                "No API key provided. Pass api_key or set BROWSER_USE_API_KEY. An OAuth client passes auth."
             )
+        if auth:
+            require_https(base_url or _V4_BASE_URL, "base_url")
         self._http = AsyncHttpClient(
             base_url=base_url or _V4_BASE_URL,
             api_key=resolved_key,
             timeout=timeout,
             max_retries=max_retries,
+            auth=auth,
         )
         self.browsers = AsyncBrowsers(self._http)
         self.integrations = AsyncIntegrations(self._http)
