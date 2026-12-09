@@ -7,7 +7,7 @@ icon: "fingerprint"
 
 <Note>
   OAuth 2.0 clients are in early access for selected projects. A project that
-  is not selected sees no **OAuth clients** part on the API Keys page of the
+  is not selected sees no **OAuth clients** tab on the API Keys page of the
   dashboard, so it cannot create a client. Its API keys work as before.
 </Note>
 
@@ -66,16 +66,17 @@ The public key is not a secret. Keep `oauth-private-key.pem` private.
 
 ## 2. Create the client (dashboard, project owner)
 
-1. Sign in as an owner of the project and open [Settings → API Keys](https://cloud.browser-use.com/settings?tab=api-keys). In the EU, use `https://cloud.eu.browser-use.com/settings?tab=api-keys`. The link opens your default project. For another project, choose it in the dashboard first, or add `&region_project_id=<project ID>` to the link.
-2. In the part **OAuth clients**, below the key list, click **New OAuth client**.
+1. Sign in as an owner of the project and open [Settings → API Keys → OAuth clients](https://cloud.browser-use.com/settings?tab=api-keys&view=oauth-clients). In the EU, use `https://cloud.eu.browser-use.com/settings?tab=api-keys&view=oauth-clients`. **OAuth clients** is the tab next to **API keys**. The link opens your default project. For another project, choose it in the dashboard first, or add `&region_project_id=<project ID>` to the link.
+2. Click **New OAuth client** at the top right of the tab.
 3. **Name**: `oauth test client`.
 4. Click the tab **Public key**, and paste the line of JSON from step 1 into the field **Public key**.
 5. Click **Change permissions**, then click the ready set **Browsers only**. The group **Browsers** shows "3 of 8".
 6. Open the group **Browsers**, and also tick **See the list of browsers (ID, status, and times)** (`browsers:list`).
 7. Open the group **Other**, and tick **Read the audit log of the project: who did what, with which key** (`audit:read`).
 8. **Resource access**: leave **Own**. **IP ranges**: leave empty.
-9. **Requests per minute**: `60`. **Concurrent browsers**: `1`. If the form does not show these 2 fields, continue.
-10. Click **New OAuth client** at the bottom. The dialog **OAuth client created** shows the **Client ID**, which starts with `boc_`. Copy it.
+9. **Requests per minute**: `60`. **Concurrent browsers**: `1`. **Monthly spend limit (USD)**: leave empty for no limit. If the form does not show these 3 fields, continue. With a limit, new work gets `402` with the code `api_key_monthly_spend_limit_reached` when the spend of the UTC month reaches it. See [monthly spending caps](/cloud/guides/billing#api-key-monthly-spending-caps).
+10. **Expiry**: leave **Never**. With **A date**, the client ends at the end of that day, and each token request after it gets `401` with "The client expired."
+11. Click **New OAuth client** at the bottom. The dialog **OAuth client created** shows the **Client ID**, which starts with `boc_`. Copy it.
 
 The client ID is not a secret. There is no client secret.
 
@@ -147,14 +148,14 @@ curl -sS https://auth.browser-use.com/oauth/token \
 
 **Connect to a browser.** `POST /browsers` returns no `cdpUrl` for an OAuth client. Ask for a ticket with `POST /browsers/{id}/access-tokens` and the body `{}`. The answer has `token` and `cdpBaseUrl`. Open the WebSocket at `cdpBaseUrl` with `wss://` in place of `https://`, and send the header `Authorization: Bearer <token>`. A ticket opens exactly 1 connection, so each new connection needs a new ticket.
 
-**Read the audit log.** `GET /audit-events?limit=100` returns the events of the project in the order of their write. It needs the permission `audit:read`. In the dashboard, the owner opens Settings → API Keys → **Audit log**.
+**Read the audit log.** `GET /audit-events?limit=100` returns the events of the project in the order of their write. It needs the permission `audit:read`. In the dashboard, the owner opens Settings → **Audit log**, in the group **Organization** of the side menu.
 
 ## 5. Refuse an address, then revoke (dashboard, project owner)
 
 These steps are optional. They show the IP allow list and the revoke.
 
-1. On the API Keys page, click the button with 3 dots at the right of `oauth test client`, then **Edit restrictions**.
-2. **IP ranges**: type `203.0.113.0/24`, which is not your address. Click **Save**.
+1. On the tab **OAuth clients**, click the button with 3 dots at the right of `oauth test client`, then **Edit restrictions**.
+2. **IP ranges**: type `203.0.113.0/24`, which is not your address. Click **Save**. The field shows a message, and **Save** stays off, while a range is not valid.
 3. Run the script again. Real output:
 
 ```text
@@ -168,7 +169,7 @@ These steps are optional. They show the IP allow list and the revoke.
 1. Token request: 401 {'error': 'invalid_client', 'error_description': 'The client was revoked.'}
 ```
 
-A revoked client cannot return. For a new test, make a new client. Then delete the folder `oauth-test`.
+A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
 
 ## If something differs
 
