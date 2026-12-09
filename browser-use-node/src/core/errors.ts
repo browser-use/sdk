@@ -13,7 +13,7 @@ export class BrowserUseError extends Error {
   }
 }
 
-/** Thrown on 402 when the API key's monthly spend limit is reached. */
+/** Thrown on 402 when the monthly spend limit of the API key or the OAuth client is reached. */
 export class APIKeySpendLimitError extends BrowserUseError {
   readonly code: string;
   readonly cap: number | undefined;

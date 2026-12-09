@@ -887,7 +887,7 @@ class RunBrowserSettings(BaseModel):
     solve_captchas: bool | None = Field(
         True,
         alias='solveCaptchas',
-        description='Solve CAPTCHAs on new browsers except ultrafast/EU; some projects cannot use this field yet and return 422.',
+        description='Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422.',
     )
     profile_id: UUID | None = Field(
         None,
@@ -1282,15 +1282,15 @@ class SessionShareInfo(BaseModel):
     expires_at: AwareDatetime | None = Field(
         None,
         alias='expiresAt',
-        description='End of the link. Only a share with an owner credential has it.',
+        description='End of the link. A share has it when its create named ttlSeconds or when it has an owner credential.',
     )
     id: UUID = Field(..., title='Id')
-    share_token: str = Field(..., alias='shareToken', title='Sharetoken')
+    share_token: str | None = Field(None, alias='shareToken', title='Sharetoken')
     session_id: UUID = Field(..., alias='sessionId', title='Sessionid')
     is_active: bool = Field(..., alias='isActive', title='Isactive')
     view_count: int = Field(..., alias='viewCount', title='Viewcount')
     created_at: AwareDatetime = Field(..., alias='createdAt', title='Createdat')
-    share_url: str = Field(..., alias='shareUrl', title='Shareurl')
+    share_url: str | None = Field(None, alias='shareUrl', title='Shareurl')
 
 
 class SessionShareUpdateRequest(BaseModel):

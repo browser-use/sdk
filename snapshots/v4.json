@@ -1383,7 +1383,7 @@
                     "type": "integer",
                     "minimum": 60,
                     "maximum": 2592000,
-                    "description": "Life of the link in seconds. Only a share with an owner credential ends, and its default is 7 days."
+                    "description": "Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days."
                   }
                 }
               }
@@ -1508,6 +1508,11 @@
         "summary": "List Workspaces",
         "description": "List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.",
         "operationId": "list_workspaces_workspaces_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
         "parameters": [
           {
             "name": "pageSize",
@@ -2807,10 +2812,10 @@
             }
           },
           "409": {
-            "description": "create_in_progress: the first create with this Idempotency-Key still runs."
+            "description": "create_in_progress: the first create with this Idempotency-Key still runs. credential_not_supported: this operation does not accept a restricted credential yet."
           },
           "503": {
-            "description": "credential_not_supported: this operation does not accept a restricted credential yet."
+            "description": "credential_policy_changed: the policy of the credential changed during this request. Repeat the request."
           },
           "422": {
             "description": "Request validation failed, or the Idempotency-Key belongs to a create with another body",
@@ -5727,7 +5732,7 @@
           "solveCaptchas": {
             "type": "boolean",
             "default": true,
-            "description": "Solve CAPTCHAs on new browsers except ultrafast/EU; some projects cannot use this field yet and return 422."
+            "description": "Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422."
           },
           "profileId": {
             "anyOf": [
@@ -6929,7 +6934,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "description": "End of the link. Only a share with an owner credential has it."
+            "description": "End of the link. A share has it when its create named ttlSeconds or when it has an owner credential."
           },
           "id": {
             "type": "string",
@@ -6966,12 +6971,10 @@
         "type": "object",
         "required": [
           "id",
-          "shareToken",
           "sessionId",
           "isActive",
           "viewCount",
-          "createdAt",
-          "shareUrl"
+          "createdAt"
         ],
         "title": "SessionShareInfo",
         "description": "A session's public share-link state (share modal reads/writes this)."
