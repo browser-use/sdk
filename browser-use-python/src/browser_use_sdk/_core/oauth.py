@@ -61,7 +61,8 @@ def _sign(alg: str, key: Any, data: bytes) -> bytes:
 def require_https(url: str, name: str) -> None:
     """Refuse a URL that would send a token in clear text; a loopback host is for local tests."""
     parts = urlsplit(url)
-    if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+    loopback = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1", "::1")
+    if not (parts.scheme == "https" and parts.hostname) and not loopback:
         raise ValueError(f"The {name} must be an https URL.")
 
 

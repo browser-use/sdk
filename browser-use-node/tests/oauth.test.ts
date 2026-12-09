@@ -157,6 +157,7 @@ describe("OAuthClientCredentials", () => {
     const options = { clientId: CLIENT_ID, privateKey: pem(ec.privateKey) };
 
     expect(() => new OAuthClientCredentials({ ...options, issuer: "http://auth.example.com" })).toThrow("https");
+    expect(() => new OAuthClientCredentials({ ...options, issuer: "ftp://localhost" })).toThrow("https");
     const local = new OAuthClientCredentials({ ...options, issuer: "http://127.0.0.1:8080" });
     expect(() => new BrowserUse({ auth: local, baseUrl: "http://api.example.com/api/v4" })).toThrow("https");
     expect(() => new BrowserUse({ auth: local, baseUrl: "http://localhost:8000/api/v4" })).not.toThrow();

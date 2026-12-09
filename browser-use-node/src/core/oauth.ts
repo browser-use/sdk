@@ -22,7 +22,8 @@ export interface OAuthClientCredentialsOptions {
 /** Refuse a URL that would send a token in clear text; a loopback host is for local tests. */
 export function requireHttps(url: string, name: string): void {
   const { protocol, hostname } = new URL(url);
-  if (protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+  const loopback = protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+  if (protocol !== "https:" && !loopback) {
     throw new Error(`The ${name} must be an https URL.`);
   }
 }

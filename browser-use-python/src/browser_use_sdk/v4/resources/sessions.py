@@ -36,6 +36,8 @@ class QueueMessageRequest(BaseModel):
     def _text_or_confirmation(self) -> QueueMessageRequest:
         if self.text is None and self.confirm_input_id is None:
             raise ValueError("text or confirmInputId is required")
+        if self.confirm_input_id is not None and self.model_fields_set - {"confirm_input_id"}:
+            raise ValueError("confirmInputId cannot be combined with text, interrupt, or attachedFileIds")
         return self
 
 

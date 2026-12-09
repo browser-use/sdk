@@ -198,6 +198,8 @@ def test_a_late_401_for_an_older_token_keeps_the_newer_one() -> None:
 def test_refuses_an_issuer_and_an_api_url_that_would_send_a_token_in_clear_text() -> None:
     with pytest.raises(ValueError, match="https"):
         OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer="http://auth.example.com")
+    with pytest.raises(ValueError, match="https"):
+        OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer="ftp://localhost")
     local = OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer="http://127.0.0.1:8080")
     with pytest.raises(ValueError, match="https"):
         BrowserUse(auth=local, base_url="http://api.example.com/api/v4")
