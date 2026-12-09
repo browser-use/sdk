@@ -1,357 +1,119 @@
 ---
-title: Proxies
-description: "Configure residential proxies, or custom proxies once sales enables them, for API V4 browsers and agent runs."
+title: Residential proxies for Playwright and AI agents
+sidebarTitle: "Residential proxies"
+description: "Residential proxies in every cloud browser at $5/GB: pick a country, rotate the IP mid-session, turn proxies off, or bring your own proxy."
 icon: "map-pin"
 ---
 
-| Fact | Value |
+import StealthLine from '/snippets/stealth-line.mdx';
+
+<StealthLine />
+
+Every browser goes out through a US residential proxy by default, so sites see
+a real local user, not a datacenter.
+
+| | |
 | --- | --- |
-| Default | A US residential proxy. New `bu-ultrafast` and `bu-fast` agent sessions default to no proxy. |
-| Country | `proxyCountryCode` on `POST /api/v4/browsers`, `browserSettings.proxyCountryCode` on a run. China (`cn`) is not offered. |
+| Price | \$5/GB residential. See [Pricing](/cloud/guides/billing). |
+| Country | `proxyCountryCode` (two-letter code). China (`cn`) is not offered. |
 | No proxy | `proxyCountryCode: null` |
-| New IP, same country | `{"rotate": true}` via `PATCH /api/v4/browsers/{id}/proxy` or `BrowserUse.setProxy` over CDP, on a browser using the managed proxy. The browser does not restart. On a browser without a proxy, send `{"mode": "managed", "country": "us"}`; a custom proxy cannot rotate. |
-| New country while running | `{"mode": "managed", "country": "de"}`, same endpoint or CDP command |
-| Your own proxy | `customProxy`, an enterprise feature ([sales@browser-use.com](mailto:sales@browser-use.com)) |
-| Price | $5/GB through the managed residential proxy, $0.20/GB without it (direct or custom proxy). See [pricing](https://browser-use.com/pricing). |
+| New IP or country while running | `PATCH /api/v4/browsers/{id}/proxy`, or `BrowserUse.setProxy` over CDP |
+| Your own proxy | `customProxy` (enterprise) |
+| From any HTTP client | [Proxy endpoint](/cloud/browser/proxy-endpoint) |
 
-A US residential proxy is enabled by default. The browser's traffic passes
-through that residential IP before reaching the website, so the website sees
-the proxy's location—not your server's. To allow or block domains, see
-[Network policies](/cloud/browser/network-policies).
-
-To send traffic from your own code or browser through the same residential
-proxy, see [Proxy endpoint](/cloud/browser/proxy-endpoint).
-
-<picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-proxy-light-mobile.svg" />
-  <img src="/cloud/images/browser-proxy-light.svg" alt="A cloud browser reaches a website by one of three routes: the default residential proxy, whose country is set by proxyCountryCode, your own proxy via customProxy (enterprise), or directly with proxyCountryCode null." noZoom />
-</picture>
-<picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-proxy-dark-mobile.svg" />
-  <img src="/cloud/images/browser-proxy-dark.svg" alt="A cloud browser reaches a website by one of three routes: the default residential proxy, whose country is set by proxyCountryCode, your own proxy via customProxy (enterprise), or directly with proxyCountryCode null." noZoom />
-</picture>
-
-Set `browser_settings` / `browserSettings` when you create a V4 run to choose
-another country:
-
-<Note>
-  The current TypeScript SDK type requires `proxyCountryCode` whenever
-  `browserSettings` is present. Use `"us"` to keep the default, or `null` to
-  disable the managed proxy.
-</Note>
+## Pick a country
 
 <CodeGroup>
-```python Python
-from browser_use_sdk.v4 import BrowserUse
-
-client = BrowserUse()
-run = client.runs.create(
-    "Get the iPhone 16 price on amazon.de",
-    browser_settings={"proxyCountryCode": "de"},
-)
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
-
-const client = new BrowserUse();
-const run = await client.runs.create({
-  task: "Get the iPhone 16 price on amazon.de",
-  model: "gpt-5.6-luna",
-  modelParams: { reasoning: { effort: "xhigh" } },
-  browserSettings: { proxyCountryCode: "de" },
-});
-```
-```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"task":"Get the iPhone 16 price on amazon.de",
-       "browserSettings":{"proxyCountryCode":"de"}}'
-```
-</CodeGroup>
-
-China (`cn`) is not offered as a proxy country. A request with
-`"proxyCountryCode": "cn"` returns `422`, and the error message ends with
-"China (cn) is not offered as a proxy country".
-
-## Disable proxies
-
-Pass `null` for QA or internal sites that do not need a residential proxy:
-
-<CodeGroup>
-```python Python
-run = client.runs.create(
-    "Test my staging site",
-    browser_settings={"proxyCountryCode": None},
-)
-```
-```typescript TypeScript
-const run = await client.runs.create({
-  task: "Test my staging site",
-  model: "gpt-5.6-luna",
-  modelParams: { reasoning: { effort: "xhigh" } },
-  browserSettings: { proxyCountryCode: null },
-});
-```
-</CodeGroup>
-
-## Custom proxy
-
-<Note>
-Custom proxies are an enterprise feature. Contact
-[sales@browser-use.com](mailto:sales@browser-use.com) to enable them for your
-project. Projects created before 13 November 2026 keep their access, and so do
-new projects owned by an account that existed before that date. A project
-without access gets `403` with "Custom proxies are an enterprise feature.
-Contact sales@browser-use.com to enable them for this project." Normal credit,
-spend, and concurrency limits still apply.
-</Note>
-
-The request format depends on what you are creating:
-
-| REST endpoint | Custom proxy field |
-| --- | --- |
-| `POST /api/v4/browsers` | Top-level `customProxy` |
-| `POST /api/v4/runs` | `browserSettings.customProxy` |
-
-`browser_settings` is the Python SDK keyword for agent runs. In REST JSON,
-the agent-run field is `browserSettings`.
-
-### Standalone browsers
-
-For a browser you control with Playwright, Puppeteer, or another CDP client,
-put `customProxy` directly in the request body:
-
 ```bash curl
 curl https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "customProxy": {
-      "host": "proxy.example.com",
-      "port": 8080,
-      "username": "YOUR_PROXY_USERNAME",
-      "password": "YOUR_PROXY_PASSWORD"
-    }
-  }'
+  -d '{"proxyCountryCode":"de"}'
 ```
-
-Replace the proxy details with yours. Omit both `username` and `password` if
-your proxy does not require authentication. Do not wrap these settings in
-`browserSettings` or `browser_settings` on `/api/v4/browsers`.
-
-Keep the returned browser ID and stop the browser with
-`PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` when finished. See the
-[Create browser reference](/cloud/api-v4/browsers/create-browser-session) and
-[Browser quickstart](/cloud/browser/quickstart).
-
-### Agent runs
-
-For a hosted agent, pass the proxy in the run's browser settings:
-
-<CodeGroup>
 ```python Python
-run = client.runs.create(
-    "Check the account dashboard",
-    browser_settings={
-        "customProxy": {
-            "host": "proxy.example.com",
-            "port": 8080,
-            "username": "user",
-            "password": "pass",
-            "ignoreCertErrors": False,
-        }
-    },
-)
+session = client.browsers.create(proxy_country_code="de")
 ```
 ```typescript TypeScript
-const run = await client.runs.create({
-  task: "Check the account dashboard",
-  model: "gpt-5.6-luna",
-  modelParams: { reasoning: { effort: "xhigh" } },
-  browserSettings: {
-    proxyCountryCode: "us",
-    customProxy: {
-      host: "proxy.example.com",
-      port: 8080,
-      username: "user",
-      password: "pass",
-      ignoreCertErrors: false,
-    },
-  },
-});
+const session = await client.browsers.create({ proxyCountryCode: "de" });
 ```
 </CodeGroup>
 
-A custom proxy overrides `proxyCountryCode` and must be passed again when a
-follow-up provisions a new browser. See the [Create run
-reference](/cloud/api-v4/runs/create-run) for the complete settings object.
-
-### Custom proxy fields
-
-| Field | Required | Description |
-| --- | --- | --- |
-| `host` | Yes | Proxy host name, up to 255 characters. |
-| `port` | Yes | Proxy port, 1 to 65535. |
-| `username`, `password` | No | Proxy login. Send both or neither. The username can have up to 2048 characters and the password up to 8192. |
-| `protocol` | No | `"http"` or `"https"` (TLS to the proxy itself). When you omit it, port 443 uses `https` and other ports use `http`. |
-| `caBundle` | No | PEM certificates that the browser trusts in addition to the public roots, up to 16384 bytes. |
-| `caBundleUrl` | No | An `https` URL of the PEM certificates, up to 2048 characters. Browser Use downloads it. Send `caBundle` or `caBundleUrl`, not both. |
-| `ignoreCertErrors` | No | Turns off certificate checks for all sites. Use `caBundle` instead when you can. |
-
-Use `caBundle` or `caBundleUrl` for a proxy that decrypts traffic with its own
-CA, such as a card-vault proxy. The browser trusts that CA, and all other
-sites keep full certificate checks. API responses never include the password,
-`caBundle` or `caBundleUrl`.
-
-For Evervault Relay, see the [Evervault guide](/cloud/tutorials/integrations/evervault).
-
-### Fixed exit IP addresses
-
-By default, the connection to your custom proxy comes from an IP address that
-can change. If your proxy accepts only known IP addresses, contact
-[support@browser-use.com](mailto:support@browser-use.com). We enable fixed
-exit IP addresses for your project and send you the addresses to allow. The
-proxy host must resolve to an IPv4 address.
+Pass `null` instead for staging or internal sites that need no proxy. In an
+agent run, the same field is `browserSettings.proxyCountryCode`; `bu-ultrafast`
+and `bu-fast` agent sessions default to no proxy.
 
 ## Change the proxy of a running browser
 
-`PATCH /api/v4/browsers/{id}/proxy` changes the proxy of a running standalone
-browser. The browser does not restart, so tabs, cookies and local storage
-stay. `GET /api/v4/browsers/{id}/proxy` returns the current proxy. Both
-endpoints need an API key with the `v4:browsers:create` scope (**Write** on
-`browsers`), and they also exist in API v2 and v3.
+`PATCH /api/v4/browsers/{id}/proxy` switches the proxy without restarting the
+browser, so tabs and cookies stay. `GET` on the same path returns the current one.
 
 | Body | Result |
 | --- | --- |
-| `{"mode": "managed", "country": "de"}` | Residential proxy in a country. |
-| `{"rotate": true}` | New residential IP in the same country. On a direct browser, send `"mode": "managed"` instead. |
-| `{"target": "https://shop.example.com"}` | Residential proxy in the current country, with a new IP. |
+| `{"rotate": true}` | New residential IP, same country. |
+| `{"mode": "managed", "country": "de"}` | Residential proxy in another country. |
+| `{"target": "https://shop.example.com"}` | New IP in the current country. |
 | `{"mode": "direct"}` | No proxy. |
-| `{"mode": "custom", "customProxy": {...}}` | Your proxy ([enterprise](#custom-proxy)), with the fields above except `ignoreCertErrors`, which works only when the browser starts. |
+| `{"mode": "custom", "customProxy": {...}}` | Your proxy ([enterprise](#custom-proxy)). |
 
-For example, an agent can shop on the residential proxy and change to a
-card-vault proxy at the payment step:
-
-```bash curl
+```bash
 curl -X PATCH https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/proxy \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "mode": "custom",
-    "customProxy": {
-      "host": "vault-proxy.example.com",
-      "port": 443,
-      "username": "YOUR_PROXY_USERNAME",
-      "password": "YOUR_PROXY_PASSWORD",
-      "caBundleUrl": "https://vault-proxy.example.com/ca.pem"
-    }
-  }'
+  -d '{"rotate": true}'
+# {"mode": "managed", "country": "us", "exitIp": "203.0.113.7"}
 ```
 
-After the payment, change back with `{"mode": "managed", "country": "us"}`,
-or send a new `customProxy` for the next proxy login.
-
-The response has the new state:
-
-```json
-{"mode": "custom", "country": null, "exitIp": null}
-```
-
-- `exitIp` is `null` for a custom proxy, because Browser Use does not send
-  extra requests through your proxy.
-- A change with a new CA takes about 5 seconds, while the browser loads the
-  CA. Other changes take less than 1 second.
-- Send one change at a time. A second change for the same browser returns
-  `409` until the first one ends.
-- Custom mode does not accept `country`, `target` or `rotate` (`422`).
-- A browser on a custom proxy needs `mode` in each change. Else the change
-  returns `409`.
-- `409` also means the browser is stopped, belongs to an agent run, or has
-  the agentic autofill extension (custom mode only).
-
-See the [Update browser proxy
-reference](/cloud/api-v4/browsers/update-browser-proxy).
-
-### Change the proxy over CDP
-
-An agent that controls the browser over CDP can change the proxy with the
-`BrowserUse.setProxy` command. The command needs no API key, because the CDP
-connection is the credential. So you do not give your API key to the agent.
-
-| Params | Result |
-| --- | --- |
-| `{"rotate": true}` | New residential IP in the same country. |
-| `{"country": "de"}` | Residential proxy in a country. |
-| `{"mode": "managed"}` | Residential proxy in the current country. |
-| `{"mode": "direct"}` | No proxy. |
-
-Send at least one of `rotate`, `country` and `mode`. You can send `country`
-together with `mode: "managed"`.
-
-<CodeGroup>
-```python cdp-use
-import asyncio, json, urllib.request
-from cdp_use.client import CDPClient
-
-async def main():
-    # cdp-use needs the WebSocket URL of the browser.
-    version = json.load(urllib.request.urlopen(cdp_url + "/json/version"))
-    async with CDPClient(version["webSocketDebuggerUrl"]) as cdp:
-        proxy = await cdp.send_raw("BrowserUse.setProxy", {"rotate": True})
-        print(proxy)
-
-asyncio.run(main())
-```
+An agent on the CDP connection can do the same without your API key. Params:
+`rotate`, `country` or `mode` (`managed` or `direct`).
 
 ```python Playwright (Python)
-import asyncio
-from playwright.async_api import async_playwright
-
-async def main():
-    async with async_playwright() as p:
-        browser = await p.chromium.connect_over_cdp(cdp_url)
-        cdp = await browser.new_browser_cdp_session()
-        proxy = await cdp.send("BrowserUse.setProxy", {"rotate": True})
-        print(proxy)
-
-asyncio.run(main())
+cdp = browser.new_browser_cdp_session()
+print(cdp.send("BrowserUse.setProxy", {"rotate": True}))
 ```
 
-```typescript Playwright (TypeScript)
-import { chromium } from "playwright";
+- A browser without a proxy needs `"mode": "managed"` before `rotate` or `country`.
+- One change at a time: a second one returns `409` until the first ends.
+- `409` also means the browser is stopped or belongs to an agent run.
+- Over CDP, custom proxies are refused. Use the API.
 
-const browser = await chromium.connectOverCDP(cdpUrl);
-const cdp = await browser.newBrowserCDPSession();
-// The Playwright types do not know this command.
-const proxy = await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any);
-console.log(proxy);
+Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
+
+## Custom proxy
+
+Bring your own proxy with `customProxy` (top level on `POST /api/v4/browsers`,
+`browserSettings.customProxy` on a run). It overrides `proxyCountryCode`. This
+is an enterprise feature: [sales@browser-use.com](mailto:sales@browser-use.com).
+
+```bash
+curl https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"customProxy": {"host": "proxy.example.com", "port": 8080,
+       "username": "YOUR_PROXY_USERNAME", "password": "YOUR_PROXY_PASSWORD"}}'
 ```
 
-```typescript Puppeteer
-import puppeteer from "puppeteer-core";
+| Field | Notes |
+| --- | --- |
+| `host`, `port` | Required. |
+| `username`, `password` | Both or neither. |
+| `protocol` | `"http"` or `"https"`. Default: `https` on port 443, else `http`. |
+| `caBundle` / `caBundleUrl` | Extra PEM CAs to trust, for proxies that decrypt traffic (card vaults). One or the other. |
+| `ignoreCertErrors` | Turns off certificate checks for all sites. Prefer `caBundle`. |
 
-const browser = await puppeteer.connect({ browserURL: cdpUrl });
-const cdp = await browser.target().createCDPSession();
-// The Puppeteer types do not know this command.
-const proxy = await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any);
-console.log(proxy);
+### Fixed exit IP addresses
+
+If your proxy only accepts known IPs, ask [support@browser-use.com](mailto:support@browser-use.com)
+to enable fixed exit IPs for your project. Managed residential IPs are never
+static, so do not allowlist them.
+
+## Blocked anyway? Tell us
+
+Send the site, country and session ID. No API key needed.
+
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: bug\nPage: /cloud/browser/proxies\nURL blocked: <domain>\nSession: <id>\nWhat happened: ..."}'
 ```
-</CodeGroup>
 
-The result has the new state:
-
-```json
-{"mode": "managed", "country": "us", "exitIp": "203.0.113.7"}
-```
-
-- The result has the same fields as the API response. `exitIp` is `null` when
-  the IP lookup fails.
-- The browser does not restart, so tabs, cookies and local storage stay.
-- An unknown mode or country returns the CDP error `-32602`. A change that
-  the browser refuses returns the CDP error `-32000` with the reason.
-- The command has no `customProxy` or `target` param, and it refuses
-  `mode: "custom"`. A browser on a custom proxy refuses the command. Use the
-  API for these changes.
-- A direct browser does not accept `rotate` or `country` alone. Send
-  `"mode": "managed"` with them.
+No user data or keys in the message. [More](/cloud/guides/feedback)

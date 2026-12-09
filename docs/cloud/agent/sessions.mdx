@@ -1,23 +1,11 @@
 ---
-title: Sessions
-description: "Continue one conversation across multiple V4 runs."
+title: "Agent sessions: follow-ups and human in the loop"
+sidebarTitle: "Sessions and follow-ups"
+description: "Keep a browser open between V4 runs, send follow-up tasks, hand control to a human for logins or 2FA, and share a read-only view."
 icon: "layers"
 ---
 
-A **session** holds the agent's conversation and can reuse its live browser.
-One session ID can contain multiple runs. Every run creates a session implicitly
-unless you pass an existing session ID.
-
-<picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/v4-sessions-light-mobile.svg" />
-  <img src="/cloud/images/v4-sessions-light.svg" alt="One session ID holding four runs: the conversation gains a turn per run and the workspace keeps its files, while back-to-back runs reuse one live browser. That browser stops after 120 s idle, so a later run gets a new browser but keeps the conversation and files." noZoom />
-</picture>
-<picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/v4-sessions-dark-mobile.svg" />
-  <img src="/cloud/images/v4-sessions-dark.svg" alt="One session ID holding four runs: the conversation gains a turn per run and the workspace keeps its files, while back-to-back runs reuse one live browser. That browser stops after 120 s idle, so a later run gets a new browser but keeps the conversation and files." noZoom />
-</picture>
-
-Pass `session_id` / `sessionId` to continue:
+A session holds the agent's conversation and its live browser. Every run creates one; pass `sessionId` to continue it.
 
 <CodeGroup>
 ```python Python
@@ -32,17 +20,11 @@ result = client.runs.wait_for_completion(follow_up.id)
 print(result.result)
 ```
 ```typescript TypeScript
-const first = await client.runs.create({
-  task: "Open Hacker News",
-  model: "gpt-5.6-luna",
-  modelParams: { reasoning: { effort: "xhigh" } },
-});
+const first = await client.runs.create({ task: "Open Hacker News" });
 await client.runs.waitForCompletion(first.id);
 
 const followUp = await client.runs.create({
   task: "Now summarize the top story",
-  model: "gpt-5.6-luna",
-  modelParams: { reasoning: { effort: "xhigh" } },
   sessionId: first.sessionId,
 });
 const result = await client.runs.waitForCompletion(followUp.id);
@@ -50,37 +32,27 @@ console.log(result.result);
 ```
 </CodeGroup>
 
-Omit the session ID for a new conversation. Pass only a [workspace
-ID](/cloud/agent/workspaces) when you want a fresh conversation that keeps the
-same files.
+For a fresh conversation with the same files, pass only a [`workspaceId`](/cloud/agent/workspaces).
 
-## Key facts
-
-- A V4 agent browser stays open about 2 minutes after its session's last run activity, then stops automatically; a later follow-up gets a fresh browser (same settings and profile, no tabs). Set keepAlive on a run (V4: integer seconds 120-14400, default 120, not the V2/V3 boolean) to keep it longer; follow-ups inherit it and null restores 120. Free-tier and ZDR runs always use 120. Idle V4 agent browsers are billed as browser time but take no concurrency slot. A follow-up that reuses the open browser emits browser.reattached instead of browser.ready. Closing CDP does not stop a browser; stop unneeded owned browsers with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}`. A client wait timeout does not cancel the server-side run.
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/v4-sessions-light-mobile.svg" />
+  <img src="/cloud/images/v4-sessions-light.svg" alt="One session ID holding four runs: the conversation gains a turn per run and the workspace keeps its files, while back-to-back runs reuse one live browser. That browser stops after 120 s idle, so a later run gets a new browser but keeps the conversation and files." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/v4-sessions-dark-mobile.svg" />
+  <img src="/cloud/images/v4-sessions-dark.svg" alt="One session ID holding four runs: the conversation gains a turn per run and the workspace keeps its files, while back-to-back runs reuse one live browser. That browser stops after 120 s idle, so a later run gets a new browser but keeps the conversation and files." noZoom />
+</picture>
 
 ## Keep the browser open between runs
 
-After a session's last run, its browser stays open about 2 minutes, then
-stops. A later follow-up gets a fresh browser with the same settings and
-profile, but not the old tabs or page state. Set `keepAlive` on the run to keep
-the browser open longer: integer seconds from 120 to 14400 (default 120), never
-past the browser's 4-hour lifetime. Follow-ups inherit the value, a new value
-changes it, and `null` restores 120 seconds.
-
-`browserSettings.networkPolicyId` limits the domains that the browser can open.
-A follow-up run that omits it keeps the session's policy, `null` removes the
-policy, and a different policy starts a new browser.
-See [Network policies](/cloud/browser/network-policies).
+The browser stops about 2 minutes after the session's last run. A later follow-up gets a fresh browser with the same settings and profile, but not the old tabs. Set `keepAlive` (seconds, 120 to 14400) to keep it longer:
 
 <CodeGroup>
 ```python Python
 run = client.runs.create("Open my dashboard", keep_alive=900)
 ```
 ```typescript TypeScript
-const run = await client.runs.create({
-  task: "Open my dashboard",
-  keepAlive: 900,
-});
+const run = await client.runs.create({ task: "Open my dashboard", keepAlive: 900 });
 ```
 ```bash curl
 curl https://api.browser-use.com/api/v4/runs \
@@ -90,121 +62,89 @@ curl https://api.browser-use.com/api/v4/runs \
 ```
 </CodeGroup>
 
-SDK 3.12+ types it as `keep_alive` / `keepAlive`. On 3.11.3, Python must pass
-`keepAlive=900` (`keep_alive` sends the wrong key) and TypeScript needs
-`as RunCreateBody`. Unlike the boolean `keepAlive` in V2/V3, V4 takes seconds
-and rejects `true` with 422. Kept time is billed as browser time but takes no
-concurrency slot. Free-tier and Zero Data Retention runs always use 120 seconds.
+Follow-ups inherit the value; `null` restores 120. Kept time bills as browser time but takes no concurrency slot. Free-plan and zero data retention projects always use 120.
+
+## Human in the loop
+
+For logins, 2FA, approvals or payments: keep the browser open, let a person act in the live view, then continue in the same session on the same page.
+
+<CodeGroup>
+```python Python
+run = client.runs.create(
+    "Open the login page and stop for human review",
+    keep_alive=900,
+)
+ready = client.runs.wait_for_event(run.id, "browser.ready")
+client.runs.wait_for_completion(run.id)
+print(ready.data["live_view_url"])  # open it, log in
+
+input("Press Enter when done...")
+client.runs.create("Continue from the current page", session_id=run.session_id)
+```
+```typescript TypeScript
+const run = await client.runs.create({
+  task: "Open the login page and stop for human review",
+  keepAlive: 900,
+});
+const ready = await client.runs.waitForEvent(run.id, "browser.ready");
+await client.runs.waitForCompletion(run.id);
+console.log(ready.data.live_view_url); // open it, log in
+
+// After the human is done (in a web app, a Continue button):
+await client.runs.create({ task: "Continue from the current page", sessionId: run.sessionId });
+```
+</CodeGroup>
+
+Treat live view URLs as credentials. For phones and read-only embeds, see [Live view](/cloud/browser/live-preview). To skip the login next time, save it in a [profile](/cloud/browser/sticky-identity).
 
 ## Follow up while a run is busy
 
-Use the session queue to send the next instruction without interrupting the
-active run. The response is a queued message, not a run: its `runId` can be
-`null` until dispatch. Keep its message ID and poll that message before waiting
-for the resulting run. Do not resend the message to poll it.
+Queue the next instruction without interrupting the active run. You get a queued message; its `runId` is set once it starts.
 
 <CodeGroup>
 ```python Python
 import time
 
-message = client.sessions.send_message(
-    first.session_id,
-    "Now summarize the top story",
-    interrupt=False,
-)
-deadline = time.monotonic() + 300
+message = client.sessions.send_message(first.session_id, "Now summarize the top story")
 while message.run_id is None:
     if message.status.value in {"cancelled", "superseded", "failed"}:
-        raise RuntimeError(f"Queued message {message.status.value}")
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise TimeoutError(f"Message {message.id} is still waiting; keep its ID")
-    time.sleep(min(1, remaining))
+        raise RuntimeError(message.status.value)
+    time.sleep(1)
     message = client.sessions.get_message(first.session_id, message.id)
-
 result = client.runs.wait_for_completion(message.run_id)
-print(result.status.value, result.result)
 ```
 ```typescript TypeScript
 let message = await client.sessions.sendMessage(first.sessionId, {
   text: "Now summarize the top story",
-  interrupt: false,
 });
-const deadline = Date.now() + 300_000;
 while (message.runId === null) {
   if (["cancelled", "superseded", "failed"].includes(message.status)) {
-    throw new Error(`Queued message ${message.status}`);
+    throw new Error(message.status);
   }
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) {
-    throw new Error(`Message ${message.id} is still waiting; keep its ID`);
-  }
-  await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, remaining)));
+  await new Promise((r) => setTimeout(r, 1000));
   message = await client.sessions.getMessage(first.sessionId, message.id);
 }
-
 const result = await client.runs.waitForCompletion(message.runId);
-console.log(result.status, result.result);
 ```
 </CodeGroup>
 
-This example times out only its local wait. It does not remove the queued
-message or cancel a run. `interrupt=True` / `interrupt: true` instead cancels
-the active run so the new instruction can run immediately. Keep it false
-to preserve the active work.
+`interrupt: true` cancels the active run and starts the new instruction now.
 
-## Manage a session
-
-### Rename
-
-```bash
-curl -X PATCH "https://api.browser-use.com/api/v4/sessions/$SESSION_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"title": "Q3 vendor research"}'
-```
-
-Titles are up to 255 characters. `null` or a blank title clears the name, and
-the dashboard shows the opening task instead.
-
-### Delete
-
-```bash
-curl -X DELETE "https://api.browser-use.com/api/v4/sessions/$SESSION_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-```
-
-Returns `204`. The session disappears from lists and cannot be opened or
-continued. An active run and any pending queued messages are cancelled first.
-Deleting again also returns `204`. On `502` or `503` the session was not
-deleted; retry. Delete hides the session but keeps its records for billing; it
-does not erase data.
-
-### Share a read-only link
+## Share a read-only link
 
 ```bash
 curl -X POST "https://api.browser-use.com/api/v4/sessions/$SESSION_ID/share" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
-The response contains `shareUrl`, `shareToken`, `isActive`, and `viewCount`.
-Anyone with the link can see the session's tasks, results, workspace files, and
-recording without an API key.
+Returns `shareUrl`. Anyone with it sees the session's tasks, results, files and recording, no key needed. Disable it with `PUT /api/v4/sessions/{id}/share` and `{"isActive": false}`. Not available with zero data retention.
 
-Disable the link with `PUT /api/v4/sessions/{id}/share` and
-`{"isActive": false}`; it stops working immediately. Enabling it again keeps
-the same URL. `GET /api/v4/sessions/{id}/share` returns `null` if the session
-was never shared. Zero Data Retention projects cannot share sessions.
+## Rename, delete, purge
 
-### Purge data (Zero Data Retention projects)
+- **Rename:** `PATCH /api/v4/sessions/{id}` with `{"title": "..."}`.
+- **Delete:** `DELETE /api/v4/sessions/{id}` cancels active work and hides the session. Records are kept for billing.
+- **Purge** (zero data retention projects): `POST /api/v4/sessions/{id}/purge` erases run content, files and recordings. `202` with `Retry-After` means call again later; `204` means done.
 
-```bash
-curl -i -X POST "https://api.browser-use.com/api/v4/sessions/$SESSION_ID/purge" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-```
+See the [sessions API reference](/cloud/api-v4/sessions/get-session).
 
-Purge erases the session's run content, workspace files, recordings, and
-downloads. It returns `204` when done, or `202` with `Retry-After: 60` while
-active work or uploads delay deletion; call it again after that delay. Projects
-without Zero Data Retention get `403`. The SDK `sessions.purge` helpers do not
-handle the `202` yet, so use the HTTP call to know when deletion finished.
+Problem with sessions? [Send feedback](/cloud/guides/feedback), no API key needed.

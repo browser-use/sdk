@@ -1,26 +1,13 @@
 ---
 title: "Migrate from V2 to V4"
 sidebarTitle: "Migrate to V4"
-description: "Move V2 tasks and sessions to V4 runs: endpoints, fields and models."
+description: "Move Browser Use V2 tasks and sessions to V4 runs: endpoint, request field and response field mappings, models and SDK imports."
 icon: "arrow-right-left"
 ---
 
-V4 is the current API. A V2 **task** becomes a V4 **run**. V2 and V4 use the
-same API key; only the base URL changes, from `https://api.browser-use.com/api/v2`
-to `https://api.browser-use.com/api/v4`.
+V4 is the current API. A V2 **task** becomes a V4 **run**. Same API key; the base URL changes from `/api/v2` to `/api/v4`.
 
-## Sessions and tasks
-
-- **V2:** a session is a browser. You create it (or let a task create it), then
-  run tasks in it.
-- **V4:** a [session](/cloud/agent/sessions) is a conversation. Every run
-  creates one unless you pass `sessionId`, and it starts the browser for you.
-  There is no `POST /sessions`. Browser options go in the run's
-  `browserSettings` and apply when the run starts a new browser. A follow-up run
-  can reuse the session's live browser, which keeps its settings.
-
-To control a browser yourself without an agent, use
-[`POST /browsers`](/cloud/browser/playwright-puppeteer-selenium), as in V2.
+In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conversation: every run creates one unless you pass `sessionId`, and it starts the browser for you. There is no `POST /sessions`; browser options go in the run's `browserSettings`. To control a browser yourself, use [`POST /browsers`](/cloud/browser/quickstart), as in V2.
 
 ## Endpoints
 
@@ -44,14 +31,14 @@ To control a browser yourself without an agent, use
 | ---------------- | --------------- |
 | `task` | `task` |
 | `llm` | `model` (see [Models](/cloud/agent/models)) |
-| `thinkingLevel` | Reasoning depth in `modelParams`, in the provider's own format (see [Thinking levels](/cloud/agent/thinking-levels)) |
-| `thinking`, `flashMode` | None: these were V2 agent modes. For speed, use `bu-fast` or `bu-ultrafast` ([BU Ultrafast](/cloud/agent/ultrafast)) |
+| `thinkingLevel` | Reasoning depth in `modelParams`, in the provider's own format (see [Reasoning effort](/cloud/agent/models#reasoning-effort)) |
+| `thinking`, `flashMode` | None. For speed, use `bu-fast` or `bu-ultrafast` ([Presets](/cloud/agent/models#presets)) |
 | `structuredOutput` (stringified JSON Schema) | `outputSchema` (a JSON Schema object) |
 | `sessionId` | `sessionId` |
 | `metadata` | `metadata` |
 | `secrets` and `allowedDomains` | `secretBindings`, each with its own `allowedDomains` (see [Secrets](/cloud/guides/secrets)) |
 | `opVaultId` | `opVaultId` |
-| `judge`, `judgeGroundTruth`, `judgeLlm` | `judge` object (see [Judge](/cloud/agent/judge)) |
+| `judge`, `judgeGroundTruth`, `judgeLlm` | `judge` object (see [Judge](/cloud/agent/structured-output#judge)) |
 | `sessionSettings.profileId` | `browserSettings.profileId` |
 | `sessionSettings.proxyCountryCode` | `browserSettings.proxyCountryCode` |
 | `sessionSettings.browserScreenWidth` / `browserScreenHeight` | `browserSettings.screenWidth` / `screenHeight` |
@@ -69,56 +56,35 @@ To control a browser yourself without an agent, use
 | `llm` | `model` |
 | `cost` | `totalCostUsd` |
 | `steps` | `stepCount` (number of LLM calls); step details are in the run's events |
-| `judgeVerdict`, `judgement` (a JSON string) | `judgement` (an object; see [Judge](/cloud/agent/judge)) |
+| `judgeVerdict`, `judgement` (a JSON string) | `judgement` (an object) |
 | `isSuccess` (the agent's own verdict) | None |
 
-## Models
+## Models and billing
 
-Some V2 model names, such as `browser-use-2.0`, don't exist in V4. V2 bills
-the agent per step, while V4 bills the model per token. In V4, browser time is
-billed separately and is not in `totalCostUsd` ([Billing](/cloud/guides/billing)). Omit `model` to use your project's default, or pick one
-from [Models](/cloud/agent/models).
+V2 model names such as `browser-use-2.0` do not exist in V4. V2 bills per step; V4 bills the model per token, and browser time separately ([Pricing](/cloud/guides/billing)). Omit `model` for the project default, or pick one from [Models](/cloud/agent/models).
 
 ## SDK
 
-The `browser-use-sdk` package holds both versions. Change the import and the
-call:
+`browser-use-sdk` holds both versions. Change the import and the call:
 
 <CodeGroup>
 ```python Python
-# V2
-from browser_use_sdk import BrowserUse
+# V2: BrowserUse().run("...").output
+from browser_use_sdk.v4 import BrowserUse
 
 client = BrowserUse()
-result = client.run("Find the top Hacker News story")
-print(result.output)
-
-# V4
-from browser_use_sdk.v4 import BrowserUse as BrowserUseV4
-
-v4 = BrowserUseV4()
-run = v4.runs.create("Find the top Hacker News story")
-run = v4.runs.wait_for_completion(run.id)
-if run.status.value != "completed":
-    raise RuntimeError(run.error or run.status.value)
-print(run.result)
+run = client.runs.create("Find the top Hacker News story")
+run = client.runs.wait_for_completion(run.id)
+print(run.status.value, run.result)
 ```
 ```typescript TypeScript
-// V2
-import { BrowserUse } from "browser-use-sdk";
+// V2: (await new BrowserUse().run("...")).output
+import { BrowserUse } from "browser-use-sdk/v4";
 
 const client = new BrowserUse();
-const result = await client.run("Find the top Hacker News story");
-console.log(result.output);
-
-// V4
-import { BrowserUse as BrowserUseV4 } from "browser-use-sdk/v4";
-
-const v4 = new BrowserUseV4();
-const run = await v4.runs.create({ task: "Find the top Hacker News story" });
-const done = await v4.runs.waitForCompletion(run.id);
-if (done.status !== "completed") throw new Error(done.error ?? done.status);
-console.log(done.result);
+const run = await client.runs.create({ task: "Find the top Hacker News story" });
+const done = await client.runs.waitForCompletion(run.id);
+console.log(done.status, done.result);
 ```
 </CodeGroup>
 
