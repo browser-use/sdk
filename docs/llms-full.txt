@@ -2341,7 +2341,8 @@ stealth, anti-fingerprinting, and [residential
 proxies](/cloud/browser/proxies) enabled by default.
 
 This page is for direct browser control. To give an AI agent a goal instead,
-[create an API V4 run](/cloud/agent/quickstart).
+[create an API V4 run](/cloud/agent/quickstart). Using Playwright MCP or
+Chrome DevTools MCP? See [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp).
 
 ## 1. Create a browser
 
@@ -5077,6 +5078,149 @@ curl -sS "https://api.anthropic.com/v1/sessions/$SESSION_ID/events" \
 The agent starts a named cloud browser, runs Python helper snippets through `browser-use`, then returns the result. The browser shows up in [cloud.browser-use.com](https://cloud.browser-use.com) with a **Live View**. For an mp4 recording, have the agent call `start_remote_daemon("managed", enableRecording=True)`.
 
 If a session ends before the agent runs `stop_remote_daemon`, the browser keeps running until its timeout (60 minutes by default). Stop it from the dashboard, or pass a shorter `timeout=` in minutes to `start_remote_daemon`.
+
+---
+
+# Playwright MCP and Chrome DevTools MCP on a cloud browser
+
+Source: https://docs.browser-use.com/cloud/tutorials/integrations/playwright-mcp
+
+> Point Playwright MCP or chrome-devtools-mcp at a Browser Use Cloud stealth browser with one flag. Works in Claude Code, Codex, Cursor and any MCP client.
+
+[Playwright MCP](https://github.com/microsoft/playwright-mcp) and
+[Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+give coding agents a browser. By default they start a local Chrome on your
+machine. Add one flag and they drive a Browser Use Cloud browser instead:
+stealth Chromium, residential proxy in the country you pick, CAPTCHA solving,
+nothing to install.
+
+Use this when the local browser gets blocked (a server or CI IP, a fresh
+automated Chrome), when the agent runs somewhere without a display, or when
+several agents need their own browsers.
+
+## One flag
+
+Get an API key at
+[cloud.browser-use.com/settings](https://cloud.browser-use.com/settings?tab=api-keys&new=1)
+and use this URL as the browser endpoint:
+
+```
+wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us
+```
+
+The browser starts when the MCP server connects and stops when it disconnects,
+so there is nothing to clean up. Optional query parameters:
+
+- `proxyCountryCode`: proxy country, for example `us`, `de`, `jp`
+- `timeout`: maximum browser lifetime in minutes (up to 240)
+- `profileId`: start with a saved [profile](/cloud/guides/profile-sync) (cookies and logins)
+
+The API key goes in the URL. The endpoint does not read it from a header.
+Treat the URL as a secret and do not commit it.
+
+### Playwright MCP
+
+```bash
+npx @playwright/mcp@latest --cdp-endpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+```
+
+### Chrome DevTools MCP
+
+```bash
+npx chrome-devtools-mcp@latest --wsEndpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+```
+
+## Add it to your agent
+
+```bash Claude Code
+claude mcp add playwright -- npx @playwright/mcp@latest \
+  --cdp-endpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+
+claude mcp add chrome-devtools -- npx chrome-devtools-mcp@latest \
+  --wsEndpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+```
+```bash Codex
+codex mcp add playwright -- npx @playwright/mcp@latest \
+  --cdp-endpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+
+codex mcp add chrome-devtools -- npx chrome-devtools-mcp@latest \
+  --wsEndpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+```
+
+Your shell fills in `$BROWSER_USE_API_KEY` when you run the command, and the
+agent stores the resulting URL in its MCP config.
+
+For Cursor, Windsurf, Claude Desktop, VS Code and other clients that take a
+JSON config, replace `` with your key:
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest",
+        "--cdp-endpoint",
+        "wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us"
+      ]
+    },
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@latest",
+        "--wsEndpoint",
+        "wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us"
+      ]
+    }
+  }
+}
+```
+
+## Keep one browser across restarts
+
+The one-flag URL gives each MCP connection a new browser. To keep the same
+browser (and its tabs and cookies) while you restart the MCP server, or to set
+[browser settings](/cloud/browser/settings) the URL does not take, create the
+browser with the API and pass its `cdpUrl`:
+
+```bash
+curl -sS https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"proxyCountryCode":"us","timeout":60}' | jq -r '.id, .cdpUrl'
+```
+
+The `cdpUrl` already carries its access token. Pass it as is:
+
+```bash
+npx @playwright/mcp@latest --cdp-endpoint "<cdpUrl>"
+npx chrome-devtools-mcp@latest --browserUrl "<cdpUrl>"
+```
+
+This browser keeps running after the MCP server disconnects, until its
+`timeout` or until you stop it:
+
+```bash
+curl -X PATCH "https://api.browser-use.com/api/v4/browsers/<id>" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}'
+```
+
+## Good to know
+
+- **Concurrency.** Each connection is one browser and counts toward your
+project's concurrent browser limit. At the limit, Playwright MCP reports HTTP
+429 and chrome-devtools-mcp reports "Could not connect to Chrome".
+- **Viewport.** The browser ignores CDP resize and device emulation by default,
+because the screen size is part of its fingerprint. See
+[Viewport and device emulation](/cloud/browser/playwright-puppeteer-selenium#viewport-and-device-emulation).
+- **Cost.** Billed per browser-hour, rounded up to the minute, plus proxy
+traffic. See [pricing](https://browser-use.com/pricing).
+- **Watch it live.** A browser you create with the API returns a `liveUrl` you
+can open to watch the agent. See [Live preview](/cloud/browser/live-preview).
+- **A goal, not steps?** Use an [agent run](/cloud/agent/quickstart) or the
+[Browser Use MCP server](/cloud/guides/mcp-server) instead.
 
 ---
 
@@ -8135,7 +8279,7 @@ Use the [pricing page](https://browser-use.com/pricing) for current model, brows
 
 ## Key facts
 
-- Browser price: $0.06 per browser-hour, the current price for new projects, billed per minute with a one-minute minimum. Legacy: US projects created before 13 Nov 2026, 05:30 UTC, or owned by an account created before then, keep $0.02 per browser-hour. EU browsers are $0.06 on every project. Pages that quote $0.02 describe the legacy rate.
+- Browser price: $0.06 per browser-hour, billed per minute with a one-minute minimum.
 - Cloud is pay as you go; custom proxies are an enterprise feature enabled by sales (sales@browser-use.com), not by a subscription; do not tell customers to buy a new subscription to use custom proxies or supported provider BYOK. Usage funding and model eligibility still apply. With BYOK, your model provider bills token usage separately; Browser Use charges orchestration plus browser/network usage. See https://docs.browser-use.com/cloud/guides/billing.md.
 - Signup credits are a one-time grant; purchased top-up credits do not expire. Check the API key’s project before diagnosing missing credits. API-key monthly spending caps are soft limits, not a strict prepaid wallet; concurrent or already-running work can exceed them. Auto recharge has separate trigger and purchase amounts and can charge immediately when enabled below the threshold. Use https://browser-use.com/pricing for current rates.
 
@@ -9059,6 +9203,26 @@ Get a key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/sett
 ```
 https://api.browser-use.com/api/v4
 ```
+
+## OpenAPI and MCP
+
+The Browser Use Cloud API is described by a versioned OpenAPI 3.1 spec. Point
+code generators and coding agents at it:
+
+```
+https://docs.browser-use.com/openapi/v4.json
+```
+
+The live spec, served by the API itself, is at
+`https://api.browser-use.com/api/v4/openapi.json`. Older versions:
+[v2](https://docs.browser-use.com/openapi/v2.json),
+[v3](https://docs.browser-use.com/openapi/v3.json).
+
+The Browser Use Cloud MCP server is at `https://api.browser-use.com/v3/mcp`
+([setup](/cloud/guides/mcp-server)). It is listed in the
+[MCP registry](https://registry.modelcontextprotocol.io) as
+`com.browser-use/browser-use`. To drive a cloud browser from Playwright MCP or
+Chrome DevTools MCP, see [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp).
 
 See [Thinking levels](/cloud/agent/thinking-levels) for V4 `modelParams`,
 provider-native reasoning values, and BYOK behavior.
