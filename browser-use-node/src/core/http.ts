@@ -57,6 +57,8 @@ async function sleep(delay: number, signal?: AbortSignal): Promise<void> {
 /** Gives the bearer token of each request, such as an OAuth 2.0 access token. */
 export interface TokenProvider {
   token(): Promise<string>;
+  /** Drop the cached token when it is this one, after the API refused it with 401. */
+  invalidate?(token: string): void;
 }
 
 export interface HttpClientOptions {
@@ -79,7 +81,8 @@ const MAX_RETRY_AFTER_MS = 10_000;
 const SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached";
 
 export class HttpClient {
-  private readonly apiKey: string;
+  // A `#` field stays out of `console.log`, `util.inspect`, and `JSON.stringify` of the client.
+  readonly #apiKey: string;
   private readonly baseUrl: string;
   private readonly maxRetries: number;
   private readonly timeout: number;
@@ -89,7 +92,7 @@ export class HttpClient {
   private readonly auth: TokenProvider | undefined;
 
   constructor(options: HttpClientOptions) {
-    this.apiKey = options.apiKey;
+    this.#apiKey = options.apiKey;
     // Strip trailing slashes without a regex — CodeQL flags /\/+$/ as a
     // polynomial ReDoS even though baseUrl is developer config, not runtime
     // input. Linear and provably safe.
@@ -137,11 +140,13 @@ export class HttpClient {
 
     const headers: Record<string, string> = { ...options?.headers };
     if (this.useApiKeyHeader) {
-      headers["X-Browser-Use-API-Key"] = this.apiKey;
+      headers["X-Browser-Use-API-Key"] = this.#apiKey;
     }
+    let bearer: string | undefined;
     if (this.auth) {
       options?.signal?.throwIfAborted();
-      headers.Authorization = `Bearer ${await this.auth.token()}`;
+      bearer = await this.auth.token();
+      headers.Authorization = `Bearer ${bearer}`;
     }
     // FormData bodies are sent as-is so fetch sets the multipart boundary.
     const isForm = typeof FormData !== "undefined" && options?.body instanceof FormData;
@@ -235,6 +240,9 @@ export class HttpClient {
           await sleep(delay, options?.signal);
           continue;
         }
+
+        // A refused token leaves the cache, and a late 401 for an older token keeps the newer one.
+        if (response.status === 401 && bearer !== undefined) this.auth?.invalidate?.(bearer);
 
         let errorBody: unknown;
         try {

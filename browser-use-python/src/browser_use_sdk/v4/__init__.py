@@ -1,6 +1,7 @@
 from .client import AsyncBrowserUse, BrowserUse
 from .._core.oauth import OAuthClientCredentials
 from .resources.browsers import BrowserConnection, BrowserLiveLink
+from .resources.sessions import QueueMessageRequest
 from .resources.workspaces import WorkspaceListResponse
 from .._core.errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 
@@ -45,7 +46,6 @@ from ..generated.v4.models import (
     ProxyCountryCode,
     QueuedMessage,
     QueueListResponse,
-    QueueMessageRequest,
     QueueMessageRequest1,
     QueueMessageRequest2,
     RunAttachment,

@@ -237,6 +237,7 @@ def test_browsers_connect_mints_a_token_and_returns_the_websocket_url_and_the_be
     assert connection.url == "wss://abc.cdp.example.com"
     assert connection.headers == {"Authorization": "Bearer bucdp_ticket"}
     assert connection.token == "bucdp_ticket"
+    assert "bucdp_ticket" not in repr(connection)
     assert connection.expires_at.isoformat() == "2026-01-01T00:01:00+00:00"
 
 

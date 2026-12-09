@@ -1872,7 +1872,7 @@ export interface components {
          */
         RunBrowserSettings: {
             /**
-             * @description Solve CAPTCHAs on new browsers except ultrafast/EU; some projects cannot use this field yet and return 422.
+             * @description Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422.
              * @default true
              */
             solveCaptchas: boolean;
@@ -2418,7 +2418,7 @@ export interface components {
         SessionShareInfo: {
             /**
              * Format: date-time
-             * @description End of the link. Only a share with an owner credential has it.
+             * @description End of the link. A share has it when its create named ttlSeconds or when it has an owner credential.
              */
             expiresAt?: string;
             /**
@@ -2427,7 +2427,7 @@ export interface components {
              */
             id: string;
             /** Sharetoken */
-            shareToken: string;
+            shareToken?: string;
             /**
              * Sessionid
              * Format: uuid
@@ -2443,7 +2443,7 @@ export interface components {
              */
             createdAt: string;
             /** Shareurl */
-            shareUrl: string;
+            shareUrl?: string;
         };
         /** SessionShareUpdateRequest */
         SessionShareUpdateRequest: {
@@ -3943,7 +3943,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    /** @description Life of the link in seconds. Only a share with an owner credential ends, and its default is 7 days. */
+                    /** @description Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days. */
                     ttlSeconds?: number;
                 };
             };
@@ -4805,7 +4805,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProfileNotFoundError"];
                 };
             };
-            /** @description create_in_progress: the first create with this Idempotency-Key still runs. */
+            /** @description create_in_progress: the first create with this Idempotency-Key still runs. credential_not_supported: this operation does not accept a restricted credential yet. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4830,7 +4830,7 @@ export interface operations {
                     "application/json": components["schemas"]["TooManyConcurrentActiveSessionsError"];
                 };
             };
-            /** @description credential_not_supported: this operation does not accept a restricted credential yet. */
+            /** @description credential_policy_changed: the policy of the credential changed during this request. Repeat the request. */
             503: {
                 headers: {
                     [name: string]: unknown;

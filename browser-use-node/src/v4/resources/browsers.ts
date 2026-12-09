@@ -86,12 +86,16 @@ export class Browsers {
       // The default is explicit, because the API gives a key with no restriction a token with no end when the life is absent.
       { ...body, ttlSeconds: body.ttlSeconds ?? 60 },
     );
-    return {
+    const connection = {
       url: minted.cdpBaseUrl.replace(/^http/, "ws"),
       headers: { Authorization: `Bearer ${minted.token}` },
       token: minted.token,
       expiresAt: minted.expiresAt,
     };
+    // A print of the connection hides the ticket, and each field stays readable.
+    return Object.defineProperty(connection, Symbol.for("nodejs.util.inspect.custom"), {
+      value: () => ({ url: connection.url, expiresAt: connection.expiresAt }),
+    });
   }
 
   /** Connect Playwright to the browser with a new access token; pass Playwright's `chromium` object. */

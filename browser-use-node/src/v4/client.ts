@@ -1,4 +1,5 @@
 import { HttpClient } from "../core/http.js";
+import { requireHttps } from "../core/oauth.js";
 import type { TokenProvider } from "../core/http.js";
 import { Browsers } from "./resources/browsers.js";
 import { Integrations } from "./resources/integrations.js";
@@ -36,13 +37,15 @@ export class BrowserUse {
     const apiKey = options.auth ? "" : (options.apiKey ?? process.env.BROWSER_USE_API_KEY ?? "");
     if (!apiKey && !options.auth) {
       throw new Error(
-        "No credentials provided. Pass apiKey or auth, or set BROWSER_USE_API_KEY.",
+        "No API key provided. Pass apiKey or set BROWSER_USE_API_KEY. An OAuth client passes auth.",
       );
     }
+    const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
+    if (options.auth) requireHttps(baseUrl, "baseUrl");
     this.http = new HttpClient({
       apiKey,
       auth: options.auth,
-      baseUrl: options.baseUrl ?? DEFAULT_BASE_URL,
+      baseUrl,
       maxRetries: options.maxRetries,
       timeout: options.timeout,
     });

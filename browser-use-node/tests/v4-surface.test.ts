@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { expect, it } from "vitest";
 
 import { HttpClient } from "../src/core/http.js";
@@ -216,6 +217,7 @@ it("browsers.connect mints a token and returns the WebSocket URL and the bearer 
     token: "bucdp_ticket",
     expiresAt: MINTED.expiresAt,
   });
+  expect(inspect(connection)).not.toContain("bucdp_ticket");
 });
 
 it("browsers.connectOverCDP gives Playwright the URL and the headers of a new token", async () => {

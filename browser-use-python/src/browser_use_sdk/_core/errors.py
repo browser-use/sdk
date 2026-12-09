@@ -25,7 +25,7 @@ class BrowserUseError(Exception):
 
 
 class APIKeySpendLimitError(BrowserUseError):
-    """Raised on 402 when the API key's monthly spend limit is reached."""
+    """Raised on 402 when the monthly spend limit of the API key or the OAuth client is reached."""
 
     def __init__(
         self,
