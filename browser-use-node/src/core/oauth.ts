@@ -19,29 +19,46 @@ export interface OAuthClientCredentialsOptions {
   scope?: string[];
 }
 
+/** Refuse a URL that would send a token in clear text; a loopback host is for local tests. */
+export function requireHttps(url: string, name: string): void {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+    throw new Error(`The ${name} must be an https URL.`);
+  }
+}
+
 /** OAuth 2.0 client credentials with `private_key_jwt`: signs the assertion, caches the token, and renews it 60 seconds before its end. */
 export class OAuthClientCredentials implements TokenProvider {
   private readonly issuer: string;
-  private accessToken: string | undefined;
   private refreshAt = 0;
-  private pending: Promise<string> | undefined;
+  // A `#` field stays out of `console.log`, `util.inspect`, and `JSON.stringify` of the client.
+  readonly #options: OAuthClientCredentialsOptions;
+  #accessToken: string | undefined;
+  #pending: Promise<string> | undefined;
 
-  constructor(private readonly options: OAuthClientCredentialsOptions) {
+  constructor(options: OAuthClientCredentialsOptions) {
+    this.#options = options;
     let issuer = options.issuer ?? DEFAULT_ISSUER;
     while (issuer.endsWith("/")) issuer = issuer.slice(0, -1);
+    requireHttps(issuer, "issuer");
     this.issuer = issuer;
+  }
+
+  /** Drop the cached access token, so that the next request gets a new one. */
+  invalidate(): void {
+    this.#accessToken = undefined;
   }
 
   /** Return a valid access token, from the cache when it has more than 60 seconds left. */
   token(): Promise<string> {
-    if (this.accessToken !== undefined && Date.now() < this.refreshAt) {
-      return Promise.resolve(this.accessToken);
+    if (this.#accessToken !== undefined && Date.now() < this.refreshAt) {
+      return Promise.resolve(this.#accessToken);
     }
     // Concurrent requests share one token request.
-    this.pending ??= this.fetchToken().finally(() => {
-      this.pending = undefined;
+    this.#pending ??= this.fetchToken().finally(() => {
+      this.#pending = undefined;
     });
-    return this.pending;
+    return this.#pending;
   }
 
   private async fetchToken(): Promise<string> {
@@ -50,7 +67,7 @@ export class OAuthClientCredentials implements TokenProvider {
       client_assertion_type: ASSERTION_TYPE,
       client_assertion: await this.assertion(),
     });
-    if (this.options.scope?.length) form.set("scope", this.options.scope.join(" "));
+    if (this.#options.scope?.length) form.set("scope", this.#options.scope.join(" "));
 
     const response = await fetch(`${this.issuer}/oauth/token`, {
       method: "POST",
@@ -64,16 +81,22 @@ export class OAuthClientCredentials implements TokenProvider {
       const reason = [body?.error, body?.error_description].filter((part) => typeof part === "string").join(": ");
       // A 200 answer with a missing field can hold a token, so the error keeps only the body of a refusal.
       const detail = response.ok ? undefined : body;
-      throw new BrowserUseError(response.status, `OAuth token request failed: ${reason || `HTTP ${response.status}`}`, detail);
+      const wait = response.headers.get("Retry-After")?.trim();
+      throw new BrowserUseError(
+        response.status,
+        `OAuth token request failed: ${reason || `HTTP ${response.status}`}`,
+        detail,
+        wait && /^\d+$/.test(wait) ? Number(wait) : undefined,
+      );
     }
-    this.accessToken = body.access_token;
+    this.#accessToken = body.access_token;
     this.refreshAt = Date.now() + body.expires_in * 1000 - REFRESH_BEFORE_END_MS;
-    return this.accessToken;
+    return this.#accessToken;
   }
 
   private async assertion(): Promise<string> {
     const { constants, createPrivateKey, randomUUID, sign } = await import("node:crypto");
-    const { privateKey, clientId } = this.options;
+    const { privateKey, clientId } = this.#options;
     const key =
       typeof privateKey === "string"
         ? createPrivateKey(privateKey)

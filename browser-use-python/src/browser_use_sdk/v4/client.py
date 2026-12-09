@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 
 from .._core.http import AsyncHttpClient, SyncHttpClient
-from .._core.oauth import OAuthClientCredentials
+from .._core.oauth import OAuthClientCredentials, require_https
 from .resources.browsers import AsyncBrowsers, Browsers
 from .resources.integrations import AsyncIntegrations, Integrations
 from .resources.network_policies import AsyncNetworkPolicies, NetworkPolicies
@@ -38,6 +38,8 @@ class BrowserUse:
             raise ValueError(
                 "No API key provided. Pass api_key or set BROWSER_USE_API_KEY. An OAuth client passes auth."
             )
+        if auth:
+            require_https(base_url or _V4_BASE_URL, "base_url")
         self._http = SyncHttpClient(
             base_url=base_url or _V4_BASE_URL,
             api_key=resolved_key,
@@ -87,6 +89,8 @@ class AsyncBrowserUse:
             raise ValueError(
                 "No API key provided. Pass api_key or set BROWSER_USE_API_KEY. An OAuth client passes auth."
             )
+        if auth:
+            require_https(base_url or _V4_BASE_URL, "base_url")
         self._http = AsyncHttpClient(
             base_url=base_url or _V4_BASE_URL,
             api_key=resolved_key,

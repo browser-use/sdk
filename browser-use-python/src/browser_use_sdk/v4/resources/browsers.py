@@ -26,8 +26,9 @@ class BrowserConnection(BaseModel):
     """What a CDP client needs to connect: a WebSocket URL and the header with a short-lived token."""
 
     url: str
-    headers: dict[str, str]
-    token: str
+    # The repr leaves the token out, so a log line of the connection holds no secret.
+    headers: dict[str, str] = Field(repr=False)
+    token: str = Field(repr=False)
     expires_at: datetime
 
 

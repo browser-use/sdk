@@ -158,6 +158,32 @@ def test_reports_the_error_of_the_token_endpoint() -> None:
     assert raised.value.message == "OAuth token request failed: invalid_client: The client was revoked."
 
 
+def test_asks_for_a_new_token_after_the_api_refuses_the_cached_one() -> None:
+    endpoint = _Endpoint()
+    statuses = iter([401, 200])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        answer = endpoint(request)
+        return answer if "oauth/token" in str(request.url) else httpx.Response(next(statuses), json=_PAGE)
+
+    auth = OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer=ISSUER)
+    with _client(auth, handler) as client:
+        assert client.get("https://api.example.com/a").status_code == 401
+        assert client.get("https://api.example.com/a").status_code == 200
+
+    sent = [headers["Authorization"] for headers in endpoint.api_headers]
+    assert sent == ["Bearer token-1", "Bearer token-2"]
+
+
+def test_refuses_an_issuer_and_an_api_url_that_would_send_a_token_in_clear_text() -> None:
+    with pytest.raises(ValueError, match="https"):
+        OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer="http://auth.example.com")
+    local = OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer="http://127.0.0.1:8080")
+    with pytest.raises(ValueError, match="https"):
+        BrowserUse(auth=local, base_url="http://api.example.com/api/v4")
+    BrowserUse(auth=local, base_url="http://localhost:8000/api/v4").close()
+
+
 def test_refuses_a_key_that_no_permitted_algorithm_can_use() -> None:
     with pytest.raises(ValueError, match="EC P-256"):
         OAuthClientCredentials(CLIENT_ID, _pem(ec.generate_private_key(ec.SECP384R1())))

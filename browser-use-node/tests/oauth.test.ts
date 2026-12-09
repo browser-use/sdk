@@ -1,5 +1,6 @@
 import { createPublicKey, generateKeyPairSync, verify, constants } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OAuthClientCredentials } from "../src/core/oauth.js";
@@ -113,5 +114,49 @@ describe("OAuthClientCredentials", () => {
     vi.unstubAllEnvs();
 
     expect(apiHeaders).toEqual([{ Authorization: "Bearer token-1" }]);
+  });
+
+  it("keeps the private key, the access token, and the API key out of a print of the client", async () => {
+    tokenEndpoint(900);
+    const client = new BrowserUse({
+      auth: new OAuthClientCredentials({ clientId: CLIENT_ID, privateKey: pem(ec.privateKey), issuer: ISSUER }),
+    });
+    await client.browsers.list();
+    const withKey = new BrowserUse({ apiKey: "bu_secret_key" });
+
+    const printed = [client, withKey].map((each) => inspect(each, { depth: 10 }) + JSON.stringify(each)).join();
+
+    expect(printed).not.toContain("PRIVATE KEY");
+    expect(printed).not.toContain("token-1");
+    expect(printed).not.toContain("bu_secret_key");
+  });
+
+  it("asks for a new token after the API refuses the cached one", async () => {
+    const tokens: string[] = [];
+    let issued = 0;
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+      if (input === `${ISSUER}/oauth/token`) {
+        return Response.json({ access_token: `token-${++issued}`, token_type: "Bearer", expires_in: 900 });
+      }
+      tokens.push((init.headers as Record<string, string>).Authorization);
+      return tokens.length === 1 ? Response.json({ detail: "Invalid token" }, { status: 401 }) : Response.json({});
+    });
+    const client = new BrowserUse({
+      auth: new OAuthClientCredentials({ clientId: CLIENT_ID, privateKey: pem(ec.privateKey), issuer: ISSUER }),
+    });
+
+    await expect(client.browsers.list()).rejects.toMatchObject({ statusCode: 401 });
+    await client.browsers.list();
+
+    expect(tokens).toEqual(["Bearer token-1", "Bearer token-2"]);
+  });
+
+  it("refuses an issuer and an API URL that would send a token in clear text", () => {
+    const options = { clientId: CLIENT_ID, privateKey: pem(ec.privateKey) };
+
+    expect(() => new OAuthClientCredentials({ ...options, issuer: "http://auth.example.com" })).toThrow("https");
+    const local = new OAuthClientCredentials({ ...options, issuer: "http://127.0.0.1:8080" });
+    expect(() => new BrowserUse({ auth: local, baseUrl: "http://api.example.com/api/v4" })).toThrow("https");
+    expect(() => new BrowserUse({ auth: local, baseUrl: "http://localhost:8000/api/v4" })).not.toThrow();
   });
 });

@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Generator
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -56,6 +57,13 @@ def _sign(alg: str, key: Any, data: bytes) -> bytes:
     return key.sign(data, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32), hashes.SHA256())
 
 
+def require_https(url: str, name: str) -> None:
+    """Refuse a URL that would send a token in clear text; a loopback host is for local tests."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError(f"The {name} must be an https URL.")
+
+
 class OAuthClientCredentials(httpx.Auth):
     """OAuth 2.0 client credentials with ``private_key_jwt``: signs the assertion, caches the token, and renews it 60 seconds before its end."""
 
@@ -70,6 +78,7 @@ class OAuthClientCredentials(httpx.Auth):
         self._client_id = client_id
         self._alg, self._key = _load_key(private_key)
         self._issuer = issuer.rstrip("/")
+        require_https(self._issuer, "issuer")
         self._scope = scope
         self._token: str | None = None
         self._refresh_at = 0.0
@@ -119,7 +128,9 @@ class OAuthClientCredentials(httpx.Auth):
             reason = ": ".join(part for part in parts if isinstance(part, str)) or f"HTTP {response.status_code}"
             # A 200 answer with a missing field can hold a token, so the error keeps only the body of a refusal.
             detail = None if response.is_success else body
-            raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", detail)
+            wait = response.headers.get("Retry-After", "").strip()
+            retry_after = int(wait) if wait.isascii() and wait.isdigit() else None
+            raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", detail, retry_after)
         self._token = token
         self._refresh_at = time.time() + life - _REFRESH_BEFORE_END_SECONDS
 
@@ -131,7 +142,10 @@ class OAuthClientCredentials(httpx.Auth):
                 response.read()
                 self._store(response)
         request.headers["Authorization"] = f"Bearer {self._token}"
-        yield request
+        response = yield request
+        # A refused token does not come back from the cache, so the next call asks for a new one.
+        if response.status_code == 401:
+            self._token = None
 
     async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
         """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
@@ -146,4 +160,7 @@ class OAuthClientCredentials(httpx.Auth):
                 await response.aread()
                 self._store(response)
         request.headers["Authorization"] = f"Bearer {self._token}"
-        yield request
+        response = yield request
+        # A refused token does not come back from the cache, so the next call asks for a new one.
+        if response.status_code == 401:
+            self._token = None
