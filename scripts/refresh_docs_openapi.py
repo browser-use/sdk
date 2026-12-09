@@ -1,28 +1,54 @@
 """Refresh only the public docs from production; SDK generation snapshots stay unchanged."""
 import json
+import sys
 from pathlib import Path
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+LEGACY = {2: ' Legacy, use v4 for new work.', 3: ' Legacy, use v4 for new work.', 4: ''}
 
 
-def refresh():
-    specs = {}
-    for version in (2, 3, 4):
+def public_info(spec, version):
+    """Name every published spec Browser Use Cloud API, keep its version, link docs and pricing."""
+    spec['info'] = {
+        'title': 'Browser Use Cloud API',
+        'summary': 'Stealth browser infrastructure for AI agents',
+        'description': (
+            'Cloud browsers you connect to over CDP, and agent runs that finish web tasks.'
+            f'{LEGACY[version]} Docs: https://docs.browser-use.com. Pricing: https://browser-use.com/pricing.'
+        ),
+        'version': spec['info']['version'],
+    }
+    spec['externalDocs'] = {
+        'description': f'Browser Use Cloud API v{version} docs',
+        'url': 'https://docs.browser-use.com/cloud/api-v4-overview' if version == 4 else 'https://docs.browser-use.com/cloud/api-v2-overview',
+    }
+    # Keep info and externalDocs at the top, where readers and tools look first.
+    return {'openapi': spec.pop('openapi'), 'info': spec.pop('info'), 'externalDocs': spec.pop('externalDocs'), **spec}
+
+
+def load_local():
+    """Rename the specs already in docs/openapi, for example after `task docs:sync`."""
+    return {v: public_info(json.loads((ROOT / f'docs/openapi/v{v}.json').read_text()), v) for v in (2, 3, 4)}
+
+
+def refresh(local=False):
+    specs = load_local() if local else {}
+    for version in () if local else (2, 3, 4):
         url = f'https://api.browser-use.com/api/v{version}/openapi.json'
         with urlopen(url, timeout=30) as response:
             spec = json.load(response)
         if not spec.get('openapi') or not spec.get('paths'):
             raise ValueError(f'Invalid OpenAPI response from {url}')
-        specs[version] = spec
+        specs[version] = public_info(spec, version)
     # Fetch and parse every version successfully before replacing any local file.
     for version, spec in specs.items():
         for directory, indent in [('docs/openapi', 2), ('docs/cloud/openapi', 4)]:
             (ROOT / directory / f'v{version}.json').write_text(
                 json.dumps(spec, indent=indent, ensure_ascii=True) + '\n'
             )
-        print(f'V{version}: {len(spec["paths"])} paths from production')
+        print(f'V{version}: {len(spec["paths"])} paths from {"docs" if local else "production"}')
 
 
 if __name__ == '__main__':
-    refresh()
+    refresh(local='--local' in sys.argv)

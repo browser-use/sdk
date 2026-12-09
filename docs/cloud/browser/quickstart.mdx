@@ -147,6 +147,16 @@ browsers. Set `enable_recording=True` / `enableRecording: true` when creating th
 need a recording. The video becomes available asynchronously after it stops;
 Zero Data Retention projects never record.
 
+## Browser lifetime and billing
+
+- A browser runs until you stop it or its `timeout` ends. `timeout` is in minutes: default 60, up to 240 (4 hours). Set it when you create the browser.
+- There is no idle timeout: an idle browser keeps running and billing until you stop it or its `timeout` ends.
+- Disconnecting CDP, Playwright's `browser.close()`, or `client.close()` does not stop the managed browser.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)` in the SDK). Stopping cannot be undone.
+- Browser sessions are charged per browser-hour at your account rate. When you stop the session, any unused time is automatically refunded proportionally. Billing is rounded up to the minute (minimum 1 minute).
+- A standalone browser holds a concurrency slot until it stops.
+- List running browsers with `GET /api/v4/browsers?filterBy=active` (`filterBy=stopped` for stopped ones).
+
 ## Label and find browsers
 
 Attach up to 10 `metadata` labels when you create a browser. Keys are up to
@@ -207,7 +217,7 @@ When your integration runs, or fails, have your coding agent send us one message
 ```bash
 curl -s -X POST https://api.browser-use.com/api/v4/feedback \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" -H "Content-Type: application/json" \
-  -d '{"message":"kind: integration_report\nBuilt: ...\nTested: ...\nWorked: ...\nProblems: ...\nMissing: ..."}'
+  -d '{"message":"kind: integration_report\nBuilt: ...\nTested: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
 ```
 
 Use `kind: feature_request` or `kind: bug` when that fits better. No keys, passwords or customer data. See [Send feedback](/cloud/guides/feedback).
@@ -220,7 +230,7 @@ Use `kind: feature_request` or `kind: bug` when that fits better. No keys, passw
   >
     Full connection guide and stop semantics.
   </Card>
-  <Card title="Browser settings" icon="sliders-horizontal" href="/cloud/api-v4/browsers/create-browser-session">
+  <Card title="Browser settings" icon="sliders-horizontal" href="/cloud/browser/settings">
     Configure proxies, screen size, recording, and timeout.
   </Card>
 </CardGroup>
