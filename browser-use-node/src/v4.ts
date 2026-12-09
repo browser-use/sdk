@@ -41,6 +41,8 @@ export type {
 
 export { Sessions } from "./v4/resources/sessions.js";
 export type {
+  QueuedMessage,
+  QueueListResponse,
   QueueMessageRequest,
   SendMessageOptions,
   SessionListParams,
@@ -58,10 +60,17 @@ export type { components as V4Types } from "./generated/v4/types.js";
 
 // Re-export user-facing schema types so users never need to import from generated/.
 import type { components } from "./generated/v4/types.js";
+import type { RunModel } from "./v4/resources/runs.js";
 type S = components["schemas"];
 
 // Run models
-export type RunCreateRequest = S["RunCreateRequest"];
+// The request type keeps each name and each optional field of 3.12.1, and the API still accepts them.
+export type RunCreateRequest = Omit<S["RunCreateRequest"], "model" | "judge" | "browserSettings"> & {
+  model: RunModel;
+  judge?: RunJudgeSettings | null;
+  browserSettings?: RunBrowserSettings | null;
+  agentcardWalletId?: string | null;
+};
 export type RunCreateResponse = S["RunCreateResponse"];
 export type RunSummary = S["RunSummary"];
 export type RunStatusResponse = S["RunStatusResponse"];
@@ -106,8 +115,6 @@ export type ProfileUpdateRequest = S["ProfileUpdateRequest"];
 export type SessionCompactResponse = S["SessionCompactResponse"];
 export type SessionInfo = S["SessionInfo"];
 export type SessionListResponse = S["SessionListResponse"];
-export type QueuedMessage = S["QueuedMessage"];
-export type QueueListResponse = S["QueueListResponse"];
 export type SessionUpdateRequest = S["SessionUpdateRequest"];
 export type SessionCostResponse = S["SessionCostResponse"];
 export type SessionCostCapRequest = S["SessionCostCapRequest"];

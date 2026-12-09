@@ -36,7 +36,7 @@ export class BrowserUse {
     const apiKey = options.auth ? "" : (options.apiKey ?? process.env.BROWSER_USE_API_KEY ?? "");
     if (!apiKey && !options.auth) {
       throw new Error(
-        "No credentials provided. Pass apiKey or auth, or set BROWSER_USE_API_KEY.",
+        "No API key provided. Pass apiKey or set BROWSER_USE_API_KEY. An OAuth client passes auth.",
       );
     }
     this.http = new HttpClient({

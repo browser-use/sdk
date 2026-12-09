@@ -18,6 +18,7 @@ from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient
 from browser_use_sdk.v4 import (
     InlineSecretSource,
     OnePasswordSecretSource,
+    QueuedMessage,
     QueueMessageRequest,
     RunBrowserSettings,
     RunJudgeSettings,
@@ -671,9 +672,13 @@ def test_names_of_3_12_1_still_work() -> None:
     message = QueueMessageRequest(text="hi", interrupt=True)
     assert (message.text, message.interrupt, message.attached_file_ids) == ("hi", True, None)
     assert QueueMessageRequest(confirmInputId=7).confirm_input_id == 7
-    with pytest.raises(AttributeError):
-        message.no_such_field
+    message.text = "changed"
+    assert message.model_dump(by_alias=True, exclude_none=True) == {"text": "changed", "interrupt": True}
+    with pytest.raises(ValueError):
+        QueueMessageRequest()
     assert RunModel.deepseek_v4_flash_vision.value == "deepseek-v4-flash-vision"
+    saved = {key: value for key, value in _queued_message().items() if key != "needsConfirmation"}
+    assert QueuedMessage.model_validate(saved).needs_confirmation is False
 
 
 def test_sessions_queue_list() -> None:

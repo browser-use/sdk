@@ -1,8 +1,10 @@
 import { expectTypeOf, test } from "vitest";
 import type {
+  QueuedMessage,
   QueueMessageRequest,
   RunBrowserSettings,
   RunCreateBody,
+  RunCreateRequest,
   RunJudgeSettings,
   RunModel,
   SessionShareInfo,
@@ -31,6 +33,16 @@ test("run bodies, model ids, and share reads written for 3.12.1 still compile", 
   expectTypeOf<{ context: string }>().toMatchTypeOf<RunJudgeSettings>();
   expectTypeOf<"deepseek-v4-flash-vision">().toMatchTypeOf<RunModel>();
   expectTypeOf<{}>().toMatchTypeOf<Pick<RunBrowserSettings, "solveCaptchas">>();
+  const request: RunCreateRequest = {
+    task: "Find pricing",
+    agentmail: false,
+    model: "deepseek-v4-flash-vision",
+    judge: { context: "Prices are in USD" },
+    browserSettings: { proxyCountryCode: "us" },
+    agentcardWalletId: null,
+  };
+  void request;
+  expectTypeOf<{}>().toMatchTypeOf<Pick<QueuedMessage, "needsConfirmation">>();
   expectTypeOf<SessionShareInfo["shareUrl"]>().toEqualTypeOf<string>();
   expectTypeOf<SessionShareInfo["shareToken"]>().toEqualTypeOf<string>();
 });

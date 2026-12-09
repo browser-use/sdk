@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    AttachedFileIds,
     QueuedMessage,
     QueueListResponse,
-    QueueMessageRequest as _QueueMessageRequest,
     SessionCompactResponse,
     SessionCostCapResponse,
     SessionCostResponse,
@@ -20,15 +22,21 @@ if TYPE_CHECKING:
     from uuid import UUID
 
 
-class QueueMessageRequest(_QueueMessageRequest):
-    """Body of a queued message, with the fields of either form as attributes."""
+class QueueMessageRequest(BaseModel):
+    """Body of a queued message: a text, or the ID of a pending instruction to confirm."""
 
-    def __getattr__(self, name: str) -> Any:
-        # Code written for 3.12.1 reads the fields on the request, and the generated model keeps them on `root`.
-        root = self.__dict__.get("root")
-        if root is not None and name in type(root).model_fields:
-            return getattr(root, name)
-        return super().__getattr__(name)  # type: ignore[misc]
+    # The generated model is a union of 2 forms, and this model keeps the constructor and the fields of 3.12.1.
+    model_config = ConfigDict(extra="forbid")
+    text: str | None = Field(default=None, min_length=1)
+    interrupt: bool | None = False
+    attached_file_ids: AttachedFileIds | None = Field(default=None, alias="attachedFileIds")
+    confirm_input_id: int | None = Field(default=None, alias="confirmInputId", ge=1, le=2147483647)
+
+    @model_validator(mode="after")
+    def _text_or_confirmation(self) -> QueueMessageRequest:
+        if self.text is None and self.confirm_input_id is None:
+            raise ValueError("text or confirmInputId is required")
+        return self
 
 
 def _build_message_body(

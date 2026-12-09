@@ -5,8 +5,11 @@ type SessionCompactResponse = components["schemas"]["SessionCompactResponse"];
 type SessionInfo = components["schemas"]["SessionInfo"];
 type SessionListResponse = components["schemas"]["SessionListResponse"];
 type QueueMessageSchema = components["schemas"]["QueueMessageRequest"];
-type QueuedMessage = components["schemas"]["QueuedMessage"];
-type QueueListResponse = components["schemas"]["QueueListResponse"];
+type QueuedMessageSchema = components["schemas"]["QueuedMessage"];
+/** A queued message; the API always sends `needsConfirmation`, and an object written for 3.12.1 has no such field. */
+export type QueuedMessage = Omit<QueuedMessageSchema, "needsConfirmation"> &
+  Partial<Pick<QueuedMessageSchema, "needsConfirmation">>;
+export type QueueListResponse = Omit<components["schemas"]["QueueListResponse"], "queue"> & { queue: QueuedMessage[] };
 type SessionUpdateRequest = components["schemas"]["SessionUpdateRequest"];
 type SessionCostResponse = components["schemas"]["SessionCostResponse"];
 type SessionCostCapRequest = components["schemas"]["SessionCostCapRequest"];

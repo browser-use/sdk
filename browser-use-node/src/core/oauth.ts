@@ -62,7 +62,9 @@ export class OAuthClientCredentials implements TokenProvider {
     const body = (await response.json().catch(() => undefined)) as Record<string, unknown> | undefined;
     if (!response.ok || typeof body?.access_token !== "string" || typeof body.expires_in !== "number") {
       const reason = [body?.error, body?.error_description].filter((part) => typeof part === "string").join(": ");
-      throw new BrowserUseError(response.status, `OAuth token request failed: ${reason || `HTTP ${response.status}`}`, body);
+      // A 200 answer with a missing field can hold a token, so the error keeps only the body of a refusal.
+      const detail = response.ok ? undefined : body;
+      throw new BrowserUseError(response.status, `OAuth token request failed: ${reason || `HTTP ${response.status}`}`, detail);
     }
     this.accessToken = body.access_token;
     this.refreshAt = Date.now() + body.expires_in * 1000 - REFRESH_BEFORE_END_MS;

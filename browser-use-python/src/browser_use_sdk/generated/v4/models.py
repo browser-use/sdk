@@ -832,7 +832,7 @@ class QueuedMessage(BaseModel):
     )
     created_at: AwareDatetime = Field(..., alias='createdAt', title='Createdat')
     needs_confirmation: bool = Field(
-        ...,
+        False,
         alias='needsConfirmation',
         description='This pending instruction is held until explicitly reviewed and authorized for a new execution.',
     )

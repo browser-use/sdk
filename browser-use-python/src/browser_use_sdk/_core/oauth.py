@@ -117,7 +117,9 @@ class OAuthClientCredentials(httpx.Auth):
         if not response.is_success or not isinstance(token, str) or not isinstance(life, (int, float)):
             parts = [fields.get("error"), fields.get("error_description")]
             reason = ": ".join(part for part in parts if isinstance(part, str)) or f"HTTP {response.status_code}"
-            raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", body)
+            # A 200 answer with a missing field can hold a token, so the error keeps only the body of a refusal.
+            detail = None if response.is_success else body
+            raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", detail)
         self._token = token
         self._refresh_at = time.time() + life - _REFRESH_BEFORE_END_SECONDS
 
