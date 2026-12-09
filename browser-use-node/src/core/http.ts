@@ -57,8 +57,8 @@ async function sleep(delay: number, signal?: AbortSignal): Promise<void> {
 /** Gives the bearer token of each request, such as an OAuth 2.0 access token. */
 export interface TokenProvider {
   token(): Promise<string>;
-  /** Drop a cached token after the API refused it with 401. */
-  invalidate?(): void;
+  /** Drop the cached token when it is this one, after the API refused it with 401. */
+  invalidate?(token: string): void;
 }
 
 export interface HttpClientOptions {
@@ -142,9 +142,11 @@ export class HttpClient {
     if (this.useApiKeyHeader) {
       headers["X-Browser-Use-API-Key"] = this.#apiKey;
     }
+    let bearer: string | undefined;
     if (this.auth) {
       options?.signal?.throwIfAborted();
-      headers.Authorization = `Bearer ${await this.auth.token()}`;
+      bearer = await this.auth.token();
+      headers.Authorization = `Bearer ${bearer}`;
     }
     // FormData bodies are sent as-is so fetch sets the multipart boundary.
     const isForm = typeof FormData !== "undefined" && options?.body instanceof FormData;
@@ -239,8 +241,8 @@ export class HttpClient {
           continue;
         }
 
-        // A refused token does not come back from the cache, so the next call asks for a new one.
-        if (response.status === 401) this.auth?.invalidate?.();
+        // A refused token leaves the cache, and a late 401 for an older token keeps the newer one.
+        if (response.status === 401 && bearer !== undefined) this.auth?.invalidate?.(bearer);
 
         let errorBody: unknown;
         try {

@@ -44,9 +44,9 @@ export class OAuthClientCredentials implements TokenProvider {
     this.issuer = issuer;
   }
 
-  /** Drop the cached access token, so that the next request gets a new one. */
-  invalidate(): void {
-    this.#accessToken = undefined;
+  /** Drop the cached access token when it is the refused one, so that the next request gets a new one. */
+  invalidate(token: string): void {
+    if (token === this.#accessToken) this.#accessToken = undefined;
   }
 
   /** Return a valid access token, from the cache when it has more than 60 seconds left. */

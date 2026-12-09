@@ -173,6 +173,26 @@ def test_asks_for_a_new_token_after_the_api_refuses_the_cached_one() -> None:
 
     sent = [headers["Authorization"] for headers in endpoint.api_headers]
     assert sent == ["Bearer token-1", "Bearer token-2"]
+    assert "token-2" not in repr(vars(auth))
+
+
+def test_a_late_401_for_an_older_token_keeps_the_newer_one() -> None:
+    endpoint = _Endpoint()
+    auth = OAuthClientCredentials(CLIENT_ID, _pem(_EC), issuer=ISSUER)
+    with _client(auth, endpoint) as client:
+        client.get("https://api.example.com/a")
+    late = auth.sync_auth_flow(httpx.Request("GET", "https://api.example.com/a"))
+    request = next(late)
+    with _client(auth, lambda _: httpx.Response(401)) as refused:
+        refused.get("https://api.example.com/a")
+    with _client(auth, endpoint) as client:
+        client.get("https://api.example.com/a")
+
+    with pytest.raises(StopIteration):
+        late.send(httpx.Response(401, request=request))
+
+    assert len(endpoint.forms) == 2
+    assert not auth._stale()
 
 
 def test_refuses_an_issuer_and_an_api_url_that_would_send_a_token_in_clear_text() -> None:

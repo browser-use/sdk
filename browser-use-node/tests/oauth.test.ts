@@ -141,14 +141,16 @@ describe("OAuthClientCredentials", () => {
       tokens.push((init.headers as Record<string, string>).Authorization);
       return tokens.length === 1 ? Response.json({ detail: "Invalid token" }, { status: 401 }) : Response.json({});
     });
-    const client = new BrowserUse({
-      auth: new OAuthClientCredentials({ clientId: CLIENT_ID, privateKey: pem(ec.privateKey), issuer: ISSUER }),
-    });
+    const auth = new OAuthClientCredentials({ clientId: CLIENT_ID, privateKey: pem(ec.privateKey), issuer: ISSUER });
+    const client = new BrowserUse({ auth });
 
     await expect(client.browsers.list()).rejects.toMatchObject({ statusCode: 401 });
     await client.browsers.list();
+    // A late 401 for the first token keeps the second one.
+    auth.invalidate("token-1");
+    await client.browsers.list();
 
-    expect(tokens).toEqual(["Bearer token-1", "Bearer token-2"]);
+    expect(tokens).toEqual(["Bearer token-1", "Bearer token-2", "Bearer token-2"]);
   });
 
   it("refuses an issuer and an API URL that would send a token in clear text", () => {

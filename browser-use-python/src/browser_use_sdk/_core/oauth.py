@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+from pydantic import SecretStr
 
 from .errors import BrowserUseError
 
@@ -80,7 +81,8 @@ class OAuthClientCredentials(httpx.Auth):
         self._issuer = issuer.rstrip("/")
         require_https(self._issuer, "issuer")
         self._scope = scope
-        self._token: str | None = None
+        # A SecretStr keeps the token out of a print of the fields, and an empty one means no token.
+        self._token = SecretStr("")
         self._refresh_at = 0.0
         # Concurrent calls share one token request, as in the TypeScript SDK.
         self._thread_lock = threading.Lock()
@@ -101,7 +103,7 @@ class OAuthClientCredentials(httpx.Auth):
         return f"{signing_input}.{_b64url(_sign(self._alg, self._key, signing_input.encode()))}"
 
     def _stale(self) -> bool:
-        return self._token is None or time.time() >= self._refresh_at
+        return not self._token.get_secret_value() or time.time() >= self._refresh_at
 
     def _token_request(self) -> httpx.Request:
         form = {
@@ -131,7 +133,7 @@ class OAuthClientCredentials(httpx.Auth):
             wait = response.headers.get("Retry-After", "").strip()
             retry_after = int(wait) if wait.isascii() and wait.isdigit() else None
             raise BrowserUseError(response.status_code, f"OAuth token request failed: {reason}", detail, retry_after)
-        self._token = token
+        self._token = SecretStr(token)
         self._refresh_at = time.time() + life - _REFRESH_BEFORE_END_SECONDS
 
     def sync_auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
@@ -141,11 +143,12 @@ class OAuthClientCredentials(httpx.Auth):
                 response = yield self._token_request()
                 response.read()
                 self._store(response)
-        request.headers["Authorization"] = f"Bearer {self._token}"
+            sent = self._token
+        request.headers["Authorization"] = f"Bearer {sent.get_secret_value()}"
         response = yield request
-        # A refused token does not come back from the cache, so the next call asks for a new one.
-        if response.status_code == 401:
-            self._token = None
+        # A refused token leaves the cache, and a late 401 for an older token keeps the newer one.
+        if response.status_code == 401 and self._token is sent:
+            self._token = SecretStr("")
 
     async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
         """Add a valid access token to the request, from the cache when it has more than 60 seconds left."""
@@ -159,8 +162,9 @@ class OAuthClientCredentials(httpx.Auth):
                 response = yield self._token_request()
                 await response.aread()
                 self._store(response)
-        request.headers["Authorization"] = f"Bearer {self._token}"
+            sent = self._token
+        request.headers["Authorization"] = f"Bearer {sent.get_secret_value()}"
         response = yield request
-        # A refused token does not come back from the cache, so the next call asks for a new one.
-        if response.status_code == 401:
-            self._token = None
+        # A refused token leaves the cache, and a late 401 for an older token keeps the newer one.
+        if response.status_code == 401 and self._token is sent:
+            self._token = SecretStr("")
