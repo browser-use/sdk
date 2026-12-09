@@ -7445,7 +7445,9 @@ The time limit is only for connecting. An open connection stays open until the
 browser stops, the key ends, or the policy of the key changes.
 
 `browsers.connect()` gets a ticket and returns the WebSocket URL and the
-header for your CDP client. It needs the permission `browsers:connect`.
+header for your CDP client. It needs the permission `browsers:connect`. The
+samples below also need `browsers:create` and `browsers:stop`, so the ready
+set **Read only** cannot run them.
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -7573,7 +7575,7 @@ await client.browsers.stop(first.id);
 ## Live view
 
 A restricted key gets a link to the live view only when it asks for one, and
-the link is short-lived. `browsers.live_link()` needs the permission
+the link lives at most 300 seconds. `browsers.live_link()` needs the permission
 `browsers:connect`.
 
 Live links are not available yet. Until then, each request for a link answers
@@ -8109,7 +8111,7 @@ the browser version, and the event count differ.
 | 7 | The browser refuses a connection with no ticket |
 | 8 and 9 | A ticket that is limited to the range `198.51.100.0/24` does not work from your address |
 | 10 | The script stops its browser |
-| 11 | The audit log has the calls, the refusals, and the browser connections. Repeated events are grouped: the log has the first one and a count. In the EU, the script skips this line: read the log in the dashboard there |
+| 11 | The audit log has the calls, the refusals, and the browser connections. Repeated refusals from one network and repeated polls of one row are grouped: the log has the first one and a count. In the EU, the script skips this line: read the log in the dashboard there |
 
 ## 4. How the calls work
 
@@ -8209,7 +8211,7 @@ TypeScript form, the EU hosts, and the browser connection.
 | You see | Cause and fix |
 |---|---|
 | No **New OAuth client** button | The project is not in the early access, or you are not signed in as an owner of the project |
-| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is more than 30 seconds wrong. The token endpoint has no clock tolerance, so keep the clock in sync with NTP. Run `keygen` again and compare its line with the stored key |
+| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is 30 seconds or more wrong. The token endpoint has no clock tolerance, so keep the clock in sync with NTP. Run `keygen` again and compare its line with the stored key |
 | Line 1: `403` `access_denied` | The client has IP ranges, and your address is not inside them |
 | Line 2 or 4: `403` `insufficient_scope` | The client lacks the permission that the answer names. The owner adds it with the button with 3 dots → **Edit restrictions** |
 | Line 4: `429` | The client or the project has no free browser. Stop a browser, or wait 5 minutes: each test browser stops by itself |
@@ -8696,14 +8698,15 @@ credential cannot add one, so a stolen key cannot send your log somewhere else.
 - The URL is an HTTPS URL of a public host on port 443. A project has at most 10 endpoints.
 - We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
 - You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
-- `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request that is older than 5 minutes, so that a recorded request cannot be sent again.
+- `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request whose timestamp is more than 5 minutes from your clock. This limits the time in which a recorded request can be sent again, and the event `id` drops a repeat inside that time.
 - To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between.
 - Answer with a `2xx` status within 3 seconds.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
 - If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
 - You can filter an endpoint by event type and operation.
 
-Check each request before you use its events:
+Check each request before you use its events. Pass an empty string for a
+header that the request does not have:
 
 ```python Python
 import hashlib
@@ -8712,10 +8715,10 @@ import time
 
 def is_valid(secret: str, timestamp: str, signature: str, raw_body: bytes) -> bool:
     """Check the signature and the age of 1 audit webhook request."""
-    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+    if not (timestamp.isascii() and timestamp.isdigit()) or abs(time.time() - int(timestamp)) > 300:
         return False
     expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected.encode(), signature.encode())
 ```
 
 ## Retention
@@ -8745,7 +8748,7 @@ set-up. It gives the advice first, and then the exact behavior of the product.
 
 | Do this | Why |
 |---|---|
-| Use an [OAuth client](/cloud/guides/oauth-client-credentials) for a server program | The long-lived secret is a private key that never leaves you. A stolen access token ends after 15 minutes |
+| Use an [OAuth client](/cloud/guides/oauth-client-credentials) for a server program | The long-lived secret is a private key that never leaves you. A stolen access token ends after at most 15 minutes |
 | Keep the private key in a secret manager, a KMS, or an HSM | A key in code, in an image, or in a log is a leaked key |
 | Give only the [permissions](/cloud/guides/permissions) that the program calls | A leaked credential can do only that |
 | Leave `audit:read` off for a worker | It shows the audit events of the whole project, also with `own` access |
@@ -8792,7 +8795,7 @@ A pasted public key is the safer choice for most programs. With a JWKS URL, the 
 | Change | Effect on API v4 |
 |---|---|
 | Revoke of a credential or a client | Each access token gets `401` and each open browser connection closes within about 1 second |
-| Removed client key | The tokens of that key get `401` within about 1 second. The second key keeps working |
+| Removed client key | A key that you remove in the dashboard: its tokens get `401` within about 1 second. A key that you remove from your `jwks_uri`: its tokens end at our next successful read, within about 10 minutes, or at once with **Load keys from the JWKS URL again**. The second key keeps working |
 | Removed permission | Within about 1 second, also for a token that is out |
 | Added permission | Only a new token gets it |
 | Changed IP ranges | Within about 1 second, and open browser connections close |
@@ -8805,7 +8808,7 @@ A revoke with **Also stop its running work** also cancels the runs and stops the
 ## Tokens and tickets
 
 - The access token is a bearer token. It is not bound to the client with DPoP or mTLS.
-- An access token lives 15 minutes. You cannot choose a shorter life. Ask for fewer permissions with `scope` to make a token narrower.
+- An access token lives 15 minutes, or less when the client ends sooner. You cannot choose a shorter life. Ask for fewer permissions with `scope` to make a token narrower.
 - The assertion must have an `exp` at most 60 seconds after our time. There is no clock tolerance, so keep the clock of your machine in sync.
 - The token endpoint permits 60 tokens each minute for a client and 600 for a project. A `429` has a `Retry-After` header. Cache the token for its life, as the SDK does.
 
@@ -8815,12 +8818,12 @@ What a stolen secret can do, and what you do:
 |---|---|---|
 | Ticket | Open 1 browser connection within 60 to 300 seconds, from your IP ranges | Stop the browser |
 | Access token | Call the API with the permissions of the token for up to 15 minutes, from your IP ranges | Remove the client key or revoke the client |
-| Private key | Get tokens until you act, from your IP ranges | **Remove** the public key at once, add a new one, and read the audit log |
+| Private key | Get tokens until you act, from your IP ranges | **Remove** the public key at once, add a new one, and read the audit log. With a JWKS URL, see [after a leak](#after-a-leak) |
 | API key | Call the API until you act | **Revoke** the key, and read the audit log |
 
 ## After a leak
 
-1. Revoke the key, or remove the public key of the client, in the dashboard. Tick **Also stop its running work** when you do not trust the work that runs.
+1. Revoke the key, or remove the public key of the client, in the dashboard. For a client with a JWKS URL, remove the key from the URL and click **Load keys from the JWKS URL again**, or revoke the client. Tick **Also stop its running work** when you do not trust the work that runs.
 2. Open Settings → **Audit log** and filter on the credential. Look at `api.request` for calls that you did not make, and at `auth.failed` and `access.denied` for tries.
 3. Stop each browser and cancel each run that you do not know.
 4. Make a new credential with a new key, and set IP ranges on it.
@@ -8828,7 +8831,7 @@ What a stolen secret can do, and what you do:
 
 ## People and roles
 
-- Only a project owner creates or changes a restricted API key and an OAuth client, reads the audit log, and adds an audit webhook endpoint.
+- Only a project owner creates or changes a restricted API key and an OAuth client, reads the audit log in the dashboard, and adds an audit webhook endpoint. A credential with `audit:read` reads the log with the API.
 - A member who is not an owner can revoke a credential and remove a client key. The audit event names the member.
 - A member can create an API key with full access, as before. **Restricted credentials only** on Settings → **Security** turns this off.
 

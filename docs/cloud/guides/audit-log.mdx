@@ -120,14 +120,15 @@ credential cannot add one, so a stolen key cannot send your log somewhere else.
 - The URL is an HTTPS URL of a public host on port 443. A project has at most 10 endpoints.
 - We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
 - You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
-- `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request that is older than 5 minutes, so that a recorded request cannot be sent again.
+- `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request whose timestamp is more than 5 minutes from your clock. This limits the time in which a recorded request can be sent again, and the event `id` drops a repeat inside that time.
 - To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between.
 - Answer with a `2xx` status within 3 seconds.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
 - If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
 - You can filter an endpoint by event type and operation.
 
-Check each request before you use its events:
+Check each request before you use its events. Pass an empty string for a
+header that the request does not have:
 
 ```python Python
 import hashlib
@@ -137,10 +138,10 @@ import time
 
 def is_valid(secret: str, timestamp: str, signature: str, raw_body: bytes) -> bool:
     """Check the signature and the age of 1 audit webhook request."""
-    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+    if not (timestamp.isascii() and timestamp.isdigit()) or abs(time.time() - int(timestamp)) > 300:
         return False
     expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected.encode(), signature.encode())
 ```
 
 ## Retention
