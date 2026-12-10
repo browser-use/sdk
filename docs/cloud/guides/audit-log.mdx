@@ -43,6 +43,7 @@ Good to know:
 ## Read the log
 
 In the dashboard, a project owner opens [Settings → **Audit log**](https://cloud.browser-use.com/settings?tab=audit-log).
+For an EU project, open the same page in the [EU dashboard](https://cloud.eu.browser-use.com).
 The page shows the last 24 hours, and you can choose up to 30 days.
 
 `GET /api/v4/audit-events` returns the events in the order of their write: the `api.*` events
@@ -138,7 +139,7 @@ import time
 
 def is_valid(secret: str, timestamp: str, signature: str, raw_body: bytes) -> bool:
     """Check the signature and the age of 1 audit webhook request."""
-    if not (timestamp.isascii() and timestamp.isdigit()) or abs(time.time() - int(timestamp)) > 300:
+    if not (timestamp.isascii() and timestamp.isdigit() and len(timestamp) <= 12) or abs(time.time() - int(timestamp)) > 300:
         return False
     expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected.encode(), signature.encode())

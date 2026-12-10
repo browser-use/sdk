@@ -5761,7 +5761,7 @@ If your server asks Link for the card on an approved spend request (for example 
 | `POST /api/v4/link/connections/{id}/default` | Makes it the project's default, which `GET /api/v4/stripe-link` and the dashboard use. Connecting a user's wallet never changes the default on its own. |
 | `DELETE /api/v4/link/connections/{id}` | Disconnects it: Link revokes the access, and runs using it lose access on their next payment step. |
 
-A project only ever sees and uses its own connections: ids from another project return `404`. API keys need the matching [permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` for the default, `link:delete`, and `link:pay` for the proxy.
+A project only ever sees and uses its own connections: ids from another project return `404`. API keys need the matching [permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` for the default, `link:delete`, `link:pay` for the proxy, and `link:use` for a run that names a connection.
 
 ## Cards vs Shared Payment Tokens
 
@@ -6376,7 +6376,7 @@ curl -X DELETE "https://api.browser-use.com/api/v4/integrations/gmail" \
 list and disconnect existing connections.
 - Connected apps are not available on the [EU deployment](/cloud/eu-deployment).
 - An API key with chosen [permissions](/cloud/guides/permissions#integrations-and-imessage)
-needs `integrations:read` to list connections and check status,
+needs `integrations:read` to list categories and connections and to check status,
 `integrations:create` to authorize, and `integrations:delete` to disconnect.
 
 ---
@@ -7186,7 +7186,7 @@ three kinds. An API key that you already have keeps working as it does today.
 | What it sends with each call | the key | the key | an access token that lives 15 minutes |
 | API versions | v2, v3, v4 | v4 only | v4 only |
 | MCP server, CLI, proxy endpoint | yes | no | no |
-| [Permissions](/cloud/guides/permissions) | full access, or the ones you choose | only the ones you choose | only the ones you choose |
+| [Permissions](/cloud/guides/permissions) | full access (each permission except `audit:read`), or the ones you choose | only the ones you choose | only the ones you choose |
 | Sees | everything in the project that no restricted credential owns | only what it created (`own`), or the whole project (`project`) | only what it created (`own`), or the whole project (`project`) |
 | IP allow list | no | yes | yes |
 | Its own rate limit and browser limit | no | yes | yes |
@@ -7579,7 +7579,8 @@ the link lives at most 300 seconds. `browsers.live_link()` needs the permission
 `browsers:connect`.
 
 Live links are not available yet. Until then, each request for a link answers
-`409` with the code `live_view_not_available`.
+`409` with the code `live_view_not_available`. The samples below show the
+calls for the time after the release of live links.
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -7632,7 +7633,7 @@ for a new one when you need it.
 default, and after 30 days at most. Set `ttlSeconds` when you create it, and
 read `expiresAt` in the answer. A revoke of the credential ends its share
 links. The key needs `shares:create`. Tick it by name: the ready sets **Read
-only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list`.
+only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list` and 1 existing session.
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -7745,6 +7746,7 @@ refused.
 ```bash
 openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out private-key.pem
 openssl ec -in private-key.pem -pubout -out public-key.pem
+chmod 600 private-key.pem
 ```
 
 Keep `private-key.pem` in your secret manager.
@@ -7809,7 +7811,7 @@ client = BrowserUse(
 
 browser = client.browsers.create()
 connection = client.browsers.connect(browser.id)  # a ticket for your CDP client
-print(connection.url)
+print(connection.url)  # give connection.url and connection.headers to your CDP client, and do not log the headers
 client.browsers.stop(browser.id)
 ```
 ```typescript TypeScript
@@ -7825,7 +7827,7 @@ const client = new BrowserUse({
 
 const browser = await client.browsers.create();
 const connection = await client.browsers.connect(browser.id); // a ticket for your CDP client
-console.log(connection.url);
+console.log(connection.url); // give connection.url and connection.headers to your CDP client, and do not log the headers
 await client.browsers.stop(browser.id);
 ```
 
@@ -7867,7 +7869,8 @@ This is the standard client credentials grant
 `private_key_jwt` client authentication
 ([RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)). An OAuth 2.0 library
 that supports both works, when it sets `aud` to the issuer and does not send
-`typ: JWT`.
+`typ: JWT`. The steps use the US hosts. For the EU, use the EU hosts of the
+[table below](#endpoints) in each place.
 
 **Sign a client assertion**
 A JWT with the header `typ: client-authentication+jwt` and these claims:
@@ -8624,6 +8627,7 @@ Good to know:
 ## Read the log
 
 In the dashboard, a project owner opens [Settings → **Audit log**](https://cloud.browser-use.com/settings?tab=audit-log).
+For an EU project, open the same page in the [EU dashboard](https://cloud.eu.browser-use.com).
 The page shows the last 24 hours, and you can choose up to 30 days.
 
 `GET /api/v4/audit-events` returns the events in the order of their write: the `api.*` events
@@ -8716,7 +8720,7 @@ import time
 
 def is_valid(secret: str, timestamp: str, signature: str, raw_body: bytes) -> bool:
     """Check the signature and the age of 1 audit webhook request."""
-    if not (timestamp.isascii() and timestamp.isdigit()) or abs(time.time() - int(timestamp)) > 300:
+    if not (timestamp.isascii() and timestamp.isdigit() and len(timestamp) <= 12) or abs(time.time() - int(timestamp)) > 300:
         return False
     expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected.encode(), signature.encode())
@@ -8797,7 +8801,7 @@ The times below are the normal case. If an internal write fails, a change can ta
 
 | Change | Effect on API v4 |
 |---|---|
-| Revoke of a credential or a client | Each access token gets `401` and each open browser connection closes within about 1 second |
+| Revoke of a credential or a client | Each call with the key or with an access token gets `401`, and each open browser connection closes, within a few seconds |
 | Removed client key | A key that you remove in the dashboard: its tokens get `401` within about 1 second. A key that you remove from your `jwks_uri`: its tokens end at our next successful read, within about 10 minutes, or at once with **Load keys from the JWKS URL again**. The second key keeps working |
 | Removed permission | Within about 1 second, also for a token that is out |
 | Added permission | Only a new token gets it |
@@ -8826,7 +8830,7 @@ What a stolen secret can do, and what you do:
 
 ## After a leak
 
-1. Revoke the key, or remove the public key of the client, in the dashboard. For a client with a JWKS URL, remove the key from the URL and click **Load keys from the JWKS URL again**, or revoke the client. Tick **Also stop its running work** when you do not trust the work that runs.
+1. Revoke the key, or remove the public key of the client, in the dashboard. For a client with a JWKS URL, remove the key from the URL and click **Load keys from the JWKS URL again**. If you do not trust the host or the DNS name of the URL, revoke the client, because the URL can serve the key again. Tick **Also stop its running work** when you do not trust the work that runs.
 2. Open Settings → **Audit log** and filter on the credential. Look at `api.request` for calls that you did not make, and at `auth.failed` and `access.denied` for tries.
 3. Stop each browser and cancel each run that you do not know.
 4. Make a new credential with a new key, and set IP ranges on it.
@@ -10613,7 +10617,7 @@ X-Browser-Use-API-Key: bu_your_key_here
 
 Get a key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/settings?tab=api-keys&new=1). Keys start with `bu_`.
 
-To limit a key to its own resources, its own permissions, and your IP ranges, or to use OAuth 2.0 with a private key, see [Credentials](/cloud/guides/credentials).
+To limit a key to its own resources, the permissions that you choose, and your IP ranges, or to use OAuth 2.0 with a private key, see [Credentials](/cloud/guides/credentials). An OAuth client sends `Authorization: Bearer <access token>` in place of the API key header.
 
 ## Base URL
 
