@@ -4,6 +4,7 @@ import os
 
 from .._core.http import AsyncHttpClient, SyncHttpClient
 from .._core.oauth import OAuthClientCredentials, require_https
+from .resources.audit_events import AsyncAuditEvents, AuditEvents
 from .resources.browsers import AsyncBrowsers, Browsers
 from .resources.integrations import AsyncIntegrations, Integrations
 from .resources.network_policies import AsyncNetworkPolicies, NetworkPolicies
@@ -47,6 +48,7 @@ class BrowserUse:
             max_retries=max_retries,
             auth=auth,
         )
+        self.audit_events = AuditEvents(self._http)
         self.browsers = Browsers(self._http)
         self.integrations = Integrations(self._http)
         self.network_policies = NetworkPolicies(self._http)
@@ -98,6 +100,7 @@ class AsyncBrowserUse:
             max_retries=max_retries,
             auth=auth,
         )
+        self.audit_events = AsyncAuditEvents(self._http)
         self.browsers = AsyncBrowsers(self._http)
         self.integrations = AsyncIntegrations(self._http)
         self.network_policies = AsyncNetworkPolicies(self._http)

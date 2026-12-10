@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import type { HttpClient } from "../../core/http.js";
-import type { components } from "../../generated/v4/types.js";
+import type { components, operations } from "../../generated/v4/types.js";
 
 type BrowserProxyUpdateRequest = components["schemas"]["BrowserProxyUpdateRequest"];
 type CustomProxy = components["schemas"]["CustomProxy"];
@@ -13,6 +13,17 @@ type BrowserSessionView = components["schemas"]["BrowserSessionView"];
 type BrowserSessionItemView = components["schemas"]["BrowserSessionItemView"];
 type BrowserSessionListResponse = components["schemas"]["BrowserSessionListResponse"];
 type BrowserDownloadListResponse = components["schemas"]["BrowserDownloadListResponse"];
+type BrowserAccessTokenList = components["schemas"]["BrowserAccessTokenList"];
+type BrowserAccessTokenRevoked = components["schemas"]["BrowserAccessTokenRevoked"];
+type AccessEvent = components["schemas"]["BrowserAccessEvent"];
+/** A token or connection event; the schema lists no field of `request` and `connection`, so they are open objects. */
+export type BrowserAccessEvent = Omit<AccessEvent, "request" | "connection"> & {
+  request: Record<string, unknown> | null;
+  connection: Record<string, unknown> | null;
+};
+export type BrowserAccessEventList = Omit<components["schemas"]["BrowserAccessEventList"], "items"> & {
+  items: BrowserAccessEvent[];
+};
 export type CreateBrowserBody = Partial<components["schemas"]["CreateBrowserSessionRequest"]>;
 
 export interface CreateBrowserOptions {
@@ -46,6 +57,11 @@ export interface BrowserLiveLink {
   [key: string]: unknown;
 }
 
+type BrowserFileOperation = operations["create_browser_session_file"];
+export type BrowserUploadUrlBody = BrowserFileOperation["requestBody"]["content"]["application/json"] & Record<string, unknown>;
+/** A presigned form: POST `fields` and then the file as multipart form data to `url`. */
+export type BrowserUploadUrl = BrowserFileOperation["responses"][200]["content"]["application/json"];
+
 /** The part of Playwright's `chromium` object that `connectOverCDP` uses. */
 export interface PlaywrightBrowserType<T> {
   connectOverCDP(url: string, options?: { headers?: Record<string, string> }): Promise<T>;
@@ -58,6 +74,13 @@ export interface BrowserListParams {
   pageNumber?: number;
   filterBy?: components["schemas"]["BrowserSessionStatus"] | null;
   agentSessionId?: string | null;
+}
+
+export interface BrowserAccessEventsParams {
+  /** `nextCursor` of the page before. */
+  cursor?: string;
+  /** Events for each page, from 1 to 100, with a default of 50. */
+  limit?: number;
 }
 
 export interface BrowserDownloadsParams {
@@ -104,6 +127,29 @@ export class Browsers {
     return playwright.connectOverCDP(url, { headers });
   }
 
+  /** List the live access tokens of the browser, with no token value. */
+  accessTokens(sessionId: string): Promise<BrowserAccessTokenList> {
+    return this.http.get<BrowserAccessTokenList>(`/browsers/${sessionId}/access-tokens`);
+  }
+
+  /** Revoke one access token of the browser and close its connections; a viewer token answers 409. */
+  revokeAccessToken(sessionId: string, tokenId: string): Promise<BrowserAccessTokenRevoked> {
+    return this.http.delete<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/${tokenId}`);
+  }
+
+  /** Revoke each access token of the browser and close its connections. */
+  revokeAllAccessTokens(sessionId: string): Promise<BrowserAccessTokenRevoked> {
+    return this.http.post<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/revoke-all`);
+  }
+
+  /** List the token and connection events of the browser, oldest first. */
+  accessEvents(sessionId: string, params?: BrowserAccessEventsParams): Promise<BrowserAccessEventList> {
+    return this.http.get<BrowserAccessEventList>(
+      `/browsers/${sessionId}/access-events`,
+      params as Record<string, unknown>,
+    );
+  }
+
   /** Mint a short-lived link to the live view of the browser. */
   liveLink(sessionId: string, body: BrowserLiveLinkBody = {}): Promise<BrowserLiveLink> {
     return this.http.post<BrowserLiveLink>(`/browsers/${sessionId}/live-links`, body);
@@ -137,6 +183,11 @@ export class Browsers {
     body?: UpdateBrowserProxyBody,
   ): Promise<BrowserProxyView> {
     return this.http.patch<BrowserProxyView>(`/browsers/${sessionId}/proxy`, body);
+  }
+
+  /** Get a presigned form that uploads one file for the browser; the form expires after 120 seconds. */
+  uploadUrl(sessionId: string, body: BrowserUploadUrlBody): Promise<BrowserUploadUrl> {
+    return this.http.post<BrowserUploadUrl>(`/browsers/${sessionId}/files`, body);
   }
 
   /** List files the browser downloaded during the session. */
