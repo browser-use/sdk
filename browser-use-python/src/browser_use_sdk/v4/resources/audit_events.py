@@ -65,7 +65,7 @@ def _time(value: datetime | str | None) -> str | None:
     if not isinstance(value, datetime):
         return value
     # The API reads RFC 3339, so a datetime must have a time zone.
-    if value.tzinfo is None:
+    if value.utcoffset() is None:
         raise ValueError("from_ and to need a datetime with a time zone")
     return value.isoformat()
 

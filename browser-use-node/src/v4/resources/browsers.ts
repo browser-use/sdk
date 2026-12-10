@@ -132,7 +132,7 @@ export class Browsers {
     return this.http.get<BrowserAccessTokenList>(`/browsers/${sessionId}/access-tokens`);
   }
 
-  /** Revoke one access token of the browser and close its connections; a viewer token answers 409, and only `revokeAllAccessTokens` ends it. */
+  /** Revoke one access token of the browser and close its connections; a viewer token answers 409. */
   revokeAccessToken(sessionId: string, tokenId: string): Promise<BrowserAccessTokenRevoked> {
     return this.http.delete<BrowserAccessTokenRevoked>(`/browsers/${sessionId}/access-tokens/${tokenId}`);
   }
