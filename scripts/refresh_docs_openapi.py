@@ -27,6 +27,15 @@ def public_info(spec, version):
     return {'openapi': spec.pop('openapi'), 'info': spec.pop('info'), 'externalDocs': spec.pop('externalDocs'), **spec}
 
 
+def merge(spec, overlay):
+    """Add the overlay to the spec: objects merge, and each other value replaces the old one."""
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(spec.get(key), dict):
+            merge(spec[key], value)
+        else:
+            spec[key] = value
+
+
 def load_local():
     """Rename the specs already in docs/openapi, for example after `task docs:sync`."""
     return {v: public_info(json.loads((ROOT / f'docs/openapi/v{v}.json').read_text()), v) for v in (2, 3, 4)}
@@ -41,6 +50,8 @@ def refresh(local=False):
         if not spec.get('openapi') or not spec.get('paths'):
             raise ValueError(f'Invalid OpenAPI response from {url}')
         specs[version] = public_info(spec, version)
+    # Production leaves the routes of a private beta out of its spec, so the docs add them to V4.
+    merge(specs[4], json.loads((ROOT / 'scripts/docs_openapi_private_beta.json').read_text()))
     # Fetch and parse every version successfully before replacing any local file.
     for version, spec in specs.items():
         for directory, indent in [('docs/openapi', 2), ('docs/cloud/openapi', 4)]:
