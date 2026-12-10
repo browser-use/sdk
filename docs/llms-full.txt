@@ -7234,7 +7234,7 @@ These refuse a restricted API key and an OAuth client. Use an API key there.
 | [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused, today with `503` and `X-Proxy-Error: auth_unavailable`. For a restricted credential this answer is not temporary: do not retry it, and use an API key with no restriction there |
 | Browser Use CLI login with a key | refused |
 | Launch coupon and phone verification endpoints | `403` |
-| Dashboard-only endpoints, such as session history | `403` |
+| Dashboard-only endpoints, such as session history | `403` with the code `credential_not_supported` |
 | A browser connection with an OAuth access token or the API key itself | refused: [connect with a ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) |
 
 The SDKs raise `CredentialNotSupportedError`, a kind of `BrowserUseError`, when
@@ -7736,7 +7736,8 @@ while a run that types saved passwords is active in the project, also when anoth
 credential started that run. Repeat the delete after the run ends.
 
 **Workspaces.** `workspaces.list()` returns the workspaces that the key
-reaches.
+reaches and that a `workspaces.create()` call made. The workspace that a run
+gets by default is not in the list: read its ID in the run.
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -8103,6 +8104,7 @@ print(base64.urlsafe_b64encode(hashlib.sha256(canonical.encode()).digest()).rstr
 
 - The person who controls the host or the DNS name of the `jwks_uri` controls the client: a key that the URL serves can get tokens. For most programs, a pasted public key is the safer choice.
 - Our reader sends `User-Agent: browser-use-fetcher`. It waits 3 seconds at most, reads 64 KB at most, and follows no redirect.
+- The reads come from `3.22.49.207`, `3.23.220.70`, `3.135.85.248`, and `3.148.84.21` in the US, and from `18.159.175.203` in the EU. The addresses can change.
 - The URL must be a public `https` URL on port 443, with 1 or 2 keys.
 
 ## What an access token cannot do
@@ -8734,6 +8736,7 @@ Good to know:
 - The `count` of a summary event includes the first event of its group.
 - Another call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
 - A call with a key that matches no credential belongs to no project, so it is not in your log.
+- A token request that we refuse before we know the client, such as one with `typ: JWT`, has no event.
 - Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
 
 ## Read the log
@@ -8892,10 +8895,13 @@ credential cannot add one, so a stolen key cannot send your log somewhere else.
 - `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request whose timestamp is more than 5 minutes from your clock. This limits the time in which a recorded request can be sent again, and the event `id` drops a repeat inside that time.
 - The HMAC key is the whole secret, with `whsec_`. The signature is hex in lower case, with no prefix.
 - To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between: `any(is_valid(secret, …) for secret in secrets)`.
-- Answer with a `2xx` status within 3 seconds.
+- The request is a `POST` with `Content-Type: application/json`. Answer with a `2xx` status within 3 seconds. Each other status, a redirect, and a timeout count as a failure.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
-- If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
-- You can filter an endpoint by event type and operation.
+- If your endpoint fails, we try again for 24 hours: after 5 seconds, then after a pause that doubles up to 5 minutes. A new try has a new timestamp and a new signature. It starts at the same event, and it can hold more events than the try before.
+- After 24 hours of failures we pause the endpoint and email the project owners. No event is skipped: after an owner chooses **Resume** on the endpoint in the dashboard, it continues at the same event.
+- There is no test delivery. Each change of a credential writes an event, so create a test key to get a first request.
+- You can filter an endpoint by event type and operation when you create it. To change a filter, add a new endpoint and delete the old one.
+- The requests come from `3.22.49.207`, `3.23.220.70`, `3.135.85.248`, and `3.148.84.21` in the US, and from `18.159.175.203` in the EU. The addresses can change, so check the signature of each request and do not trust the address alone.
 
 Check each request before you use its events. Pass an empty string for a
 header that the request does not have:
