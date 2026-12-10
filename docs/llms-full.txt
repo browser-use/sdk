@@ -7231,7 +7231,7 @@ These refuse a restricted API key and an OAuth client. Use an API key there.
 |---|---|
 | API v2 and v3 | `401`, the answer for an unknown key. For an OAuth access token the text is "Missing X-Browser-Use-API-Key header", because v2 and v3 do not accept the token. The browser routes answer `403` with a scope that starts with `v2:` or `v3:`. The credential is not wrong: use API v4 |
 | MCP server | `401` at each tool call |
-| [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused, today with `503` and `X-Proxy-Error: auth_unavailable`. Do not retry it |
+| [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused, today with `503` and `X-Proxy-Error: auth_unavailable`. For a restricted credential this answer is not temporary: do not retry it, and use an API key with no restriction there |
 | Browser Use CLI login with a key | refused |
 | Launch coupon and phone verification endpoints | `403` |
 | Dashboard-only endpoints, such as session history | `403` |
@@ -7865,7 +7865,8 @@ gets a new one 60 seconds before the old one ends. Every SDK call then works
 as it does with a key. This example needs `browsers:create`,
 `browsers:connect`, and `browsers:stop`, and SDK 3.14.0 or later. To get a
 token with fewer permissions than the client has, pass `scope`, such as
-`scope=["browsers:create", "browsers:stop"]`.
+`scope=["browsers:create", "browsers:stop"]` for a program that does not
+connect to the browser.
 
 ```python Python
 # pip install "browser-use-sdk[oauth]"
@@ -8713,7 +8714,7 @@ and we keep it for 400 days on every plan.
 | `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked`, `credential.work_stopped` | A credential or one of its keys changes, or a revoke stops its runs and browsers, with the dashboard user who did it. An OAuth client that reaches its expiry date gets `credential.revoked` with the reason `expired` and no user | every credential |
 | `project.setting.changed` | A security setting of the project changes | the project |
 | `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
-| `api.request`, `api.request.summary` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
+| `api.request`, `api.request.summary` | Each API call that is not refused, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
 | `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
 | `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, a surface that does not accept the credential, or a refused token request | restricted credentials |
 | `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
@@ -9050,7 +9051,7 @@ During an incident we can roll our API back to an earlier build. That build refu
 2. Make a key pair and create the client with these permissions, `own` access, your IP ranges, and limits. Follow [Set up and test OAuth 2.0](/cloud/guides/oauth-setup).
 3. A client with `own` access does not see what the API key created, and the API key does not see what the client creates. Let the old program finish its browsers and runs, or give the client `project` access for the move.
 4. Change the program: pass `auth=OAuthClientCredentials(...)` in Python, or `auth: new OAuthClientCredentials({...})` in TypeScript, in place of the API key, and connect to a browser with `browsers.connect()`. A restricted credential gets no `cdpUrl`. See [Call the API](/cloud/guides/oauth-client-credentials#3-call-the-api) for the samples and the install line.
-5. A restricted credential works on API v4 only. Move each call of API v2 or v3, the MCP server, and the CLI first, or keep an API key for them. On API v2 and v3, a restricted credential gets a `401` with the text of a missing or invalid key.
+5. A restricted credential works on API v4 only. Move each call of API v2 or v3, the MCP server, and the CLI first, or keep an API key for them and for the proxy endpoint. On API v2 and v3, a restricted credential gets a `401` with the text of a missing or invalid key, or a `403` on the browser routes.
 6. Run both for a time. The audit log shows each call of the client. It does not show the calls of an API key with no restriction.
 7. Revoke the API key when the logs of your programs show no use of it for some days. The open key in the dashboard also shows **Last used**.
 8. When each program has moved, turn on **Restricted credentials only**.
