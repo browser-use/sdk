@@ -103,14 +103,22 @@ def test_upload_form_accepts_the_file(client: BrowserUse) -> None:
         client.browsers.stop(browser.id)
 
 
+def test_audit_log_refuses_a_key_with_no_restriction(client: BrowserUse, kind: str) -> None:
+    if kind in RESTRICTED:
+        pytest.skip("a restricted credential can read the audit log")
+    # No wildcard gives the permission audit:read, so a key with no restriction cannot read the audit log.
+    with pytest.raises(BrowserUseError) as refused:
+        client.audit_events.list()
+    assert refused.value.status_code == 403
+
+
 def test_audit_log_by_cursor_and_the_file_of_a_day(env: dict[str, Any], client: BrowserUse, kind: str) -> None:
     if kind not in RESTRICTED:
-        # No wildcard gives the permission audit:read, so a key with no restriction cannot read the audit log.
-        with pytest.raises(BrowserUseError) as refused:
-            client.audit_events.list()
-        assert refused.value.status_code == 403
-        return
+        pytest.skip("a key with no restriction cannot read the audit log")
     credential_id = env[f"{kind}CredentialId"]
+    # Each of these 2 operations writes its own request event, so a second page exists.
+    client.browsers.list()
+    client.profiles.list()
 
     def page(cursor: str | None) -> Any:
         found = client.audit_events.list(credential_id=credential_id, type=["api.request"], limit=1, cursor=cursor)
@@ -119,7 +127,6 @@ def test_audit_log_by_cursor_and_the_file_of_a_day(env: dict[str, Any], client: 
 
     first = page(None)
     assert first.has_more
-    # The earlier tests of this file made request events with this credential, so a second page exists.
     assert page(first.next_cursor).items[0].id != first.items[0].id, "the cursor continues after the first page"
 
     file = client.audit_events.export(env["auditExportDay"])

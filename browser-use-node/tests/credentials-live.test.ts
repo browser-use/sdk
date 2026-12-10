@@ -90,11 +90,13 @@ describe.skipIf(!envPath)("browser flow against a local Go stack", () => {
   it.each(["restrictedKey", "oauthClient"])("reads the audit log by cursor and the file of a day with %s", async (kind) => {
     const client = clientOf(kind);
     const filter = { credentialId: env[`${kind}CredentialId`], type: ["api.request"], limit: 1 };
+    // Each of these 2 operations writes its own request event, so a second page exists.
+    await client.browsers.list();
+    await client.profiles.list();
 
     const first = await client.auditEvents.list(filter);
     expect(first.items).toMatchObject([{ credentialId: filter.credentialId, type: "api.request" }]);
     expect(first.hasMore).toBe(true);
-    // The earlier tests of this file made request events with this credential, so a second page exists.
     const second = await client.auditEvents.list({ ...filter, cursor: first.nextCursor });
     expect(second.items).toMatchObject([{ credentialId: filter.credentialId, type: "api.request" }]);
     expect(second.items[0].id).not.toBe(first.items[0].id);

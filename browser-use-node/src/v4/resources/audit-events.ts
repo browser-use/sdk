@@ -6,7 +6,7 @@ export type AuditEvent = components["schemas"]["AuditEvent"];
 export interface AuditEventListParams {
   /** Events for each page, from 1 to 1000; the default is 100. */
   limit?: number;
-  /** `nextCursor` of the page before; an empty page returns the same cursor, so a poll continues there. */
+  /** `nextCursor` of the page before; a poll continues at the newest `nextCursor`, also after a page with no event. */
   cursor?: string;
   credentialId?: string;
   /** Event types, such as `api.request`; an event of any of them matches. */

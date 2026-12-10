@@ -1,5 +1,6 @@
 import { expectTypeOf, test } from "vitest";
 import type {
+  BrowserAccessEvent,
   QueuedMessage,
   QueueMessageRequest,
   RunBrowserSettings,
@@ -45,4 +46,9 @@ test("run bodies, model ids, and share reads written for 3.12.1 still compile", 
   expectTypeOf<{}>().toMatchTypeOf<Pick<QueuedMessage, "needsConfirmation">>();
   expectTypeOf<SessionShareInfo["shareUrl"]>().toEqualTypeOf<string>();
   expectTypeOf<SessionShareInfo["shareToken"]>().toEqualTypeOf<string>();
+});
+
+test("access events accept the request and connection fields that the API sends", () => {
+  expectTypeOf<{ protocol: string; count: number }>().toMatchTypeOf<NonNullable<BrowserAccessEvent["connection"]>>();
+  expectTypeOf<{ id: string; ip: string }>().toMatchTypeOf<NonNullable<BrowserAccessEvent["request"]>>();
 });

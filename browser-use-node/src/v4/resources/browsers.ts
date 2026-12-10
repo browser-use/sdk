@@ -15,7 +15,15 @@ type BrowserSessionListResponse = components["schemas"]["BrowserSessionListRespo
 type BrowserDownloadListResponse = components["schemas"]["BrowserDownloadListResponse"];
 type BrowserAccessTokenList = components["schemas"]["BrowserAccessTokenList"];
 type BrowserAccessTokenRevoked = components["schemas"]["BrowserAccessTokenRevoked"];
-type BrowserAccessEventList = components["schemas"]["BrowserAccessEventList"];
+type AccessEvent = components["schemas"]["BrowserAccessEvent"];
+/** A token or connection event; the schema lists no field of `request` and `connection`, so they are open objects. */
+export type BrowserAccessEvent = Omit<AccessEvent, "request" | "connection"> & {
+  request: Record<string, unknown> | null;
+  connection: Record<string, unknown> | null;
+};
+export type BrowserAccessEventList = Omit<components["schemas"]["BrowserAccessEventList"], "items"> & {
+  items: BrowserAccessEvent[];
+};
 export type CreateBrowserBody = Partial<components["schemas"]["CreateBrowserSessionRequest"]>;
 
 export interface CreateBrowserOptions {

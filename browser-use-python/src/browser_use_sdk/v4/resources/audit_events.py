@@ -36,7 +36,7 @@ class AuditEvent(BaseModel):
 
 
 class AuditEventListResponse(BaseModel):
-    """One page of audit events; an empty page returns the cursor of the request, so a poll continues there."""
+    """One page of audit events; a poll continues at the newest ``next_cursor``, also after a page with no event."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -55,6 +55,10 @@ class AuditExport(BaseModel):
     expires_in_seconds: int = Field(alias="expiresInSeconds")
     row_count: int = Field(alias="rowCount")
     sha256: str
+
+
+def _day(value: date | str) -> str:
+    return str(value.date() if isinstance(value, datetime) else value)
 
 
 def _time(value: datetime | str | None) -> str | None:
@@ -104,7 +108,7 @@ class AuditEvents:
     def export(self, day: date | str) -> AuditExport:
         """Get a signed URL of the audit file of one day (``YYYY-MM-DD``); needs the permission ``audit:read``."""
         return AuditExport.model_validate(
-            self._http.request("GET", "/audit-events/exports", params={"day": str(day)})
+            self._http.request("GET", "/audit-events/exports", params={"day": _day(day)})
         )
 
 
@@ -132,5 +136,5 @@ class AsyncAuditEvents:
     async def export(self, day: date | str) -> AuditExport:
         """Get a signed URL of the audit file of one day (``YYYY-MM-DD``); needs the permission ``audit:read``."""
         return AuditExport.model_validate(
-            await self._http.request("GET", "/audit-events/exports", params={"day": str(day)})
+            await self._http.request("GET", "/audit-events/exports", params={"day": _day(day)})
         )

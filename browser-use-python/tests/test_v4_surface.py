@@ -470,7 +470,8 @@ _ACCESS_EVENT = {
         ),
         pytest.param(
             lambda c: c.audit_events.list(
-                limit=2, credential_id=SESSION_ID, type=["api.request"], from_=datetime(2026, 1, 1, tzinfo=timezone.utc)
+                limit=2, cursor="7." + SESSION_ID, credential_id=SESSION_ID, type=["api.request"],
+                from_=datetime(2026, 1, 1, tzinfo=timezone.utc), to=datetime(2026, 1, 2, tzinfo=timezone.utc),
             ),
             {"items": [_AUDIT_EVENT], "nextCursor": "7." + SESSION_ID, "hasMore": True},
             (
@@ -478,15 +479,15 @@ _ACCESS_EVENT = {
                 "/audit-events",
                 None,
                 {
-                    "limit": 2, "cursor": None, "credentialId": SESSION_ID, "type": ["api.request"],
-                    "from": "2026-01-01T00:00:00+00:00", "to": None,
+                    "limit": 2, "cursor": "7." + SESSION_ID, "credentialId": SESSION_ID, "type": ["api.request"],
+                    "from": "2026-01-01T00:00:00+00:00", "to": "2026-01-02T00:00:00+00:00",
                 },
             ),
             AuditEventListResponse,
             id="audit-events-list",
         ),
         pytest.param(
-            lambda c: c.audit_events.export(date(2026, 1, 1)),
+            lambda c: c.audit_events.export(datetime(2026, 1, 1, 12, tzinfo=timezone.utc)),
             {"day": "2026-01-01", "url": "https://s3.example.com/f", "expiresInSeconds": 300, "rowCount": 1, "sha256": "ab"},
             ("GET", "/audit-events/exports", None, {"day": "2026-01-01"}),
             AuditExport,
