@@ -4205,14 +4205,12 @@ in the body, the URL, or a header: `403` with
 Results on a test browser with a rule for `httpbingo.org`, which returns its
 request in the answer:
 
-| Request | Rule | The site got |
-| --- | --- | --- |
-| `POST /anything`, token in a JSON body | `{"host": "httpbingo.org"}` | The value |
-| `GET /anything`, token in the header `X-Api-Key` | `{"host": "httpbingo.org"}` | The value |
-| `GET /anything?key=<token>` | `{"host": "httpbingo.org"}` | The token |
-| `GET /anything/login?key=<token>` | `{"host": "httpbingo.org", "path": "/anything/login"}` | The value |
-| `POST /anything/other`, token in a JSON body | `{"host": "httpbingo.org", "path": "/anything/login"}` | Nothing. The relay answered `403`. |
-| `POST https://postman-echo.com/post`, token in a JSON body | `{"host": "httpbingo.org"}` | The token |
+- `POST /anything`, token in a JSON body, with the rule `{"host": "httpbingo.org"}`: the site got the value.
+- `GET /anything`, token in the header `X-Api-Key`, with the rule `{"host": "httpbingo.org"}`: the site got the value.
+- `GET /anything?key=<token>`, with the rule `{"host": "httpbingo.org"}`: the site got the token.
+- `GET /anything/login?key=<token>`, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got the value.
+- `POST /anything/other`, token in a JSON body, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got nothing, because the relay answered `403`.
+- `POST https://postman-echo.com/post`, token in a JSON body, with the rule `{"host": "httpbingo.org"}`: the site got the token.
 
 ## Value rules
 
@@ -4269,21 +4267,45 @@ can offer a login that the person saved on that page for another request.
 
 ## Errors
 
-| Status | When | What to do |
-| --- | --- | --- |
-| `404` on `/api/v4/secret-requests` | Your project is not in the beta. | Ask Browser Use to add the project. |
-| `404` `Secret request not found` | The ID is not a request of your project. | Check the ID and the API key. |
-| `403` `Secure tokens are not available for Zero Data Retention projects.` | The project has Zero Data Retention. | Use a project without it, or remove `category` and `secretRequests`. |
-| `409` `the browser already has secrets or an open secret request` | A secret request with `browserId` names a browser that has secrets or a pending request. | Start a new browser, or wait for the open request. |
-| `422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use` | The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. | Start a new standalone browser without `customProxy`. |
-| `422` `each secret request must be a submitted request of this project that no run and no browser used` | An ID in `secretRequests` is pending, expired, used, unknown, or has a `browserId`. | Wait for the status `submitted`, or create a new request. |
-| `422` `a binding with category cannot be used with customProxy or externalBrowser` | The request also has `customProxy` or `externalBrowser`. | Remove one of the two. The same rule applies to `secretRequests`. |
-| `422` `a binding with category needs an inline source` | A 1Password source has a `category`. | Use an inline source, or remove `category`. |
-| `422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix` | A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. | See [swap rules](#swap-rules). |
-| `422` `Input should be 'token', 'email' or 'username'` | The category is not open, such as `card.number`. | Use one of the three categories. |
-| `422` `secret value needs more letters or digits for a token` | A `token` value is too short. | Use the category `username` for a short user name. A short password cannot be a secure token. |
-| `422` `secret value looks like a card number` | The value has 13 to 19 digits and a valid check digit. | Cards are not open yet. |
-| `422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secretRequests` as an unknown field | Your project is not in the beta. | Ask Browser Use to add the project. |
+- **`404` on `/api/v4/secret-requests`**
+
+Your project is not in the beta. Ask Browser Use to add the project.
+- **`404` `Secret request not found`**
+
+The ID is not a request of your project. Check the ID and the API key.
+- **`403` `Secure tokens are not available for Zero Data Retention projects.`**
+
+The project has Zero Data Retention. Use a project without it, or remove `category` and `secretRequests`.
+- **`409` `the browser already has secrets or an open secret request`**
+
+A secret request with `browserId` names a browser that has secrets or a pending request. Start a new browser, or wait for the open request.
+- **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
+
+The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. Start a new standalone browser without `customProxy`.
+- **`422` `each secret request must be a submitted request of this project that no run and no browser used`**
+
+An ID in `secretRequests` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new request.
+- **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
+
+The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secretRequests`.
+- **`422` `a binding with category needs an inline source`**
+
+A 1Password source has a `category`. Use an inline source, or remove `category`.
+- **`422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix`**
+
+A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. See [swap rules](#swap-rules).
+- **`422` `Input should be 'token', 'email' or 'username'`**
+
+The category is not open, such as `card.number`. Use one of the three categories.
+- **`422` `secret value needs more letters or digits for a token`**
+
+A `token` value is too short. Use the category `username` for a short user name. A short password cannot be a secure token.
+- **`422` `secret value looks like a card number`**
+
+The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
+- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secretRequests` as an unknown field**
+
+Your project is not in the beta. Ask Browser Use to add the project.
 
 Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
 `secretRequests`, as it ignores each unknown field. The answer then has no
@@ -4294,13 +4316,11 @@ The secure page shows its own short texts to the person, for example
 
 Errors in the browser, on a request to a rule host:
 
-| Answer | Meaning |
-| --- | --- |
-| `403` with `X-Proxy-Error: secure_tokens_path_not_allowed` | No rule of the secret allows this path. |
-| `403` with `X-Proxy-Error: secure_tokens_token_expired` | The `ttl` of the secret ended, or the browser no longer holds the secret. |
-| `403` with `X-Proxy-Error: secure_tokens_too_many_tokens` | The request holds more than 16 tokens. |
-| `403` with `X-Proxy-Error: secure_tokens_header_not_supported` | A header holds the token of a value with a character outside ASCII. |
-| A refusal with `secure_tokens_content_type_not_supported` or `secure_tokens_body_too_large` | The body with the token has a type that the relay does not read, or it is above 64 KiB. The request fails in the browser. |
+- `403` with `X-Proxy-Error: secure_tokens_path_not_allowed`: no rule of the secret allows this path.
+- `403` with `X-Proxy-Error: secure_tokens_token_expired`: the `ttl` of the secret ended, or the browser no longer holds the secret.
+- `403` with `X-Proxy-Error: secure_tokens_too_many_tokens`: the request holds more than 16 tokens.
+- `403` with `X-Proxy-Error: secure_tokens_header_not_supported`: a header holds the token of a value with a character outside ASCII.
+- A refusal with `secure_tokens_content_type_not_supported` or `secure_tokens_body_too_large`: the body with the token has a type that the relay does not read, or it is above 64 KiB. The request fails in the browser.
 
 ## Permissions of a restricted key
 
