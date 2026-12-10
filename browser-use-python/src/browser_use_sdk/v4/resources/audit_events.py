@@ -62,7 +62,12 @@ def _day(value: date | str) -> str:
 
 
 def _time(value: datetime | str | None) -> str | None:
-    return value.isoformat() if isinstance(value, datetime) else value
+    if not isinstance(value, datetime):
+        return value
+    # The API reads RFC 3339, so a datetime must have a time zone.
+    if value.tzinfo is None:
+        raise ValueError("from_ and to need a datetime with a time zone")
+    return value.isoformat()
 
 
 def _list_params(
@@ -78,7 +83,6 @@ def _list_params(
         "cursor": cursor,
         "credentialId": str(credential_id) if credential_id is not None else None,
         "type": type,
-        # The API reads RFC 3339, so a datetime must have a time zone.
         "from": _time(from_),
         "to": _time(to),
     }

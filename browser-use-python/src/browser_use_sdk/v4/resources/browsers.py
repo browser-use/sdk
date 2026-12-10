@@ -240,7 +240,7 @@ class Browsers:
         )
 
     def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
-        """Revoke one access token of the browser and close its connections."""
+        """Revoke one access token of the browser and close its connections; a viewer token answers 409, and only ``revoke_all_access_tokens`` ends it."""
         return BrowserAccessTokenRevoked.model_validate(
             self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
         )
@@ -450,7 +450,7 @@ class AsyncBrowsers:
         )
 
     async def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
-        """Revoke one access token of the browser and close its connections."""
+        """Revoke one access token of the browser and close its connections; a viewer token answers 409, and only ``revoke_all_access_tokens`` ends it."""
         return BrowserAccessTokenRevoked.model_validate(
             await self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
         )

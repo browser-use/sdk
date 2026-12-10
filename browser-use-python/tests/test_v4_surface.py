@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 import pytest
@@ -34,6 +34,7 @@ from browser_use_sdk.v4 import (
     WorkspaceListResponse,
 )
 from browser_use_sdk.v4 import client as client_module
+from browser_use_sdk.v4.resources.audit_events import AuditEvents
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
 from browser_use_sdk.v4.resources.integrations import Integrations
 from browser_use_sdk.v4.resources.profiles import Profiles
@@ -515,3 +516,11 @@ def test_v4_client_requests(
 
     assert http.calls == [expected_call]
     assert result == (model.model_validate(response) if model else None)
+
+
+@pytest.mark.parametrize("field", ["from_", "to"])
+def test_audit_events_list_refuses_a_datetime_with_no_time_zone_before_the_request(field: str) -> None:
+    http = FakeSyncHttp([])
+    with pytest.raises(ValueError, match="time zone"):
+        AuditEvents(http).list(**{field: datetime(2026, 1, 1)})  # type: ignore[arg-type]
+    assert http.calls == [], f"got {http.calls}, expected no request"
