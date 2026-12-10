@@ -1,0 +1,83 @@
+---
+title: API keys
+description: "Create an API key, choose its permissions, and handle expiry, rotation, and revoke."
+icon: "key"
+---
+
+<Note>
+  Restricted API keys, OAuth clients, the key form with named permissions and
+  an end date, and the audit log are in early access for selected projects. A
+  project that is not selected sees no change: its API keys and its key form
+  work as before.
+</Note>
+
+An API key is the simplest credential. It works on every API version, the MCP
+server, the CLI, and the proxy endpoint. Send it in the
+`X-Browser-Use-API-Key` header.
+
+Not sure this is the right kind? See [which one for me](/cloud/guides/credentials#which-one-for-me).
+
+## Create a key
+
+Open [Settings → API Keys](https://cloud.browser-use.com/settings?tab=api-keys&new=1)
+and create a new key.
+
+- The switch **Full access** is on by default.
+- Turn the switch off to choose a [ready set](/cloud/guides/permissions#ready-sets), or to tick each permission yourself. Each checkbox has one sentence that says what it permits. See the [permission list](/cloud/guides/permissions).
+- With the switch off, **Limit this key** makes a [restricted API key](/cloud/guides/restricted-api-keys) instead.
+
+You see the key one time. Store it in a secret manager.
+
+A new key has the form `bu_<region>_<random part>_<checksum>`, where the region
+is `us` or `eu`. Older keys have a shorter form and stay valid. Do not check
+the form of a key in your code.
+
+## Expiry
+
+- Each new key that you create in the dashboard has an end date. The default is 90 days, and the longest is 1 year.
+- A key that you created before this rule keeps its state. If it had no end date, it still has none.
+- Project owners get an email 14 days and 3 days before a key ends. The email names the schedules that stop with the key.
+- After the end date the API answers `401`.
+
+A schedule runs with the credential that created it. When the last key of that
+credential ends, its schedules stop. Rotate the key before the end date to keep
+them running.
+
+## Rotate a key
+
+Rotation replaces a key with no downtime. A project owner does it in the
+dashboard: open the key and choose **Rotate**.
+
+1. You get a second key for the same credential.
+2. Both keys work during the overlap. The default overlap is 24 hours, and the longest is 7 days.
+3. Move your program to the new key.
+4. The old key ends when the overlap ends. Rotation never gives the old key more life than it had.
+
+Good to know:
+
+- The new key has the same permissions as the old one.
+- Schedules and queued messages of the old key move to the new key.
+- Browser connections that the old key opened close when the old key ends. Connect again with the new key.
+- A credential has at most 2 live keys, so finish one rotation before you start the next. A credential rotates at most 5 times each hour.
+- A key cannot rotate itself. Only a signed-in project owner can, with MFA when the project enforces it.
+- Project owners get an email for each rotation.
+
+## Revoke
+
+There are two actions in the dashboard.
+
+| Action | What ends |
+|---|---|
+| **Revoke** on a key | That one key and the browser connections that it opened. A second key of the same credential keeps working. For a restricted API key, schedules that this key created pause, and messages that it queued are cancelled |
+| **Revoke the credential** | Every key of the credential and each browser connection that they opened |
+
+Both offer **Also stop its running work**. With it, the revoke also cancels the running
+runs and stops the running browsers. Without it, work that already runs
+continues to its end, and no new work starts.
+
+A revoke reaches API v4 within a few seconds. API v2 and v3 can accept a
+revoked key for up to 6 minutes.
+
+When you revoke an API key that has no restriction, its schedules are not
+paused and its queued messages are not cancelled: each schedule turns off at
+its next run time and starts no run. Delete or move those schedules first.
