@@ -51,7 +51,11 @@ def refresh(local=False):
             raise ValueError(f'Invalid OpenAPI response from {url}')
         specs[version] = public_info(spec, version)
     # Production leaves the routes of a private beta out of its spec, so the docs add them to V4.
-    merge(specs[4], json.loads((ROOT / 'scripts/docs_openapi_private_beta.json').read_text()))
+    overlay = json.loads((ROOT / 'scripts/docs_openapi_private_beta.json').read_text())
+    # An overlay schema without a type extends a schema of production, which must still exist.
+    if gone := [name for name, schema in overlay['components']['schemas'].items() if 'type' not in schema and name not in specs[4]['components']['schemas']]:
+        raise ValueError(f'The overlay extends schemas that production no longer has: {gone}')
+    merge(specs[4], overlay)
     # Fetch and parse every version successfully before replacing any local file.
     for version, spec in specs.items():
         for directory, indent in [('docs/openapi', 2), ('docs/cloud/openapi', 4)]:
