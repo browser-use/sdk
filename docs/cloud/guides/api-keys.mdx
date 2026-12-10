@@ -32,6 +32,26 @@ A new key has the form `bu_<region>_<random part>_<checksum>`, where the region
 is `us` or `eu`. Older keys have a shorter form and stay valid. Do not check
 the form of a key in your code.
 
+## Check that it works
+
+List the browsers of the project. The call starts nothing and costs nothing.
+It needs the permission `browsers:list`.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+| Output | Meaning |
+|---|---|
+| `200` | The key works |
+| `401` | The key is wrong, expired, or revoked. Remove `-o /dev/null` to read the reason in `detail` |
+| `403` | The key works, and it lacks `browsers:list`. `detail` names the permission. For a restricted key, the address can also be outside its IP ranges: `code` says which |
+
+For an EU project, use a key of that project and call
+`https://api.eu.browser-use.com/api/v4/browsers`. Each other answer is
+in the [list of answer codes](/cloud/guides/credentials#new-answer-codes).
+
 ## Expiry
 
 - Each new key that you create in the dashboard has an end date. The default is 90 days, and the longest is 1 year.

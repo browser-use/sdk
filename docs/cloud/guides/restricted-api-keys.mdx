@@ -74,6 +74,27 @@ curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/
 ```
 </CodeGroup>
 
+## Check that it works
+
+Run the example above with the new key. It needs `browsers:create` and
+`browsers:stop`. For an EU project, use a key of that project and the base URL
+`https://api.eu.browser-use.com/api/v4`: pass it as `base_url` in Python or
+`baseUrl` in TypeScript, and replace the host in both curl commands.
+
+| Output | Meaning |
+|---|---|
+| A browser ID, then `None` or `null` for the CDP URL | The key works, and it is restricted. An API key with no restriction prints a CDP URL |
+| `401` | The key is wrong, expired, or revoked |
+| `403` with the code `insufficient_scope` | The key lacks the permission that `detail` names |
+| `403` with the code `ip_not_allowed` | Your address is outside the IP ranges of the key |
+| `429` with the code `credential_browser_limit` | The key has its maximum of concurrent browsers. Stop one |
+
+To check the access `own`, create a second restricted key with `own` access
+and `browsers:read`, and read the browser of the first key with it: the API
+answers `404`. Create a new key for this. A key that comes from a rotation
+belongs to the same credential and reads the browser. Each other answer is in the
+[list of answer codes](/cloud/guides/credentials#new-answer-codes).
+
 ## Connect to a browser
 
 A restricted key never gets a URL with a long-lived token. In browser answers,

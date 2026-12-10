@@ -96,6 +96,76 @@ Each event:
 A cursor never skips an event. A program that repeats a request after a lost
 answer gets the same events again, so use the event `id` to drop a repeat.
 
+## Check that it works
+
+This check works only in the US, because the EU API does not serve the route
+yet. Read the log two times with a restricted key that has `audit:read`. Each read
+is an API call and writes its own event, so the second read finds the event of
+the first read. The function follows `nextCursor` to the end, because one answer can stop before
+the newest event.
+
+```bash
+FROM=$(date -u -d "5 minutes ago" +%FT%TZ 2>/dev/null || date -u -v-5M +%FT%TZ)  # GNU date, or BSD date on macOS
+count_reads() {
+  cursor="" count=0
+  while :; do
+    page=$(curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=api.request&from=$FROM&limit=1000&cursor=$cursor" \
+      -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY") || { echo "$page"; return 1; }
+    count=$((count + $(echo "$page" | jq '[.items[] | select(.operation == "list_audit_events")] | length')))
+    [ "$(echo "$page" | jq -r .hasMore)" = "true" ] || break
+    cursor=$(echo "$page" | jq -r .nextCursor)
+  done
+  echo "$count"
+}
+count_reads
+sleep 5
+count_reads
+```
+
+The second number is 1 or more. An event can show some seconds after its call,
+so if the number is 0, run `count_reads` again. A `403` with the code `insufficient_scope`
+means that the key lacks `audit:read`.
+
+## Fields of an event
+
+An event has the same 15 fields in the API, in a daily file, and in a webhook
+request. A field with no value is `null`.
+
+| Field | Meaning |
+|---|---|
+| `id` | The ID of the event. Use it to drop a repeat |
+| `type` | The event type of the table [What is recorded](#what-is-recorded) |
+| `createdAt` | The time of the event in UTC. For a summary event, the start of its minute |
+| `projectId` | The project |
+| `credentialId`, `credentialKind` | The credential and its kind, `api_key` or `oauth_client`. `null` for an event of the project |
+| `secretId` | The ID of the API key, or the thumbprint of the OAuth client key |
+| `actorUserId` | The dashboard user who did the action |
+| `sourceIp`, `userAgent`, `requestId` | The source address, the user agent, and the request ID of the call. A summary event of failures has the IPv4 address, or the IPv6 `/64` network |
+| `operation` | The API operation, such as `create_browser_session` or `oauth_token` |
+| `resourceId` | The row of the event, such as the browser ID or the credential ID |
+| `status` | The HTTP status. Only `api.result` has it |
+| `detail` | More fields, which depend on the event type |
+
+The field `detail`:
+
+| Event | `detail` |
+|---|---|
+| `credential.created`, `credential.revoked` | The state of the credential: `label`, `restricted`, `scopes`, `resource_access`, `allowed_cidrs`, `rate_limit_per_minute`, `max_concurrent_browsers`, `policy_version`, `expires_at`. A `reason` when there is one: `revoked`, `rotated`, `expired`, or `restricted_credentials_only` |
+| `credential.changed` | The new state, and `before` with the old values. A change of only the monthly spend limit has `label`, `before`, and `monthly_spend_limit_usd`. The remove of a revoked OAuth client from the list has `label` and `removed: true` |
+| `credential.key_added`, `credential.key_ended` | For an API key: `postfix` and `expires_at`. For an OAuth client key: `from_uri`. A `reason` as above when there is one |
+| `credential.work_stopped` | `runs` and `browsers`: how many the revoke stopped. `complete`: `false` when some work could not be stopped |
+| `project.setting.changed` | `setting` and `value`, and for some settings `before`, `keys_ended`, or `host` |
+| `api.request` | `method` and `path` |
+| `api.result`, `oauth.token.issued`, `share.read` | `null` |
+| `auth.failed` | `reason`. For a key: `expired_key`, `revoked_key`. For an access token: `token_expired`, `client_expired`, `revoked_client`, `key_ended`. For a token request: `invalid_client`, `signature_invalid`, `invalid_scope`, `client_expired`, `temporarily_unavailable`. For each credential: `ip_not_allowed`, `scope_missing`, `surface_not_supported` |
+| `access.denied` | `reason`: `owner_rule`, or `not_checked` when one credential gets more than 100 `404` answers for rows in a minute. With the operation `start_run`, the reason starts with `start_refused_`: a run, such as a scheduled run or a queued message, did not start, because its credential was revoked or lacks a permission for the start |
+| `limit.reached` | `reason`: `credential_rate`, `project_rate`, `concurrent_browsers`, `monthly_spend`, `slow_down` for the token endpoint, or `limit` for each other `429`. Some events also have `limit` with the value of the limit |
+| `shared.changed` | `owned_browsers` and `owned_runs`: up to 100 IDs each. `owned_rows_not_read: true` when we could not read them |
+| `browser.token.created`, `browser.token.revoked` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes` |
+| `browser.tokens.revoked_all` | `event_id`, `event_time` |
+| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `count`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal, such as `client_closed`, `token_missing`, `token_invalid`, `token_expired`, `token_revoked`, `ip_not_allowed`, or `upgrade_limit`. A field with no value is absent |
+| Each summary event | `count` and `minute`. A summary of failures also has the `reason` of the group |
+
 ## Older days
 
 For `api.*` events older than 30 days, ask for the file of that day. The file
