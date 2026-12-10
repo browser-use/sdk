@@ -1,6 +1,7 @@
 import { HttpClient } from "../core/http.js";
 import { requireHttps } from "../core/oauth.js";
 import type { TokenProvider } from "../core/http.js";
+import { AuditEvents } from "./resources/audit-events.js";
 import { Browsers } from "./resources/browsers.js";
 import { Integrations } from "./resources/integrations.js";
 import { NetworkPolicies } from "./resources/network-policies.js";
@@ -22,6 +23,7 @@ export interface BrowserUseOptions {
 }
 
 export class BrowserUse {
+  readonly auditEvents: AuditEvents;
   readonly browsers: Browsers;
   readonly integrations: Integrations;
   readonly networkPolicies: NetworkPolicies;
@@ -50,6 +52,7 @@ export class BrowserUse {
       timeout: options.timeout,
     });
 
+    this.auditEvents = new AuditEvents(this.http);
     this.browsers = new Browsers(this.http);
     this.integrations = new Integrations(this.http);
     this.networkPolicies = new NetworkPolicies(this.http);

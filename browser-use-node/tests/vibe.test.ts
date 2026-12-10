@@ -149,7 +149,6 @@ function v3EndpointToSdkMethod(
 }
 
 const v4NotInSdk = new Set([
-  "POST /browsers/{session_id}/files",
   "GET /stripe-link",
   "GET /sessions/{session_id}/cost-cap",
 ]);
@@ -165,6 +164,14 @@ function v4EndpointToSdkMethod(
   if (method === "get" && path === "/browsers/{session_id}") return { resource: "browsers", method: "get" };
   if (method === "patch" && path === "/browsers/{session_id}") return { resource: "browsers", method: "stop" };
   if (method === "get" && path === "/browsers/{session_id}/downloads") return { resource: "browsers", method: "downloads" };
+  if (method === "post" && path === "/browsers/{session_id}/files") return { resource: "browsers", method: "uploadUrl" };
+  if (method === "post" && path === "/browsers/{session_id}/access-tokens") return { resource: "browsers", method: "connect" };
+  if (method === "get" && path === "/browsers/{session_id}/access-tokens") return { resource: "browsers", method: "accessTokens" };
+  if (method === "delete" && path === "/browsers/{session_id}/access-tokens/{token_id}") return { resource: "browsers", method: "revokeAccessToken" };
+  if (method === "post" && path === "/browsers/{session_id}/access-tokens/revoke-all") return { resource: "browsers", method: "revokeAllAccessTokens" };
+  if (method === "get" && path === "/browsers/{session_id}/access-events") return { resource: "browsers", method: "accessEvents" };
+  if (method === "get" && path === "/audit-events") return { resource: "auditEvents", method: "list" };
+  if (method === "get" && path === "/audit-events/exports") return { resource: "auditEvents", method: "export" };
   if (method === "get" && path === "/browsers/{session_id}/proxy") return { resource: "browsers", method: "getProxy" };
   if (method === "patch" && path === "/browsers/{session_id}/proxy") return { resource: "browsers", method: "updateProxy" };
 

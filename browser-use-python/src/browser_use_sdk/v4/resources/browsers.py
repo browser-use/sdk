@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    BrowserAccessEventList,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserDownloadListResponse,
     BrowserProxyView,
     BrowserSessionItemView,
@@ -38,6 +41,18 @@ class BrowserLiveLink(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     live_url: str = Field(alias="liveUrl")
+
+
+class BrowserUploadUrl(BaseModel):
+    """A presigned form: POST ``fields`` and then the file as multipart form data to ``url``."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    url: str
+    method: str
+    fields: dict[str, str]
+    file_name: str = Field(alias="fileName")
+    expires_in: int = Field(alias="expiresIn")
 
 
 def _connection(minted: dict[str, Any]) -> BrowserConnection:
@@ -218,6 +233,34 @@ class Browsers:
         connection = self.connect(session_id, **connect)
         return playwright.connect_over_cdp(connection.url, headers=connection.headers)
 
+    def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the live access tokens of the browser, with no token value."""
+        return BrowserAccessTokenList.model_validate(
+            self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
+        """Revoke one access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
+        )
+
+    def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/access-tokens/revoke-all")
+        )
+
+    def access_events(
+        self, session_id: str | UUID, *, cursor: str | None = None, limit: int | None = None
+    ) -> BrowserAccessEventList:
+        """List the token and connection events of the browser, oldest first."""
+        return BrowserAccessEventList.model_validate(
+            self._http.request(
+                "GET", f"/browsers/{session_id}/access-events", params={"cursor": cursor, "limit": limit}
+            )
+        )
+
     def live_link(
         self,
         session_id: str | UUID,
@@ -293,6 +336,21 @@ class Browsers:
         body = _build_proxy_body(mode, country, target, rotate, custom_proxy, extra)
         return BrowserProxyView.model_validate(
             self._http.request("PATCH", f"/browsers/{session_id}/proxy", json=body)
+        )
+
+    def upload_url(
+        self,
+        session_id: str | UUID,
+        *,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        **extra: Any,
+    ) -> BrowserUploadUrl:
+        """Get a presigned form that uploads one file for the browser; the form expires after 120 seconds."""
+        body = {"fileName": file_name, "contentType": content_type, "sizeBytes": size_bytes, **extra}
+        return BrowserUploadUrl.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/files", json=body)
         )
 
     def downloads(
@@ -385,6 +443,34 @@ class AsyncBrowsers:
         connection = await self.connect(session_id, **connect)
         return await playwright.connect_over_cdp(connection.url, headers=connection.headers)
 
+    async def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the live access tokens of the browser, with no token value."""
+        return BrowserAccessTokenList.model_validate(
+            await self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    async def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
+        """Revoke one access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
+        )
+
+    async def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/access-tokens/revoke-all")
+        )
+
+    async def access_events(
+        self, session_id: str | UUID, *, cursor: str | None = None, limit: int | None = None
+    ) -> BrowserAccessEventList:
+        """List the token and connection events of the browser, oldest first."""
+        return BrowserAccessEventList.model_validate(
+            await self._http.request(
+                "GET", f"/browsers/{session_id}/access-events", params={"cursor": cursor, "limit": limit}
+            )
+        )
+
     async def live_link(
         self,
         session_id: str | UUID,
@@ -460,6 +546,21 @@ class AsyncBrowsers:
         body = _build_proxy_body(mode, country, target, rotate, custom_proxy, extra)
         return BrowserProxyView.model_validate(
             await self._http.request("PATCH", f"/browsers/{session_id}/proxy", json=body)
+        )
+
+    async def upload_url(
+        self,
+        session_id: str | UUID,
+        *,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        **extra: Any,
+    ) -> BrowserUploadUrl:
+        """Get a presigned form that uploads one file for the browser; the form expires after 120 seconds."""
+        body = {"fileName": file_name, "contentType": content_type, "sizeBytes": size_bytes, **extra}
+        return BrowserUploadUrl.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/files", json=body)
         )
 
     async def downloads(

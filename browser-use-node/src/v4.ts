@@ -5,14 +5,25 @@ export { OAuthClientCredentials } from "./core/oauth.js";
 export type { OAuthClientCredentialsOptions } from "./core/oauth.js";
 export type { TokenProvider } from "./core/http.js";
 
+export { AuditEvents } from "./v4/resources/audit-events.js";
+export type {
+  AuditEvent,
+  AuditEventListParams,
+  AuditEventListResponse,
+  AuditExport,
+} from "./v4/resources/audit-events.js";
+
 export { Browsers } from "./v4/resources/browsers.js";
 export type {
+  BrowserAccessEventsParams,
   BrowserConnectBody,
   BrowserConnection,
   BrowserDownloadsParams,
   BrowserListParams,
   BrowserLiveLink,
   BrowserLiveLinkBody,
+  BrowserUploadUrl,
+  BrowserUploadUrlBody,
   CreateBrowserBody,
   CreateBrowserOptions,
   PlaywrightBrowserType,
@@ -97,6 +108,11 @@ export type BrowserSessionListResponse = S["BrowserSessionListResponse"];
 export type BrowserSessionStatus = S["BrowserSessionStatus"];
 export type BrowserDownloadFile = S["BrowserDownloadFile"];
 export type BrowserDownloadListResponse = S["BrowserDownloadListResponse"];
+export type BrowserAccessToken = S["BrowserAccessToken"];
+export type BrowserAccessTokenList = S["BrowserAccessTokenList"];
+export type BrowserAccessTokenRevoked = S["BrowserAccessTokenRevoked"];
+export type BrowserAccessEvent = S["BrowserAccessEvent"];
+export type BrowserAccessEventList = S["BrowserAccessEventList"];
 
 export type NetworkPolicyCreateRequest = S["NetworkPolicyCreateRequest"];
 export type NetworkPolicyDomainList = S["NetworkPolicyDomainList"];

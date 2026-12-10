@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { BrowserUse, OAuthClientCredentials } from "../src/v4.js";
@@ -61,5 +61,52 @@ describe.skipIf(!envPath)("browser flow against a local Go stack", () => {
     } finally {
       expect((await client.browsers.stop(browser.id)).status).toBe("stopped");
     }
+  });
+
+  it.each(["keyOfToday", "unrestrictedKey", "restrictedKey", "oauthClient"])(
+    "gets an upload form that accepts the file with %s",
+    async (kind) => {
+      const client = clientOf(kind);
+      const file = new Blob(["hello"], { type: "text/plain" });
+      const browser = await client.browsers.create();
+      try {
+        const form = await client.browsers.uploadUrl(browser.id, {
+          fileName: "hello.txt",
+          contentType: "text/plain",
+          sizeBytes: file.size,
+        });
+        expect(form.fileName).toMatch(/_hello\.txt$/);
+
+        const body = new FormData();
+        for (const [name, value] of Object.entries(form.fields)) body.append(name, value);
+        body.append("file", file);
+        expect((await fetch(form.url, { method: form.method, body })).ok).toBe(true);
+      } finally {
+        await client.browsers.stop(browser.id);
+      }
+    },
+  );
+
+  it.each(["restrictedKey", "oauthClient"])("reads the audit log by cursor and the file of a day with %s", async (kind) => {
+    const client = clientOf(kind);
+    const filter = { credentialId: env[`${kind}CredentialId`], type: ["api.request"], limit: 1 };
+
+    const first = await client.auditEvents.list(filter);
+    expect(first.items).toMatchObject([{ credentialId: filter.credentialId, type: "api.request" }]);
+    expect(first.hasMore).toBe(true);
+    // The earlier tests of this file made request events with this credential, so a second page exists.
+    const second = await client.auditEvents.list({ ...filter, cursor: first.nextCursor });
+    expect(second.items).toMatchObject([{ credentialId: filter.credentialId, type: "api.request" }]);
+    expect(second.items[0].id).not.toBe(first.items[0].id);
+
+    const file = await client.auditEvents.export(env.auditExportDay);
+    const bytes = Buffer.from(await (await fetch(file.url)).arrayBuffer());
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
+    await expect(client.auditEvents.export("2000-01-01")).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  // No wildcard gives the permission audit:read, so a key with no restriction cannot read the audit log.
+  it.each(["keyOfToday", "unrestrictedKey"])("gets 403 from the audit log with %s", async (kind) => {
+    await expect(clientOf(kind).auditEvents.list()).rejects.toMatchObject({ statusCode: 403 });
   });
 });

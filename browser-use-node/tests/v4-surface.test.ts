@@ -2,7 +2,7 @@ import { inspect } from "node:util";
 import { expect, it } from "vitest";
 
 import { HttpClient } from "../src/core/http.js";
-import { Browsers, Integrations, NetworkPolicies, Profiles, Runs, Sessions, Workspaces } from "../src/v4.js";
+import { AuditEvents, Browsers, Integrations, NetworkPolicies, Profiles, Runs, Sessions, Workspaces } from "../src/v4.js";
 
 const SESSION_ID = "00000000-0000-0000-0000-000000000002";
 
@@ -144,6 +144,38 @@ it.each([
     body: '{"ttlSeconds":3600}',
   },
   {
+    name: "browsers.uploadUrl posts the file facts and extra fields",
+    call: (http: HttpClient) => new Browsers(http).uploadUrl(SESSION_ID, {
+      fileName: "report.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 1024,
+      future: true,
+    }),
+    method: "POST",
+    url: `/browsers/${SESSION_ID}/files`,
+    body: '{"fileName":"report.pdf","contentType":"application/pdf","sizeBytes":1024,"future":true}',
+  },
+  {
+    name: "auditEvents.list repeats the type filter and passes the other filters",
+    call: (http: HttpClient) => new AuditEvents(http).list({
+      limit: 2,
+      cursor: "7.00000000-0000-0000-0000-000000000002",
+      credentialId: SESSION_ID,
+      type: ["api.request", "api.result"],
+      from: "2026-01-01T00:00:00Z",
+    }),
+    method: "GET",
+    url: `/audit-events?limit=2&cursor=7.00000000-0000-0000-0000-000000000002&credentialId=${SESSION_ID}&type=api.request&type=api.result&from=2026-01-01T00%3A00%3A00Z`,
+    body: undefined,
+  },
+  {
+    name: "auditEvents.export asks for the file of the day",
+    call: (http: HttpClient) => new AuditEvents(http).export("2026-01-01"),
+    method: "GET",
+    url: "/audit-events/exports?day=2026-01-01",
+    body: undefined,
+  },
+  {
     name: "sessions.createShare posts without a body by default",
     call: (http: HttpClient) => new Sessions(http).createShare(SESSION_ID),
     method: "POST",
@@ -218,6 +250,46 @@ it("browsers.connect mints a token and returns the WebSocket URL and the bearer 
     expiresAt: MINTED.expiresAt,
   });
   expect(inspect(connection)).not.toContain("bucdp_ticket");
+});
+
+it.each([
+  {
+    name: "accessTokens lists the tokens",
+    call: (browsers: Browsers) => browsers.accessTokens(SESSION_ID),
+    method: "GET",
+    path: "/access-tokens",
+    reply: { items: [{ id: "tok_1", kind: "ticket", scopes: ["browser:write"] }] },
+  },
+  {
+    name: "revokeAccessToken deletes the token",
+    call: (browsers: Browsers) => browsers.revokeAccessToken(SESSION_ID, "tok_1"),
+    method: "DELETE",
+    path: "/access-tokens/tok_1",
+    reply: { effectiveBy: "2026-01-01T00:00:05Z" },
+  },
+  {
+    name: "revokeAllAccessTokens posts no body",
+    call: (browsers: Browsers) => browsers.revokeAllAccessTokens(SESSION_ID),
+    method: "POST",
+    path: "/access-tokens/revoke-all",
+    reply: { effectiveBy: null },
+  },
+  {
+    name: "accessEvents passes the cursor and the limit",
+    call: (browsers: Browsers) => browsers.accessEvents(SESSION_ID, { cursor: "c1", limit: 2 }),
+    method: "GET",
+    path: "/access-events?cursor=c1&limit=2",
+    reply: { items: [{ id: "evt_1", type: "browser.token.created" }], nextCursor: null, hasMore: false },
+  },
+])("browsers.$name and returns the answer", async ({ call, method, path, reply }) => {
+  const { http, seen } = recordingHttp(reply);
+
+  const answer = await call(new Browsers(http));
+
+  expect(seen.method).toBe(method);
+  expect(seen.url).toBe(`https://api.example.com/browsers/${SESSION_ID}${path}`);
+  expect(seen.body).toBeUndefined();
+  expect(answer).toEqual(reply);
 });
 
 it("browsers.connectOverCDP gives Playwright the URL and the headers of a new token", async () => {
