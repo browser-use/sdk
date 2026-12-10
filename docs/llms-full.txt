@@ -3521,7 +3521,8 @@ try:
 
     # 4. Wait until Browser Use linked the values to the browser.
     while True:
-        state = api.get(f"/secret-requests/{request['id']}").raise_for_status().json()
+        status_path = f"/secret-requests/{request['id']}"
+        state = api.get(status_path).raise_for_status().json()
         if state["status"] not in ("pending", "submitted"):
             break
         time.sleep(2)
@@ -3556,7 +3557,8 @@ async function api(method: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    const detail = await response.text();
+    throw new Error(`${method} ${path}: ${response.status} ${detail}`);
   }
   return response.json();
 }
@@ -3665,9 +3667,11 @@ def run(body):
         time.sleep(5)
 
 # 1. The first run opens the login page in a new session.
-first = run({"task": f"Open https://{SITE}/login and answer with the title of the page."})
+first = run(
+    {"task": f"Open https://{SITE}/login and answer with the title of the page."}
+)
 
-# 2. Ask for the login. Without browserId, Browser Use keeps the values for one run.
+# 2. Ask for the login. Browser Use keeps the values for one run.
 request = api.post(
     "/secret-requests",
     json={
@@ -3726,7 +3730,8 @@ async function api(method: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    const detail = await response.text();
+    throw new Error(`${method} ${path}: ${response.status} ${detail}`);
   }
   return response.json();
 }
@@ -3748,7 +3753,7 @@ const first = await run({
   task: `Open https://${SITE}/login and answer with the title of the page.`,
 });
 
-// 2. Ask for the login. Without browserId, Browser Use keeps the values for one run.
+// 2. Ask for the login. Browser Use keeps the values for one run.
 const request = await api("POST", "/secret-requests", {
   expiresIn: 900,
   fields: [
@@ -3851,13 +3856,19 @@ created = api.post(
                 "alias": "username",
                 "category": "username",
                 "allowedDomains": [SITE],
-                "source": {"type": "inline", "value": os.environ["SITE_USERNAME"]},
+                "source": {
+                    "type": "inline",
+                    "value": os.environ["SITE_USERNAME"],
+                },
             },
             {
                 "alias": "password",
                 "category": "token",
                 "swapRules": [{"host": SITE, "path": "/authenticate"}],
-                "source": {"type": "inline", "value": os.environ["SITE_PASSWORD"]},
+                "source": {
+                    "type": "inline",
+                    "value": os.environ["SITE_PASSWORD"],
+                },
             },
         ],
     },
@@ -3883,7 +3894,8 @@ async function api(method: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    const detail = await response.text();
+    throw new Error(`${method} ${path}: ${response.status} ${detail}`);
   }
   return response.json();
 }
@@ -3946,7 +3958,9 @@ jq -n --arg username "$SITE_USERNAME" --arg password "$SITE_PASSWORD" '{
     {
       alias: "password",
       category: "token",
-      swapRules: [{host: "the-internet.herokuapp.com", path: "/authenticate"}],
+      swapRules: [
+        {host: "the-internet.herokuapp.com", path: "/authenticate"}
+      ],
       source: {type: "inline", value: $password}
     }
   ]
@@ -4027,7 +4041,9 @@ curl https://api.browser-use.com/api/v4/secret-requests \
         "alias": "password",
         "category": "token",
         "label": "Password",
-        "swapRules": [{"host": "the-internet.herokuapp.com", "path": "/authenticate"}]
+        "swapRules": [
+          {"host": "the-internet.herokuapp.com", "path": "/authenticate"}
+        ]
       }
     ]
   }'
@@ -4073,7 +4089,7 @@ secrets. Start a new browser.
 ## Read a secret request
 
 ```bash curl
-curl https://api.browser-use.com/api/v4/secret-requests/6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40 \
+curl "https://api.browser-use.com/api/v4/secret-requests/$REQUEST_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
