@@ -9325,11 +9325,12 @@ The script does these calls. Use them in your own program.
 **Get a token.** Send the proof as a form. Send no `Authorization` header and no client secret.
 
 ```bash
-PROOF=$(venv/bin/python -c "import oauth_test; print(oauth_test.signed_assertion('boc_...'))")   # your client ID
-curl -sS https://auth.browser-use.com/oauth/token \
+# The proof goes to curl on stdin, so no other process of the machine can read it. Put in your client ID.
+venv/bin/python -c "import oauth_test; print('client_assertion=' + oauth_test.signed_assertion('boc_...'))" \
+  | curl -sS https://auth.browser-use.com/oauth/token \
   -d grant_type=client_credentials \
   -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
-  -d client_assertion="$PROOF"
+  -d @-
 ```
 
 ```json
