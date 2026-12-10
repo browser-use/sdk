@@ -8281,7 +8281,7 @@ These steps are optional. They show the IP allow list and the revoke.
 1. Token request: 401 {'error': 'invalid_client', 'error_description': 'The client was revoked.'}
 ```
 
-A revoke ends each access token and each open browser connection of the client within about 1 second. A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
+A revoke ends each access token of the client within a few seconds. Each open browser connection of the client closes within a few seconds in the normal case, and [it can take longer](/cloud/guides/credential-security#how-fast-a-change-takes-effect). A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
 
 ## Before production
 
@@ -8994,7 +8994,7 @@ The times below are the normal case. If an internal write fails, a change can ta
 
 | Change | Effect on API v4 |
 |---|---|
-| Revoke of a credential or a client | Each call with the key or with an access token gets `401` within a few seconds. Each open browser connection closes within a few seconds in the normal case, and at the latest about 100 seconds after our browser service gets the revoke. If that send fails, we try again, and the close comes later |
+| Revoke of a credential or a client | Each call with the key or with an access token gets `401` within a few seconds. Each open browser connection closes within a few seconds in the normal case. The close can take about 100 seconds after our browser service gets the revoke, and longer when we must send the revoke to that service again |
 | Removed client key | A key that you remove in the dashboard: its tokens get `401` within about 1 second. A key that you remove from your `jwks_uri`: its tokens end at our next successful read, within about 10 minutes, or at once with **Load keys from the JWKS URL again**. The second key keeps working |
 | Removed permission | Within about 1 second, also for a token that is out |
 | Added permission | Only a new token gets it |
