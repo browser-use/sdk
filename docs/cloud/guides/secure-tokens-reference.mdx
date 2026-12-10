@@ -13,20 +13,20 @@ project on request. Read the [overview](/cloud/guides/secure-tokens) and the
 
 ## Routes
 
-- [`POST /api/v4/secret-requests`](/cloud/api-v4/secret-requests/create-secret-request): create a secure link for one or more secrets.
-- [`GET /api/v4/secret-requests/{id}`](/cloud/api-v4/secret-requests/get-secret-request): read the status and the tokens of a request.
-- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secretRequests` and `secretBindings` with `category`.
-- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secretRequests` and `secretBindings` with `category`. Returns `secrets`.
+- [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
+- [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
+- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens` and `secretBindings` with `category`.
+- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens` and `secretBindings` with `category`. Returns `secrets`.
 - [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secrets` while the browser holds them.
 
 Each route links to its page in the API reference, which has the full schema.
 
 All routes take the header `X-Browser-Use-API-Key`. No route returns a value.
 
-## Create a secret request
+## Create a secure link
 
 ```bash curl
-curl https://api.browser-use.com/api/v4/secret-requests \
+curl https://api.browser-use.com/api/v4/secure-tokens \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -82,17 +82,17 @@ With `browserId`:
 
 - The browser must be a running standalone browser of your project that uses
   the Browser Use proxy. Else the create gets `422`.
-- The browser must have no secrets and no other open request. Else the create
+- The browser must have no secrets and no other open secure link. Else the create
   gets `409`.
 - A browser that started before your project joined the beta cannot take
   secrets. Start a new browser.
 
-## Read a secret request
+## Read a secure link
 
 Set `REQUEST_ID` to the `id` of the create answer.
 
 ```bash curl
-curl "https://api.browser-use.com/api/v4/secret-requests/$REQUEST_ID" \
+curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
@@ -111,13 +111,13 @@ curl "https://api.browser-use.com/api/v4/secret-requests/$REQUEST_ID" \
 | `status` | Meaning |
 | --- | --- |
 | `pending` | The person did not submit the values yet. |
-| `submitted` | The values are in. A request without `browserId` waits for a run or a browser. A request with `browserId` links the values to its browser now. |
+| `submitted` | The values are in. A secure link without `browserId` waits for a run or a browser. A secure link with `browserId` links the values to its browser now. |
 | `used` | A run or a browser has the secrets. |
 | `expired` | The link ended before a submit, or no run used the values in time. Browser Use deleted the values. |
-| `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new request. |
+| `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new secure link. |
 
 `secrets` is present for `submitted` and `used`, for a key that can also use
-the request. Create, read, and use a request with the same API key: another
+the secure link. Create, read, and use a secure link with the same API key: another
 restricted key gets no tokens, or `404`.
 
 ## Use secrets in a run or a browser
@@ -127,25 +127,25 @@ fields. You can use both in one request.
 
 | Field | Description |
 | --- | --- |
-| `secretRequests` | Up to 20 IDs of submitted secret requests without `browserId`. Each request works one time. |
+| `secureTokens` | Up to 20 IDs of submitted secure links without `browserId`. Each secure link works one time. |
 | `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
 
 A binding with `category` has these fields:
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `alias` | Yes | As in a secret request. |
+| `alias` | Yes | As in a secure link. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. |
 | `source` | Yes | An inline source: an object with `"type": "inline"` and the `value`. A 1Password source is not available with `category`. |
-| `allowedDomains` | One of the two | As in a secret request. |
-| `swapRules` | One of the two | As in a secret request. |
-| `ttl` | No | As in a secret request. |
+| `allowedDomains` | One of the two | As in a secure link. |
+| `swapRules` | One of the two | As in a secure link. |
+| `ttl` | No | As in a secure link. |
 
 - On a run, a binding without `category` is a normal
   [secret binding](/cloud/guides/secrets). On a browser, each binding needs a
   `category`.
-- A run or a browser has at most 20 secrets, with the fields of its secret
-  requests, and each alias is different.
+- A run or a browser has at most 20 secrets, with the fields of its secure
+  links, and each alias is different.
 - The secrets of a run end with the run. The secrets of a browser end when
   the browser stops.
 
@@ -265,7 +265,7 @@ All categories:
 | Swap rules in one secret | 20 |
 | Different rule hosts in one run or browser | 32 |
 | Size of all values of one run or browser | About 12 KB with their rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
-| Open secret requests in one project | 1000 |
+| Open secure links in one project | 1000 |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
 | Life of the secrets in a browser | Until the browser stops, at most 4 hours |
@@ -286,27 +286,27 @@ Other limits of the beta:
 
 ## Errors
 
-- **`404` on `/api/v4/secret-requests`**
+- **`404` on `/api/v4/secure-tokens`**
 
   Your project is not in the beta. Ask Browser Use to add the project.
-- **`404` `Secret request not found`**
+- **`404` `Secure link not found`**
 
-  The ID is not a request of your project. Check the ID and the API key.
+  The ID is not a secure link of your project. Check the ID and the API key.
 - **`403` `Secure tokens are not available for Zero Data Retention projects.`**
 
-  The project has Zero Data Retention. Use a project without it, or remove `category` and `secretRequests`.
-- **`409` `the browser already has secrets or an open secret request`**
+  The project has Zero Data Retention. Use a project without it, or remove `category` and `secureTokens`.
+- **`409` `the browser already has secrets or an open secure link`**
 
-  A secret request with `browserId` names a browser that has secrets or a pending request. Start a new browser, or wait for the open request.
+  A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
   The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. Start a new standalone browser without `customProxy`.
-- **`422` `each secret request must be a submitted request of this project that no run and no browser used`**
+- **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
-  An ID in `secretRequests` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new request.
+  An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
 - **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
 
-  The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secretRequests`.
+  The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`.
 - **`422` `a binding with category needs an inline source`**
 
   A 1Password source has a `category`. Use an inline source, or remove `category`.
@@ -322,12 +322,12 @@ Other limits of the beta:
 - **`422` `secret value looks like a card number`**
 
   The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
-- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secretRequests` as an unknown field**
+- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secureTokens` as an unknown field**
 
   Your project is not in the beta. Ask Browser Use to add the project.
 
 Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
-`secretRequests`, as it ignores each unknown field. The answer then has no
+`secureTokens`, as it ignores each unknown field. The answer then has no
 `secrets` field, so check for it before you type a token.
 
 The secure page shows its own short texts to the person, for example
@@ -344,11 +344,11 @@ Errors in the browser, on a request to a rule host:
 ## Permissions of a restricted key
 
 A [restricted API key](/cloud/guides/troubleshooting#restricted-api-keys)
-needs the permission `secrets:create` to create a secret request and
+needs the permission `secrets:create` to create a secure link and
 `secrets:read` to read one. A key with scopes needs these scopes:
 
 | Call | Scope |
 | --- | --- |
-| Create a secret request | `v4:runs:create` |
-| Create a secret request with `browserId` | `v4:runs:create` and `v4:browsers:create` |
-| Read a secret request | `v4:runs:read` |
+| Create a secure link | `v4:runs:create` |
+| Create a secure link with `browserId` | `v4:runs:create` and `v4:browsers:create` |
+| Read a secure link | `v4:runs:read` |

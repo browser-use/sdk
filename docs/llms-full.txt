@@ -3444,7 +3444,7 @@ test site. Its login is public too: user name `tomsmith`, password
 `/authenticate`.
 
 The TypeScript and Python SDKs (`browser-use-sdk` 3.14) have no methods for
-secret requests and no types for the new fields yet. The examples call the
+secure links and no types for the new fields yet. The examples call the
 REST API directly, with `httpx` in Python and `fetch` in TypeScript.
 
 Export the API key of a project in the beta:
@@ -3462,13 +3462,13 @@ into the page.
 **Start a browser**
 `POST /api/v4/browsers` starts a standalone browser. It must use the
 Browser Use proxy, which is the default.
-**Create a secret request**
-`POST /api/v4/secret-requests` with `browserId` and one field for each
+**Create a secure link**
+`POST /api/v4/secure-tokens` with `browserId` and one field for each
 secret. The answer holds the link for the person.
 **The person fills the link**
 The page shows each host that gets a value and one input for each field. The submit links the values to the browser.
 **Read the tokens**
-`GET /api/v4/secret-requests/{id}` returns the status `used` and the
+`GET /api/v4/secure-tokens/{id}` returns the status `used` and the
 tokens.
 **Type the tokens**
 Type the tokens into the login form. The relay swaps them on the way to
@@ -3497,7 +3497,7 @@ browser = api.post("/browsers", json={"timeout": 15}).raise_for_status().json()
 try:
     # 2. Ask for the login. The request holds no value.
     request = api.post(
-        "/secret-requests",
+        "/secure-tokens",
         json={
             "browserId": browser["id"],
             "expiresIn": 900,
@@ -3523,7 +3523,7 @@ try:
 
     # 4. Wait until Browser Use linked the values to the browser.
     while True:
-        status_path = f"/secret-requests/{request['id']}"
+        status_path = f"/secure-tokens/{request['id']}"
         state = api.get(status_path).raise_for_status().json()
         if state["status"] not in ("pending", "submitted"):
             break
@@ -3570,7 +3570,7 @@ const browser = await api("POST", "/browsers", { timeout: 15 });
 
 try {
   // 2. Ask for the login. The request holds no value.
-  const request = await api("POST", "/secret-requests", {
+  const request = await api("POST", "/secure-tokens", {
     browserId: browser.id,
     expiresIn: 900,
     fields: [
@@ -3593,10 +3593,10 @@ try {
   console.log("Open this link and type the login:", request.url);
 
   // 4. Wait until Browser Use linked the values to the browser.
-  let state = await api("GET", `/secret-requests/${request.id}`);
+  let state = await api("GET", `/secure-tokens/${request.id}`);
   while (state.status === "pending" || state.status === "submitted") {
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    state = await api("GET", `/secret-requests/${request.id}`);
+    state = await api("GET", `/secure-tokens/${request.id}`);
   }
   if (state.status !== "used") {
     throw new Error(`The request ended as ${state.status}`);
@@ -3633,14 +3633,14 @@ In a test, the tokens were `zurfea26cz56` for the user name and
 that token, and the site got `SuperSecretPassword!`. The password rule has the path `/authenticate`, so the
 relay swaps the password token only in a request to that path.
 
-The secrets stay in the browser until it stops. A browser takes one secret
-request: a second request for the same browser gets `409`.
+The secrets stay in the browser until it stops. A browser takes one secure
+link: a second secure link for the same browser gets `409`.
 
 ## Agent run with a secure link
 
-Without `browserId`, a secret request is not tied to a browser. Browser Use
-keeps the values encrypted, and you pass the ID of the request to one run in
-`secretRequests`. The agent gets the alias and the token of each secret, and
+Without `browserId`, a secure link is not tied to a browser. Browser Use
+keeps the values encrypted, and you pass the ID of the secure link to one run in
+`secureTokens`. The agent gets the alias and the token of each secret, and
 it types the token.
 
 The example also shows a follow-up run: the first run opens the login page,
@@ -3675,7 +3675,7 @@ first = run(
 
 # 2. Ask for the login. Browser Use keeps the values for one run.
 request = api.post(
-    "/secret-requests",
+    "/secure-tokens",
     json={
         "expiresIn": 900,
         "fields": [
@@ -3698,7 +3698,7 @@ print("Open this link and type the login:", request["url"], flush=True)
 
 # 3. Wait until the person sent the values.
 while True:
-    state = api.get(f"/secret-requests/{request['id']}").raise_for_status().json()
+    state = api.get(f"/secure-tokens/{request['id']}").raise_for_status().json()
     if state["status"] != "pending":
         break
     time.sleep(2)
@@ -3709,7 +3709,7 @@ if state["status"] != "submitted":
 second = run(
     {
         "sessionId": first["sessionId"],
-        "secretRequests": [request["id"]],
+        "secureTokens": [request["id"]],
         "task": (
             "Type the secret with the alias `username` into the user name field "
             "and the secret with the alias `password` into the password field. "
@@ -3756,7 +3756,7 @@ const first = await run({
 });
 
 // 2. Ask for the login. Browser Use keeps the values for one run.
-const request = await api("POST", "/secret-requests", {
+const request = await api("POST", "/secure-tokens", {
   expiresIn: 900,
   fields: [
     {
@@ -3776,10 +3776,10 @@ const request = await api("POST", "/secret-requests", {
 console.log("Open this link and type the login:", request.url);
 
 // 3. Wait until the person sent the values.
-let state = await api("GET", `/secret-requests/${request.id}`);
+let state = await api("GET", `/secure-tokens/${request.id}`);
 while (state.status === "pending") {
   await sleep(2000);
-  state = await api("GET", `/secret-requests/${request.id}`);
+  state = await api("GET", `/secure-tokens/${request.id}`);
 }
 if (state.status !== "submitted") {
   throw new Error(`The request ended as ${state.status}`);
@@ -3788,7 +3788,7 @@ if (state.status !== "submitted") {
 // 4. The follow-up run logs in, in the same session, with the tokens.
 const second = await run({
   sessionId: first.sessionId,
-  secretRequests: [request.id],
+  secureTokens: [request.id],
   task:
     "Type the secret with the alias `username` into the user name field " +
     "and the secret with the alias `password` into the password field. " +
@@ -3803,17 +3803,17 @@ completed You logged into a secure area!
 ```
 
 For a login in one step, leave out the first run and the `sessionId`, and put
-the URL of the login page into the task of the run with `secretRequests`.
+the URL of the login page into the task of the run with `secureTokens`.
 
 - Refer to a secret by its alias in the task. The agent gets the token of each
 alias with the task.
-- A secret request works one time. A run that fails at the create gives the
-request back, and you can send it again.
+- A secure link works one time. A run that fails at the create gives the
+secure link back, and you can send it again.
 - The secrets belong to one run. A later run in the same session that needs
-the secrets again needs a new secret request or inline secrets. The cookies
+the secrets again needs a new secure link or inline secrets. The cookies
 of the login stay in the session as usual.
-- You can pass up to 20 fields in one request, and several requests in
-`secretRequests`, as long as each alias is different.
+- You can pass up to 20 fields in one secure link, and several secure links in
+`secureTokens`, as long as each alias is different.
 
 ## Inline secrets
 
@@ -3997,8 +3997,8 @@ active. Type the tokens as in step 5 of the
 - [Reference](/cloud/guides/secure-tokens-reference): each field, the swap
 rules, the limits, and the errors.
 - [Overview](/cloud/guides/secure-tokens#security-model): who can see a value.
-- API reference: [Create Secret Request](/cloud/api-v4/secret-requests/create-secret-request)
-and [Get Secret Request](/cloud/api-v4/secret-requests/get-secret-request).
+- API reference: [Create Secure Link](/cloud/api-v4/secure-tokens/create-secure-link)
+and [Get Secure Tokens](/cloud/api-v4/secure-tokens/get-secure-tokens).
 
 ---
 
@@ -4014,20 +4014,20 @@ project on request. Read the [overview](/cloud/guides/secure-tokens) and the
 
 ## Routes
 
-- [`POST /api/v4/secret-requests`](/cloud/api-v4/secret-requests/create-secret-request): create a secure link for one or more secrets.
-- [`GET /api/v4/secret-requests/{id}`](/cloud/api-v4/secret-requests/get-secret-request): read the status and the tokens of a request.
-- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secretRequests` and `secretBindings` with `category`.
-- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secretRequests` and `secretBindings` with `category`. Returns `secrets`.
+- [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
+- [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
+- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens` and `secretBindings` with `category`.
+- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens` and `secretBindings` with `category`. Returns `secrets`.
 - [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secrets` while the browser holds them.
 
 Each route links to its page in the API reference, which has the full schema.
 
 All routes take the header `X-Browser-Use-API-Key`. No route returns a value.
 
-## Create a secret request
+## Create a secure link
 
 ```bash curl
-curl https://api.browser-use.com/api/v4/secret-requests \
+curl https://api.browser-use.com/api/v4/secure-tokens \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -4083,17 +4083,17 @@ With `browserId`:
 
 - The browser must be a running standalone browser of your project that uses
 the Browser Use proxy. Else the create gets `422`.
-- The browser must have no secrets and no other open request. Else the create
+- The browser must have no secrets and no other open secure link. Else the create
 gets `409`.
 - A browser that started before your project joined the beta cannot take
 secrets. Start a new browser.
 
-## Read a secret request
+## Read a secure link
 
 Set `REQUEST_ID` to the `id` of the create answer.
 
 ```bash curl
-curl "https://api.browser-use.com/api/v4/secret-requests/$REQUEST_ID" \
+curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
@@ -4112,13 +4112,13 @@ curl "https://api.browser-use.com/api/v4/secret-requests/$REQUEST_ID" \
 | `status` | Meaning |
 | --- | --- |
 | `pending` | The person did not submit the values yet. |
-| `submitted` | The values are in. A request without `browserId` waits for a run or a browser. A request with `browserId` links the values to its browser now. |
+| `submitted` | The values are in. A secure link without `browserId` waits for a run or a browser. A secure link with `browserId` links the values to its browser now. |
 | `used` | A run or a browser has the secrets. |
 | `expired` | The link ended before a submit, or no run used the values in time. Browser Use deleted the values. |
-| `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new request. |
+| `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new secure link. |
 
 `secrets` is present for `submitted` and `used`, for a key that can also use
-the request. Create, read, and use a request with the same API key: another
+the secure link. Create, read, and use a secure link with the same API key: another
 restricted key gets no tokens, or `404`.
 
 ## Use secrets in a run or a browser
@@ -4128,25 +4128,25 @@ fields. You can use both in one request.
 
 | Field | Description |
 | --- | --- |
-| `secretRequests` | Up to 20 IDs of submitted secret requests without `browserId`. Each request works one time. |
+| `secureTokens` | Up to 20 IDs of submitted secure links without `browserId`. Each secure link works one time. |
 | `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
 
 A binding with `category` has these fields:
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `alias` | Yes | As in a secret request. |
+| `alias` | Yes | As in a secure link. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. |
 | `source` | Yes | An inline source: an object with `"type": "inline"` and the `value`. A 1Password source is not available with `category`. |
-| `allowedDomains` | One of the two | As in a secret request. |
-| `swapRules` | One of the two | As in a secret request. |
-| `ttl` | No | As in a secret request. |
+| `allowedDomains` | One of the two | As in a secure link. |
+| `swapRules` | One of the two | As in a secure link. |
+| `ttl` | No | As in a secure link. |
 
 - On a run, a binding without `category` is a normal
 [secret binding](/cloud/guides/secrets). On a browser, each binding needs a
 `category`.
-- A run or a browser has at most 20 secrets, with the fields of its secret
-requests, and each alias is different.
+- A run or a browser has at most 20 secrets, with the fields of its secure
+links, and each alias is different.
 - The secrets of a run end with the run. The secrets of a browser end when
 the browser stops.
 
@@ -4266,7 +4266,7 @@ characters.
 | Swap rules in one secret | 20 |
 | Different rule hosts in one run or browser | 32 |
 | Size of all values of one run or browser | About 12 KB with their rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
-| Open secret requests in one project | 1000 |
+| Open secure links in one project | 1000 |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
 | Life of the secrets in a browser | Until the browser stops, at most 4 hours |
@@ -4287,27 +4287,27 @@ can offer a login that the person saved on that page for another request.
 
 ## Errors
 
-- **`404` on `/api/v4/secret-requests`**
+- **`404` on `/api/v4/secure-tokens`**
 
 Your project is not in the beta. Ask Browser Use to add the project.
-- **`404` `Secret request not found`**
+- **`404` `Secure link not found`**
 
-The ID is not a request of your project. Check the ID and the API key.
+The ID is not a secure link of your project. Check the ID and the API key.
 - **`403` `Secure tokens are not available for Zero Data Retention projects.`**
 
-The project has Zero Data Retention. Use a project without it, or remove `category` and `secretRequests`.
-- **`409` `the browser already has secrets or an open secret request`**
+The project has Zero Data Retention. Use a project without it, or remove `category` and `secureTokens`.
+- **`409` `the browser already has secrets or an open secure link`**
 
-A secret request with `browserId` names a browser that has secrets or a pending request. Start a new browser, or wait for the open request.
+A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
 The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. Start a new standalone browser without `customProxy`.
-- **`422` `each secret request must be a submitted request of this project that no run and no browser used`**
+- **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
-An ID in `secretRequests` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new request.
+An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
 - **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
 
-The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secretRequests`.
+The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`.
 - **`422` `a binding with category needs an inline source`**
 
 A 1Password source has a `category`. Use an inline source, or remove `category`.
@@ -4323,12 +4323,12 @@ A `token` value is too short. Use the category `username` for a short user name.
 - **`422` `secret value looks like a card number`**
 
 The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
-- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secretRequests` as an unknown field**
+- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secureTokens` as an unknown field**
 
 Your project is not in the beta. Ask Browser Use to add the project.
 
 Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
-`secretRequests`, as it ignores each unknown field. The answer then has no
+`secureTokens`, as it ignores each unknown field. The answer then has no
 `secrets` field, so check for it before you type a token.
 
 The secure page shows its own short texts to the person, for example
@@ -4345,14 +4345,14 @@ Errors in the browser, on a request to a rule host:
 ## Permissions of a restricted key
 
 A [restricted API key](/cloud/guides/troubleshooting#restricted-api-keys)
-needs the permission `secrets:create` to create a secret request and
+needs the permission `secrets:create` to create a secure link and
 `secrets:read` to read one. A key with scopes needs these scopes:
 
 | Call | Scope |
 | --- | --- |
-| Create a secret request | `v4:runs:create` |
-| Create a secret request with `browserId` | `v4:runs:create` and `v4:browsers:create` |
-| Read a secret request | `v4:runs:read` |
+| Create a secure link | `v4:runs:create` |
+| Create a secure link with `browserId` | `v4:runs:create` and `v4:browsers:create` |
+| Read a secure link | `v4:runs:read` |
 
 ---
 
@@ -9618,7 +9618,7 @@ schedule whose credential lost `wallets:use` does not start its next run.
 Two endpoints need more than one permission:
 
 - `POST /sessions/{id}/purge` needs `sessions:delete`, and outside [zero data retention](/cloud/zero-data-retention) also `files:delete` and `workspaces:delete`.
-- `POST /secret-requests` with a `browserId` needs `secrets:create` and `browsers:create`.
+- `POST /secure-tokens` with a `browserId` needs `secrets:create` and `browsers:create`.
 
 ## The full list
 
@@ -9711,12 +9711,12 @@ Paths are under `/api/v4`.
 | `schedules:update` | Change a schedule | `PATCH /schedules/{id}` |
 | `schedules:delete` | Delete a schedule | `DELETE /schedules/{id}` |
 
-### Secret requests and passkeys
+### Secure tokens and passkeys
 
 | Permission | What it permits | Endpoints |
 |---|---|---|
-| `secrets:read` | See a secret request | `GET /secret-requests/{id}` |
-| `secrets:create` | Ask a person for a secret during a run | `POST /secret-requests` |
+| `secrets:read` | See a secure link | `GET /secure-tokens/{id}` |
+| `secrets:create` | Ask a person for a secret during a run | `POST /secure-tokens` |
 | `passkeys:read` | See the open passkey sign-in requests | `GET /passkeys/device-requests` |
 | `passkeys:update` | Approve or refuse a sign-in request | `POST /passkeys/device-requests/{id}` |
 
