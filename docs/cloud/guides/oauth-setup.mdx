@@ -27,8 +27,7 @@ Do steps 1, 3, and 4 yourself. They are commands.
 Steps 2 and 5 need a person who is signed in to the dashboard as an owner of
 the project. An API key cannot create or revoke an OAuth client. Give that
 person the exact text of the step with the public key from step 1, and wait
-for the client ID. If you control a browser where the owner is signed in, do
-the clicks yourself.
+for the client ID.
 
 ## Hosts
 
@@ -54,7 +53,7 @@ curl -sS https://docs.browser-use.com/cloud/guides/oauth-setup.md \
 venv/bin/python oauth_test.py keygen
 ```
 
-The script is also at the [end of this page](#the-script). `keygen` writes the
+The script is also at the [end of this page](#the-script). Read it there before you run it: it has 122 lines. `keygen` writes the
 private key to `oauth-private-key.pem` and prints the public key as 1 line of
 JSON (a JSON Web Key):
 
@@ -114,7 +113,7 @@ the browser version, and the event count differ.
 | 7 | The browser refuses a connection with no ticket |
 | 8 and 9 | A ticket that is limited to the range `198.51.100.0/24` does not work from your address |
 | 10 | The script stops its browser |
-| 11 | The audit log has each call, each refusal, and each browser connection. In the EU, the script skips this line: read the log in the dashboard there |
+| 11 | The audit log has the calls, the refusals, and the browser connections. Repeated refusals from one network and repeated polls of one row are grouped: the log has the first one and a count. In the EU, the script skips this line: read the log in the dashboard there |
 
 ## 4. How the calls work
 
@@ -169,14 +168,53 @@ These steps are optional. They show the IP allow list and the revoke.
 1. Token request: 401 {'error': 'invalid_client', 'error_description': 'The client was revoked.'}
 ```
 
-A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
+A revoke ends each access token and each open browser connection of the client within about 1 second. A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
+
+## Before production
+
+The test client of this guide is open on purpose. For a client of a real program:
+
+- **IP ranges**: give the ranges of your servers. They apply at the token endpoint, at the API, and at the browser connection.
+- **Expiry**: choose **A date**, and make a new client before that date.
+- **Permissions**: tick only what the program calls. Leave `audit:read` off for a worker: it shows the audit events of the whole project, also with **Own** access.
+- **Private key**: keep it in a secret manager, not in the code and not in an image.
+- **Limits**: set **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
+- **After a leak**: remove the public key or revoke the client in the dashboard, then read the audit log for calls that you did not make.
+
+[Security for production](/cloud/guides/credential-security) has the full list and the exact behavior.
+
+## With the SDK
+
+The Browser Use SDK does the token steps for you from version 3.14.0. Give it
+the client ID and the private key of this guide. `OAuthClientCredentials`
+signs the proof, gets the access token, and gets a new one before the old one
+ends.
+
+```python Python
+# pip install "browser-use-sdk[oauth]"
+from pathlib import Path
+
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+
+client = BrowserUse(
+    auth=OAuthClientCredentials(
+        client_id="boc_...",  # the Client ID of step 2
+        private_key=Path("oauth-private-key.pem").read_text(),
+    )
+)
+print(len(client.browsers.list().items))
+```
+
+[OAuth 2.0 client credentials](/cloud/guides/oauth-client-credentials) has the
+TypeScript form, the EU hosts, and the browser connection. Its samples read
+the key from `private-key.pem`: give them the path of `oauth-private-key.pem`.
 
 ## If something differs
 
 | You see | Cause and fix |
 |---|---|
 | No **New OAuth client** button | The project is not in the early access, or you are not signed in as an owner of the project |
-| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is more than 60 seconds wrong. Run `keygen` again and compare its line with the stored key |
+| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is 30 seconds or more wrong. The token endpoint has no clock tolerance, so keep the clock in sync with NTP. Run `keygen` again and compare its line with the stored key |
 | Line 1: `403` `access_denied` | The client has IP ranges, and your address is not inside them |
 | Line 2 or 4: `403` `insufficient_scope` | The client lacks the permission that the answer names. The owner adds it with the button with 3 dots → **Edit restrictions** |
 | Line 4: `429` | The client or the project has no free browser. Stop a browser, or wait 5 minutes: each test browser stops by itself |
@@ -240,7 +278,7 @@ def keygen():
 def signed_assertion(client_id):
     """Returns the signed JWT that proves that this program holds the private key."""
     now = int(time.time())
-    claims = {"iss": client_id, "sub": client_id, "aud": TOKEN_HOST, "iat": now, "exp": now + 50, "jti": uuid.uuid4().hex}
+    claims = {"iss": client_id, "sub": client_id, "aud": TOKEN_HOST, "iat": now, "exp": now + 30, "jti": uuid.uuid4().hex}
     head = b64(json.dumps({"alg": "ES256", "typ": "client-authentication+jwt"}).encode())
     body = b64(json.dumps(claims).encode())
     r, s = utils.decode_dss_signature(load_key().sign(f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256())))

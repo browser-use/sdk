@@ -1,0 +1,153 @@
+---
+title: Audit log
+description: "See who did what in your project, with which credential, and from which address."
+icon: "scroll-text"
+---
+
+<Note>
+  Restricted API keys, OAuth clients, the key form with named permissions and
+  an end date, and the audit log are in early access for selected projects. A
+  project that is not selected sees no change: its API keys and its key form
+  work as before.
+</Note>
+
+The audit log records security events of your project. Nothing turns it off,
+and we keep it for 400 days on every plan.
+
+## What is recorded
+
+| Event | When | For |
+|---|---|---|
+| `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked`, `credential.work_stopped` | A credential or one of its keys changes, or a revoke stops its runs and browsers, with the dashboard user who did it. An OAuth client that reaches its expiry date gets `credential.revoked` with the reason `expired` and no user | every credential |
+| `project.setting.changed` | A security setting of the project changes | the project |
+| `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
+| `api.request`, `api.request.summary` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
+| `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
+| `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, a surface that does not accept the credential, or a refused token request | restricted credentials |
+| `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
+| `limit.reached` | A rate limit, a browser limit, or the monthly spend limit refused a call or a token request | restricted credentials |
+| `oauth.token.issued` | The token endpoint gave an access token | OAuth clients |
+| `shared.changed` | A network policy, an extension, or an integration changed, with the browsers and runs of restricted credentials that use it | the project |
+| `share.read` | Someone opened a public share link of a restricted credential's session, with the source address | restricted credentials |
+
+Good to know:
+
+- Repeated failures from one network are grouped: the first one is written at once, and one summary event each minute gives the count. A summary event has the type of its event with `.summary`, such as `auth.failed.summary`.
+- `access.denied` can arrive a short time after the `404`.
+- Repeated polls of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
+- A stream call has no `api.result`.
+- Another call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
+- A call with a key that matches no credential belongs to no project, so it is not in your log.
+- Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
+
+## Read the log
+
+In the dashboard, a project owner opens [Settings → **Audit log**](https://cloud.browser-use.com/settings?tab=audit-log).
+For an EU project, open the same page in the [EU dashboard](https://cloud.eu.browser-use.com).
+The page shows the last 24 hours, and you can choose up to 30 days.
+
+`GET /api/v4/audit-events` returns the events in the order of their write: the `api.*` events
+of the last 30 days, and every other event of the last 400 days. It needs the
+permission `audit:read`, which no ready set and no wildcard gives. Only a
+restricted API key or an OAuth client can hold it: add the permission by name
+there. The log always shows
+the whole project, also for a credential with `own` access.
+
+<Note>
+  The EU API does not serve `GET /audit-events` and the daily files yet. In the
+  EU, read the log in the dashboard, or send it to a webhook endpoint.
+</Note>
+
+```bash
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=auth.failed&limit=100" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{hasMore, nextCursor, count: (.items | length)}'
+```
+
+| Query parameter | Meaning |
+|---|---|
+| `credentialId` | Only events of one credential |
+| `type` | Only this event type. Repeat it for more types |
+| `from`, `to` | A time range |
+| `limit` | 1 to 1000 events |
+| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true` |
+
+Each event:
+
+```json
+{
+  "id": "…",
+  "type": "api.request",
+  "createdAt": "2026-12-03T10:15:00Z",
+  "projectId": "…",
+  "credentialId": "…",
+  "credentialKind": "api_key",
+  "secretId": "…",
+  "actorUserId": null,
+  "sourceIp": "203.0.113.7",
+  "userAgent": "browser-use-sdk",
+  "requestId": "…",
+  "operation": "create_browser_session",
+  "resourceId": null,
+  "status": null,
+  "detail": { "method": "POST", "path": "/api/v4/browsers" }
+}
+```
+
+A cursor never skips an event. A program that repeats a request after a lost
+answer gets the same events again, so use the event `id` to drop a repeat.
+
+## Older days
+
+For `api.*` events older than 30 days, ask for the file of that day. The file
+holds only the `api.*` events. The answer has a
+download URL that lives 300 seconds, the row count, and the SHA-256 of the
+file.
+
+```bash
+DAY=$(date -u -d "2 days ago" +%F 2>/dev/null || date -u -v-2d +%F)  # GNU date, or BSD date on macOS
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events/exports?day=$DAY" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '{day, rowCount, sha256, expiresInSeconds}'
+```
+
+A day has a file from 1 to 2 hours after its end in UTC, and only when the
+project has an `api.*` event on that day. A day with no file answers `404`.
+
+## Send the log to your SIEM
+
+A project owner adds an audit webhook endpoint in the dashboard: Settings →
+**Audit log** → **Webhook endpoints** → **New webhook endpoint**. A
+credential cannot add one, so a stolen key cannot send your log somewhere else.
+
+- The URL is an HTTPS URL of a public host on port 443. A project has at most 10 endpoints.
+- We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
+- You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
+- `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request whose timestamp is more than 5 minutes from your clock. This limits the time in which a recorded request can be sent again, and the event `id` drops a repeat inside that time.
+- To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between.
+- Answer with a `2xx` status within 3 seconds.
+- Delivery is in order and at least once. Use the event `id` to drop a repeat.
+- If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
+- You can filter an endpoint by event type and operation.
+
+Check each request before you use its events. Pass an empty string for a
+header that the request does not have:
+
+```python Python
+import hashlib
+import hmac
+import time
+
+
+def is_valid(secret: str, timestamp: str, signature: str, raw_body: bytes) -> bool:
+    """Check the signature and the age of 1 audit webhook request."""
+    if not (timestamp.isascii() and timestamp.isdigit() and len(timestamp) <= 12) or abs(time.time() - int(timestamp)) > 300:
+        return False
+    expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected.encode(), signature.encode())
+```
+
+## Retention
+
+- 400 days for every event, on every plan.
+- The `api.*` events are in the API for 30 days, and in the daily files after that. Every other event stays in the API.
+- We store EU events in the EU. A copy that an audit webhook sends goes to the place of your endpoint. The [EU deployment guide](/cloud/eu-deployment) names the AWS audit metadata that can reach the US.
+- When you delete a project, its audit log is deleted with it.
