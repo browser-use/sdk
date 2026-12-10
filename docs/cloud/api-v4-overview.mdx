@@ -1,7 +1,7 @@
 ---
 title: "Browser Use API V4 reference"
 sidebarTitle: API Reference
-description: "Base URL, X-Browser-Use-API-Key auth, restricted keys and the OpenAPI spec for the Browser Use Cloud V4 API."
+description: "Base URL, X-Browser-Use-API-Key auth, permissions, restricted keys and the OpenAPI spec for the Browser Use Cloud V4 API."
 mode: wide
 icon: "book-open"
 ---
@@ -23,12 +23,10 @@ Get a key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/sett
 
 Point code generators and coding agents at [docs.browser-use.com/openapi/v4.json](https://docs.browser-use.com/openapi/v4.json). The live spec is at `https://api.browser-use.com/api/v4/openapi.json`. For an MCP client, use [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp) with a cloud browser.
 
-## Restricted API keys
+## Permissions and restricted credentials
 
-When creating a key in [Settings > API keys](https://cloud.browser-use.com/settings?tab=api-keys), turn off **Full access** and pick **Read** or **Write** per resource. A request outside the key's scopes returns `403` naming the missing scope, for example `v4:runs:create`.
+A new key has full access. To limit it, turn off **Full access** in the key form and choose [permissions](/cloud/guides/permissions) such as `browsers:create`. A call without one returns `403` naming it: `API key is missing required scope: browsers:connect`. A key from before the permission list keeps its access, and its `403` names the old scope, such as `v4:runs:create`.
 
-- Scopes are `<version>:<resource>:<action>`, with actions `read`, `create`, `delete` and `*` as a wildcard. Full access is `*:*:*`.
-- V4 resources: `runs`, `sessions`, `workspaces`, `files`, `browsers`, `profiles`, `proxy`, `integrations`, `licenses`, `extensions`, `imessage`. `GET /agentcard/wallets` and `GET /stripe-link` need **Read** on `runs`.
-- Scopes are fixed at creation. A restricted key does not gain new resources unless it holds a wildcard such as `v4:*:*`.
+[Restricted API keys and OAuth clients](/cloud/guides/credentials) (early access) also see only what they created, accept calls only from your IP ranges, and log every call in the [audit log](/cloud/guides/audit-log). An OAuth client sends `Authorization: Bearer <access token>` in place of the key header.
 
 Built something, or hit a problem? `POST /feedback` with `{"message": "..."}`, no key needed. [Send feedback](/cloud/guides/feedback)

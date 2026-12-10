@@ -1,0 +1,241 @@
+---
+title: Permissions
+description: "The full list of permissions for API keys, restricted API keys, and OAuth clients."
+icon: "list-checks"
+---
+
+<Note>
+  Restricted API keys, OAuth clients, the key form with named permissions and
+  an end date, and the audit log are in early access for selected projects. A
+  project that is not selected sees no change: its API keys and its key form
+  work as before.
+</Note>
+
+A permission is `resource:action`, for example `browsers:create`. API keys,
+restricted API keys, and OAuth clients use the same names. An OAuth access
+token carries them in its `scope` claim.
+
+Permissions apply to API v4. API v2 and v3 keep their own scopes, such as
+`v3:sessions:read`.
+
+## The key form
+
+A new API key has full access, and the key form shows only the switch
+**Full access**. Turn the switch off to choose the permissions yourself.
+
+The form then shows one checkbox for each permission, with one sentence that
+says what it permits. The checkboxes are in five groups: **Browsers**,
+**Agent**, **Storage**, **Connections and payments**, and **Other**. Each group
+shows a count, such as "3 of 8", and a control that selects all or none.
+
+A permission that can spend money, control a browser, make a public link,
+start runs on a schedule, act in a connected app, or read the audit log has
+the mark **Sensitive**:
+`browsers:connect`, `schedules:create`, `shares:create`, `integrations:use`,
+`wallets:use`, `link:use`, `link:pay`, and `audit:read`.
+
+- **Full access** on an API key is every permission except `audit:read`, and each permission that we add later.
+- No ready set and no wildcard gives `audit:read`. Only a restricted API key or an OAuth client can hold it: choose it by name there.
+- A restricted API key and an OAuth client hold only named permissions, with no wildcard.
+
+When a call lacks a permission, the API answers `403` and names it:
+
+```json
+{ "detail": "API key is missing required scope: browsers:connect" }
+```
+
+For a restricted API key and an OAuth client, the answer also has
+`"code": "insufficient_scope"`. For an OAuth client, the text is
+`Missing required permission: browsers:connect`.
+
+## Ready sets
+
+A ready set fills the checkboxes. You can change each checkbox after.
+In the form of an API key, the switch **Full access** replaces the first set.
+
+| Ready set | Permissions |
+|---|---|
+| **Full access** | every permission except `audit:read` |
+| **Read only** | each `list` and each `read` permission and `browsers:access-read`, except `audit:read` |
+| **Browsers only** | `browsers:create`, `browsers:stop`, `browsers:connect` |
+| **Agent runs only** | each standard action of runs, sessions, workspaces, files, browsers, and profiles, with `browsers:stop`, `browsers:connect`, and `runs:cancel` |
+
+Only **Full access** holds `link:pay`, `link:use`, `wallets:use`,
+`integrations:use`, an `imessage` create permission, or a `shares` create
+permission. Add each one by name when you need it.
+
+The rows of API v3, v2, and v1 are in the closed part **Older API versions**.
+**Full access** and **Read only** also set these rows. The 2 other sets clear them.
+
+## Permissions that a run needs
+
+Some permissions do not open an endpoint. They let a run, a queued message, or
+a schedule use something that costs money or reaches another service.
+
+| Permission | Needed when |
+|---|---|
+| `wallets:use` | a run names a wallet |
+| `link:use` | a run names a Stripe Link connection |
+| `integrations:use` | a run uses a connected app or a 1Password secret |
+
+The API checks them when the work starts, not only when you create it. A
+schedule whose credential lost `wallets:use` does not start its next run.
+
+Two endpoints need more than one permission:
+
+- `POST /sessions/{id}/purge` needs `sessions:delete`, and outside [zero data retention](/cloud/zero-data-retention) also `files:delete` and `workspaces:delete`.
+- `POST /secure-tokens` with a `browserId` needs `secrets:create` and `browsers:create`.
+
+## The full list
+
+Paths are under `/api/v4`.
+
+### Browsers
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `browsers:list` | See which browsers exist: ID, status, and times only | `GET /browsers` |
+| `browsers:read` | See the detail of a browser, its downloads, and its recording | `GET /browsers/{id}`, `GET /browsers/{id}/downloads` |
+| `browsers:create` | Start a browser | `POST /browsers` |
+| `browsers:stop` | Stop a browser | `PATCH /browsers/{id}` |
+| `browsers:update` | Read and change the proxy of a running browser, and upload a file to it | `GET /browsers/{id}/proxy`, `PATCH /browsers/{id}/proxy`, `POST /browsers/{id}/files` |
+| `browsers:connect` | Get a ticket or a token to control a browser, or a live view link | `POST /browsers/{id}/access-tokens`, `POST /browsers/{id}/live-links` |
+| `browsers:access-read` | See the tokens of a browser and who connected to it | `GET /browsers/{id}/access-tokens`, `GET /browsers/{id}/access-events` |
+| `browsers:revoke` | End one token or every token of a browser | `DELETE /browsers/{id}/access-tokens/{token}`, `POST /browsers/{id}/access-tokens/revoke-all` |
+
+### Agent runs
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `runs:list` | See which runs exist | `GET /runs` |
+| `runs:read` | See a run: status, events, streams, and attachments | `GET /runs/{id}`, `GET /runs/{id}/status`, `GET /runs/{id}/events`, `GET /runs/{id}/stream`, `GET /runs/{id}/attachments`, `GET /sessions/{id}/stream` |
+| `runs:create` | Start a run, and make a login link for a run | `POST /runs`, `POST /runs/{id}/login-requests/{request}/link` |
+| `runs:cancel` | Cancel a run | `POST /runs/{id}/cancel` |
+
+### Sessions
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `sessions:list` | See which sessions exist | `GET /sessions` |
+| `sessions:read` | See a session: detail, latest run, cost, cost cap, queue, and feedback | `GET /sessions/{id}`, `GET /sessions/{id}/latest-run`, `GET /sessions/{id}/cost`, `GET /sessions/{id}/cost-cap`, `GET /sessions/{id}/queue`, `GET /sessions/{id}/queue/{message}`, `GET /sessions/{id}/feedback` |
+| `sessions:create` | Queue a message for a session | `POST /sessions/{id}/queue` |
+| `sessions:update` | Change a session: title, cost cap, feedback, and compact | `PATCH /sessions/{id}`, `PATCH /sessions/{id}/cost-cap`, `POST /sessions/{id}/feedback`, `POST /sessions/{id}/compact` |
+| `sessions:delete` | Delete or purge a session, and cancel a queued message | `DELETE /sessions/{id}`, `POST /sessions/{id}/purge`, `DELETE /sessions/{id}/queue/{message}` |
+
+### Share links
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `shares:read` | See the share link of a session | `GET /sessions/{id}/share` |
+| `shares:create` | Make a public share link | `POST /sessions/{id}/share` |
+| `shares:update` | Turn a share link on or off | `PUT /sessions/{id}/share` |
+
+### Profiles
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `profiles:list` | See which profiles exist | `GET /profiles` |
+| `profiles:read` | See a profile | `GET /profiles/{id}` |
+| `profiles:create` | Make a profile | `POST /profiles` |
+| `profiles:update` | Change a profile | `PATCH /profiles/{id}` |
+| `profiles:delete` | Delete a profile | `DELETE /profiles/{id}` |
+
+### Workspaces and files
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `workspaces:list` | See which workspaces exist | `GET /workspaces` |
+| `workspaces:read` | See a workspace and its size | `GET /workspaces/{id}`, `GET /workspaces/{id}/size` |
+| `workspaces:create` | Make a workspace | `POST /workspaces` |
+| `workspaces:update` | Rename a workspace | `PATCH /workspaces/{id}` |
+| `workspaces:delete` | Delete a workspace | `DELETE /workspaces/{id}` |
+| `files:list` | See the files of a workspace, with download links | `GET /workspaces/{id}/files` |
+| `files:create` | Upload files | `POST /workspaces/{id}/files/upload` |
+| `files:delete` | Delete a file | `DELETE /workspaces/{id}/files` |
+
+### Network policies and extensions
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `network-policies:list` | See which policies exist | `GET /network-policies` |
+| `network-policies:read` | See a policy | `GET /network-policies/{id}` |
+| `network-policies:create` | Make a policy | `POST /network-policies` |
+| `network-policies:update` | Change a policy, also for running browsers | `PATCH /network-policies/{id}` |
+| `network-policies:delete` | Delete a policy | `DELETE /network-policies/{id}` |
+| `extensions:list` | See which extensions exist | `GET /extensions` |
+| `extensions:read` | See an extension | `GET /extensions/{id}` |
+| `extensions:create` | Upload an extension | `POST /extensions` |
+| `extensions:delete` | Delete an extension | `DELETE /extensions/{id}` |
+
+### Schedules
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `schedules:list` | See which schedules exist | `GET /schedules` |
+| `schedules:read` | See a schedule and its runs | `GET /schedules/{id}`, `GET /schedules/{id}/runs` |
+| `schedules:create` | Make a schedule. Each scheduled run also needs it when it starts | `POST /schedules` |
+| `schedules:update` | Change a schedule | `PATCH /schedules/{id}` |
+| `schedules:delete` | Delete a schedule | `DELETE /schedules/{id}` |
+
+### Secure tokens and passkeys
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `secrets:read` | See a secure link | `GET /secure-tokens/{id}` |
+| `secrets:create` | Ask a person for a secret during a run | `POST /secure-tokens` |
+| `passkeys:read` | See the open passkey sign-in requests | `GET /passkeys/device-requests` |
+| `passkeys:update` | Approve or refuse a sign-in request | `POST /passkeys/device-requests/{id}` |
+
+### Integrations and iMessage
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `integrations:read` | See the integrations and their state | `GET /integrations`, `GET /integrations/categories`, `GET /integrations/{provider}/status` |
+| `integrations:create` | Connect an app | `POST /integrations/{provider}/authorize` |
+| `integrations:delete` | Disconnect an app | `DELETE /integrations/{provider}` |
+| `integrations:use` | Let a run use a connected app or a 1Password secret | named in a run |
+| `imessage:read` | See the iMessage state | `GET /imessage` |
+| `imessage:create` | Make a chat, and make a new code for it. Each message of the chat also needs it when it starts a run | `POST /imessage/chats`, `POST /imessage/chats/{id}/code` |
+
+### Wallets and Stripe Link
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `wallets:read` | See the wallets and their balances | `GET /agentcard/wallets` |
+| `wallets:use` | Let a run pay with a wallet | named in a run |
+| `link:read` | See the Link connections and the Link state | `GET /link/connections`, `GET /link/connections/{id}`, `GET /link/connect-sessions/{id}`, `GET /stripe-link` |
+| `link:create` | Start the connect flow for an end user | `POST /link/connect-sessions` |
+| `link:update` | Set the default connection | `POST /link/connections/{id}/default` |
+| `link:delete` | Disconnect a Link connection | `DELETE /link/connections/{id}` |
+| `link:use` | Let a run pay with a Link connection | named in a run |
+| `link:pay` | Call the Link payment API directly. Highest risk | `GET /link/connections/{id}/proxy/...`, `POST /link/connections/{id}/proxy/...` |
+
+### LLM gateway, proxy, licenses
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `llm:use` | Call a model, list models, and search through our gateway | `POST /llm/v1/responses`, `GET /llm/v1/models`, `POST /search` |
+| `proxy:use` | Use an API key as the password of the [proxy endpoint](/cloud/browser/proxy-endpoint). It spends proxy traffic | checked by the proxy network |
+| `licenses:use` | Use an API key for the enterprise license check | checked by the license service |
+
+### Audit log
+
+| Permission | What it permits | Endpoints |
+|---|---|---|
+| `audit:read` | Read the [audit log](/cloud/guides/audit-log) of the project | `GET /audit-events`, `GET /audit-events/exports` |
+
+`POST /feedback` needs no permission. Each credential can send feedback.
+
+## Keys from before the permission list
+
+An API key that you created before this list keeps exactly the v4 access that
+it had. We translate its old scopes to the new names for you.
+
+- `v4:browsers:read` becomes `browsers:list` and `browsers:read`.
+- `v4:proxy:create` becomes `proxy:use`, and `v4:licenses:create` becomes `licenses:use`. The scopes `read` and `delete` of `proxy` and `licenses` opened nothing, so they give no permission.
+- `v4:browsers:create` becomes `browsers:create`, `browsers:stop`, and `browsers:update`.
+- A key that could create runs, queue messages, or create schedules gets `wallets:use`, `link:use`, and `integrations:use`, because its runs could use them before.
+- Where an old scope opened only part of a new permission, the dashboard shows the rest as **Access from before the new permissions**. You cannot add this to another key.
+
+A translated key gets nothing that it could not do before, and its `403`
+messages keep the old scope names.

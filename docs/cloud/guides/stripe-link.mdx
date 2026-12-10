@@ -36,7 +36,7 @@ Each end user of your app can connect their own Link wallet, no Browser Use acco
 2. `GET /api/v4/link/connect-sessions/{id}` until `status` is `connected`, then store its `connectionId`.
 3. Use it as `stripeLinkConnectionId`, or pay from your own code with `POST /api/v4/link/connections/{id}/proxy/spend_requests`.
 
-List, get, set default and delete with `/api/v4/link/connections`. Restricted keys need `v4:link:read`, `create`, `delete`, and `pay` for the proxy.
+List, get, set default and delete with `/api/v4/link/connections`. [Permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` (default), `link:delete`, `link:pay` (proxy), and `link:use` for a run that names a connection.
 
 <Warning>
   `?include=card` on an approved spend request returns the full card number and CVC. That is PCI data: keep it out of logs, databases and prompts.
@@ -49,3 +49,4 @@ List, get, set default and delete with `/api/v4/link/connections`. Restricted ke
 | `422 stripe link connection not found` | Wrong project or stale id. Read `GET /api/v4/stripe-link` with the same key, or reconnect. |
 | `link_unauthorized` at payment | Link revoked access. Reconnect and start a new run. |
 | No approval request | The run has not reached payment, or was started without `stripeLinkConnectionId`. |
+| `403` on `GET /api/v4/stripe-link` | The key lacks `link:read`. |

@@ -1,11 +1,34 @@
 export { BrowserUse } from "./v4/client.js";
 export type { BrowserUseOptions } from "./v4/client.js";
 
+export { OAuthClientCredentials } from "./core/oauth.js";
+export type { OAuthClientCredentialsOptions } from "./core/oauth.js";
+export type { TokenProvider } from "./core/http.js";
+
+export { AuditEvents } from "./v4/resources/audit-events.js";
+export type {
+  AuditEvent,
+  AuditEventListParams,
+  AuditEventListResponse,
+  AuditExport,
+} from "./v4/resources/audit-events.js";
+
 export { Browsers } from "./v4/resources/browsers.js";
 export type {
+  BrowserAccessEvent,
+  BrowserAccessEventList,
+  BrowserAccessEventsParams,
+  BrowserConnectBody,
+  BrowserConnection,
   BrowserDownloadsParams,
   BrowserListParams,
+  BrowserLiveLink,
+  BrowserLiveLinkBody,
+  BrowserUploadUrl,
+  BrowserUploadUrlBody,
   CreateBrowserBody,
+  CreateBrowserOptions,
+  PlaywrightBrowserType,
   UpdateBrowserProxyBody,
 } from "./v4/resources/browsers.js";
 
@@ -15,7 +38,7 @@ export type { NetworkPolicyListParams } from "./v4/resources/network-policies.js
 export { Profiles } from "./v4/resources/profiles.js";
 export type { ProfileListParams } from "./v4/resources/profiles.js";
 
-export { APIKeySpendLimitError, BrowserUseError } from "./core/errors.js";
+export { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "./core/errors.js";
 
 export { Extensions } from "./v4/resources/extensions.js";
 export type { ExtensionListParams } from "./v4/resources/extensions.js";
@@ -30,10 +53,18 @@ export type {
 } from "./v4/resources/runs.js";
 
 export { Sessions } from "./v4/resources/sessions.js";
-export type { QueueMessageRequest, SendMessageOptions, SessionListParams } from "./v4/resources/sessions.js";
+export type {
+  QueuedMessage,
+  QueueListResponse,
+  QueueMessageRequest,
+  SendMessageOptions,
+  SessionListParams,
+  SessionShareCreateBody,
+  SessionShareInfo,
+} from "./v4/resources/sessions.js";
 
 export { Workspaces } from "./v4/resources/workspaces.js";
-export type { WorkspaceFilesParams } from "./v4/resources/workspaces.js";
+export type { WorkspaceFilesParams, WorkspaceListParams, WorkspaceListResponse } from "./v4/resources/workspaces.js";
 
 export { Integrations } from "./v4/resources/integrations.js";
 export type { IntegrationListParams } from "./v4/resources/integrations.js";
@@ -42,10 +73,17 @@ export type { components as V4Types } from "./generated/v4/types.js";
 
 // Re-export user-facing schema types so users never need to import from generated/.
 import type { components } from "./generated/v4/types.js";
+import type { RunModel } from "./v4/resources/runs.js";
 type S = components["schemas"];
 
 // Run models
-export type RunCreateRequest = S["RunCreateRequest"];
+// The request type keeps each name and each optional field of 3.12.1, and the API still accepts them.
+export type RunCreateRequest = Omit<S["RunCreateRequest"], "model" | "judge" | "browserSettings"> & {
+  model: RunModel;
+  judge?: RunJudgeSettings | null;
+  browserSettings?: RunBrowserSettings | null;
+  agentcardWalletId?: string | null;
+};
 export type RunCreateResponse = S["RunCreateResponse"];
 export type RunSummary = S["RunSummary"];
 export type RunStatusResponse = S["RunStatusResponse"];
@@ -54,8 +92,11 @@ export type RunEvent = S["RunEvent"];
 export type RunEventsResponse = S["RunEventsResponse"];
 export type RunAttachment = S["RunAttachment"];
 export type RunAttachmentsResponse = S["RunAttachmentsResponse"];
-export type RunBrowserSettings = S["RunBrowserSettings"];
-export type RunJudgeSettings = S["RunJudgeSettings"];
+// Fields with a server default that the API added after 3.12.1 stay optional, so older code still compiles.
+export type RunBrowserSettings = Omit<S["RunBrowserSettings"], "solveCaptchas"> &
+  Partial<Pick<S["RunBrowserSettings"], "solveCaptchas">>;
+export type RunJudgeSettings = Omit<S["RunJudgeSettings"], "model" | "modelParams"> &
+  Partial<Pick<S["RunJudgeSettings"], "model" | "modelParams">>;
 export type InlineSecretSource = S["InlineSecretSource"];
 export type OnePasswordSecretSource = S["OnePasswordSecretSource"];
 export type SecretBinding = S["SecretBinding"];
@@ -69,6 +110,9 @@ export type BrowserSessionListResponse = S["BrowserSessionListResponse"];
 export type BrowserSessionStatus = S["BrowserSessionStatus"];
 export type BrowserDownloadFile = S["BrowserDownloadFile"];
 export type BrowserDownloadListResponse = S["BrowserDownloadListResponse"];
+export type BrowserAccessToken = S["BrowserAccessToken"];
+export type BrowserAccessTokenList = S["BrowserAccessTokenList"];
+export type BrowserAccessTokenRevoked = S["BrowserAccessTokenRevoked"];
 
 export type NetworkPolicyCreateRequest = S["NetworkPolicyCreateRequest"];
 export type NetworkPolicyDomainList = S["NetworkPolicyDomainList"];
@@ -87,13 +131,10 @@ export type ProfileUpdateRequest = S["ProfileUpdateRequest"];
 export type SessionCompactResponse = S["SessionCompactResponse"];
 export type SessionInfo = S["SessionInfo"];
 export type SessionListResponse = S["SessionListResponse"];
-export type QueuedMessage = S["QueuedMessage"];
-export type QueueListResponse = S["QueueListResponse"];
 export type SessionUpdateRequest = S["SessionUpdateRequest"];
 export type SessionCostResponse = S["SessionCostResponse"];
 export type SessionCostCapRequest = S["SessionCostCapRequest"];
 export type SessionCostCapResponse = S["SessionCostCapResponse"];
-export type SessionShareInfo = S["SessionShareInfo"];
 export type SessionShareUpdateRequest = S["SessionShareUpdateRequest"];
 
 // Integration models
