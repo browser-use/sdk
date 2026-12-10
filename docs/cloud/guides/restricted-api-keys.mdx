@@ -32,7 +32,7 @@ A project owner creates it in the dashboard.
     `own`: the key reaches only what it created. `project`: it also sees the rest of the project. See [own and project access](/cloud/guides/credentials#own-and-project-access).
   </Step>
   <Step title="Add IP ranges and limits (optional)">
-    Up to 16 public IPv4 or IPv6 ranges, **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
+    Up to 16 public IPv4 or IPv6 ranges. The form refuses a private, reserved, or documentation range, such as `203.0.113.0/24`. Also **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
   </Step>
 </Steps>
 
@@ -41,7 +41,12 @@ that runs today, create a restricted key and move the program to it.
 
 ## Use it
 
-Send the key as you send any API key. The SDK needs no other setup:
+Send the key as you send any API key. The SDK needs no other setup.
+
+To run the samples of this page: the Python samples need `pip install browser-use-sdk`,
+and the TypeScript samples need `npm install browser-use-sdk` and `"type": "module"` in
+`package.json`. The Playwright samples also need the package `playwright`, and
+the curl samples use `jq`.
 
 <CodeGroup>
 ```python Python
@@ -222,6 +227,8 @@ again = client.browsers.create(timeout=30, idempotency_key=key)
 print(first.id == again.id)  # True for a restricted key
 
 client.browsers.stop(first.id)
+if again.id != first.id:  # an API key with no restriction started a second browser
+    client.browsers.stop(again.id)
 ```
 ```typescript TypeScript
 import { randomUUID } from "node:crypto";
@@ -235,6 +242,7 @@ const again = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
 console.log(first.id === again.id); // true for a restricted key
 
 await client.browsers.stop(first.id);
+if (again.id !== first.id) await client.browsers.stop(again.id); // an API key with no restriction started a second browser
 ```
 </CodeGroup>
 
@@ -261,10 +269,11 @@ from browser_use_sdk.v4 import BrowserUse
 client = BrowserUse()
 browser = client.browsers.create()
 
-link = client.browsers.live_link(browser.id, ttl_seconds=300)
-print(link.live_url)
-
-client.browsers.stop(browser.id)
+try:
+    link = client.browsers.live_link(browser.id, ttl_seconds=300)
+    print(link.live_url)
+finally:
+    client.browsers.stop(browser.id)
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -272,10 +281,12 @@ import { BrowserUse } from "browser-use-sdk/v4";
 const client = new BrowserUse();
 const browser = await client.browsers.create();
 
-const link = await client.browsers.liveLink(browser.id, { ttlSeconds: 300 });
-console.log(link.liveUrl);
-
-await client.browsers.stop(browser.id);
+try {
+  const link = await client.browsers.liveLink(browser.id, { ttlSeconds: 300 });
+  console.log(link.liveUrl);
+} finally {
+  await client.browsers.stop(browser.id);
+}
 ```
 </CodeGroup>
 
@@ -293,7 +304,8 @@ browser connections of the key close. Connect again with a new ticket.
 **Limits.** With no limit of its own, the key has the rate limit of the
 project. The key row in the dashboard shows the limit that applies. Above a limit the API
 answers `429`. The browser limit also counts the browsers of the key's agent
-runs. When the spend of the key in the UTC month reaches its
+runs. A run can keep its browser for some time after it ends, and that
+browser still counts. When the spend of the key in the UTC month reaches its
 [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps),
 new work answers `402` with the code `api_key_monthly_spend_limit_reached`.
 The limit can stop new work up to about 60 seconds late, and it does not stop
@@ -307,7 +319,7 @@ for a new one when you need it.
 default, and after 30 days at most. Set `ttlSeconds` when you create it, and
 read `expiresAt` in the answer. A revoke of the credential ends its share
 links. The key needs `shares:create`. Tick it by name: the ready sets **Read
-only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list` and 1 existing session.
+only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list` and 1 session that the key sees. A key with `own` access sees only its own sessions, so [start a run](/cloud/agent/quickstart) with it first, which needs `runs:create`. A second call for the same session returns the same link with a new end time.
 
 <CodeGroup>
 ```python Python
