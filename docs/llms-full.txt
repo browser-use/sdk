@@ -3128,6 +3128,9 @@ Aliases avoid putting raw credentials in the task text. They do not guarantee
 that the agent cannot see the value: once typed, it is accessible to the page
 and to an agent with browser/CDP access.
 
+To keep the value out of the browser, use
+[Secure Tokens](/cloud/guides/secure-tokens) (private beta).
+
 This example fills a password field and stops before submitting. Replace the
 example portal URL and provide `PORTAL_PASSWORD` through your application's
 secret store or environment. Do not commit the value or print the request body.
@@ -3273,6 +3276,1083 @@ const result = await client.run(
   },
 );
 ```
+
+---
+
+# Secure Tokens
+
+Source: https://docs.browser-use.com/cloud/guides/secure-tokens
+
+> Let an agent or a browser log in with a secret that your code, the agent, and the page never see.
+
+Secure Tokens are a private beta. Browser Use turns the feature on for each
+project on request. Outside the beta, the routes on these pages answer `404`
+or refuse the new fields. The feature is not available on the
+[EU deployment](/cloud/eu-deployment).
+
+With Secure Tokens, a secret such as a password or an API key never enters the
+browser. Browser Use gives you a **token** in its place: a dummy value with the
+same shape. Your code or the agent types the token into the page. A **relay**
+on the network path replaces the token with the real value, and only in
+requests to the hosts that you allow.
+
+1. **Secure page or API.** A person types the value on
+`https://secure.browser-use.com`, or your code sends it inline to the API.
+2. **Browser Use Cloud.** The cloud makes one token for each value. It seals
+the values and their rules, so that only the relay can open them.
+3. **Cloud browser.** Your code or the agent types the token into the page.
+The page, its scripts, the screenshots, and the recording hold only the
+token.
+4. **Proxy.** The Browser Use proxy sends the connections to the hosts of your
+rules through the relay. Other hosts take the normal path.
+5. **Relay.** The relay finds the token in a request and replaces it with the
+value, when a rule allows that place.
+6. **Site.** The site gets a normal login request with the real value.
+
+## What Secure Tokens protect
+
+A normal [secret binding](/cloud/guides/secrets) keeps the value out of the
+task text, but the browser types the real value into the page. From then on,
+the page and each tool with browser access can read it.
+
+A secure token closes that gap:
+
+| Who | Normal secret | Secure token |
+| --- | --- | --- |
+| The agent and its model | Can read the value from the page | Get only the token |
+| Scripts on the page | Can read the value from the input | Read only the token |
+| CDP clients, screenshots, recordings | Can show the value | Show only the token |
+| A site outside your rules | Gets the value when the agent types it there | Gets only the token |
+| Your code | Holds the value | Gets only the token, with a secure link |
+
+## Three ways to give a secret
+
+| Flow | The value comes from | Use it when |
+| --- | --- | --- |
+| [Secure link for a standalone browser](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link) | A person, on the secure page | You drive the browser with Playwright or CDP, and your code must never hold the value. |
+| [Secure link for an agent run](/cloud/guides/secure-tokens-quickstart#agent-run-with-a-secure-link) | A person, on the secure page | An agent logs in for an end user, and your code must never hold the value. |
+| [Inline secrets](/cloud/guides/secure-tokens-quickstart#inline-secrets) | Your code, in the create request | Your code already holds the value, for example from your own vault. |
+
+## Categories and token forms
+
+Each secret has a `category`. The category sets the checks on the value and
+the form of the token.
+
+| `category` | Use it for | Token form |
+| --- | --- | --- |
+| `token` | Passwords, API keys, session tokens | The same length as the value, with the same kinds of characters |
+| `username` | User names | 12 random characters from `a-z` and `0-9` |
+| `email` | Email addresses used as a login | 10 random characters from `a-z` and `0-9`, then `@` and the domain of the value in lower case |
+
+Examples:
+
+- `token`: the value `correct-horse-battery-staple-42` gets the token
+`flxypiz-zkfdu-brgqyje-jugzsq-34`.
+- `username`: the value `jane` gets the token `tvtlrsoa1c1v`.
+- `email`: the value `jane.doe@example.com` gets the token
+`i61nk1fhqn@example.com`.
+
+A `token` has the same length in bytes as its value. Each lower-case letter
+becomes a random lower-case letter, each upper-case letter a random upper-case
+letter, and each digit a random digit. Most other characters stay.
+
+A token keeps the shape of its value, so the checks of a login form accept it:
+an email field gets a valid email address, and a password with a required
+digit and symbol keeps them.
+
+In a `token` value, these characters become `-` in the token: `"`, `\`, `<`,
+`>`, `&`, `'`, `%`, `+`, `=`, `;`, `,`, `/`, `?`, `#`, a space, and each
+byte outside ASCII.
+
+The value checks are in the
+[reference](/cloud/guides/secure-tokens-reference#value-rules). Card
+categories are not open yet.
+
+## Security model
+
+**Who can see a value**
+
+- The person who types it on the secure page, or your code when you send it
+inline.
+- Browser Use Cloud, which checks the value and then keeps it only in
+encrypted form, or sealed for the relay. For a secure link with `browserId`,
+the cloud seals the value for the relay at once and keeps no other copy.
+- The relay, which holds the value in memory while the browser lives. The
+relay writes no value, no token, and no request body to a log.
+- The sites of your swap rules, in the requests that a rule allows.
+
+**Who cannot see a value**
+
+- Your code, when a person types the value on the secure page. No API route
+returns a value.
+- The agent, its model, and its transcript.
+- The page, its scripts, CDP clients, the live view, screenshots, and
+recordings.
+- The Browser Use proxy, which carries the sealed values and cannot open them.
+- Each host that no rule names. Such a host gets the token as plain text.
+
+**What a token can do**
+
+A token is not secret, but it is not harmless inside its browser. Each party
+that can make the browser send a request to a host of the rules can use the
+value there, as long as the browser holds the secrets. Other browsers cannot
+use the token: the same text is only text there.
+
+**A site that repeats its input**
+
+The relay protects the request, not the answer. When a site of your rules
+sends a part of its request back in the answer, the answer holds the real
+value, and the page, the agent, and CDP can read it. For example, an echo
+endpoint that returns its request body shows the value.
+
+Reduce this risk with narrow rules:
+
+- Set `swapRules` with the exact `path` of the login endpoint. The relay then
+refuses the token on each other path of that host.
+- Use an exact host, not a wildcard host.
+- A site shows its URL more often than its body. For that reason the relay
+swaps a token in a URL only for a rule with a `path`.
+
+**The secure link**
+
+Each party that has the link can submit values one time, and nobody can read
+values through it. Send the link only to the person who owns the login. The
+page shows each host that gets a value, so that person can check the hosts
+before typing.
+
+## Next steps
+
+**Quickstart**
+Runnable examples for a standalone browser, an agent run, and inline secrets.
+**Reference**
+Fields, swap rules, limits, and errors.
+
+---
+
+# Secure Tokens quickstart
+
+Source: https://docs.browser-use.com/cloud/guides/secure-tokens-quickstart
+
+> Log in with a secure token in a standalone browser, in an agent run, and with inline secrets.
+
+Secure Tokens are a private beta. Browser Use turns the feature on for each
+project on request. Read the [overview](/cloud/guides/secure-tokens) first.
+
+The examples log in to `https://the-internet.herokuapp.com/login`, a public
+test site. Its login is public too: user name `tomsmith`, password
+`SuperSecretPassword!`. The site sends the login form to the path
+`/authenticate`.
+
+The TypeScript and Python SDKs (`browser-use-sdk` 3.14) have no methods for
+secret requests and no types for the new fields yet. The examples call the
+REST API directly, with `httpx` in Python and `fetch` in TypeScript.
+
+Export the API key of a project in the beta:
+
+```bash
+export BROWSER_USE_API_KEY=your_key
+```
+
+## Standalone browser with a secure link
+
+You start a browser, and a person types the login on
+`https://secure.browser-use.com`. Your code gets only the tokens and types them
+into the page.
+
+**Start a browser**
+`POST /api/v4/browsers` starts a standalone browser. It must use the
+Browser Use proxy, which is the default.
+**Create a secret request**
+`POST /api/v4/secret-requests` with `browserId` and one field for each
+secret. The answer holds the link for the person.
+**The person fills the link**
+The page shows each host that gets a value and one input for each field. The submit links the values to the browser.
+**Read the tokens**
+`GET /api/v4/secret-requests/{id}` returns the status `used` and the
+tokens.
+**Type the tokens**
+Type the tokens into the login form. The relay swaps them on the way to
+the site.
+
+Install the two packages of the example: `pip install httpx playwright` or
+`npm install playwright`.
+
+```python Python
+import os
+import time
+
+import httpx
+from playwright.sync_api import sync_playwright
+
+SITE = "the-internet.herokuapp.com"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=120,
+)
+
+# 1. Start a standalone browser.
+browser = api.post("/browsers", json={"timeout": 15}).raise_for_status().json()
+
+try:
+    # 2. Ask for the login. The request holds no value.
+    request = api.post(
+        "/secret-requests",
+        json={
+            "browserId": browser["id"],
+            "expiresIn": 900,
+            "fields": [
+                {
+                    "alias": "username",
+                    "category": "username",
+                    "label": "Username",
+                    "allowedDomains": [SITE],
+                },
+                {
+                    "alias": "password",
+                    "category": "token",
+                    "label": "Password",
+                    "swapRules": [{"host": SITE, "path": "/authenticate"}],
+                },
+            ],
+        },
+    ).raise_for_status().json()
+
+    # 3. A person opens the link and types the values.
+    print("Open this link and type the login:", request["url"], flush=True)
+
+    # 4. Wait until Browser Use linked the values to the browser.
+    while True:
+        status_path = f"/secret-requests/{request['id']}"
+        state = api.get(status_path).raise_for_status().json()
+        if state["status"] not in ("pending", "submitted"):
+            break
+        time.sleep(2)
+    if state["status"] != "used":
+        raise SystemExit(f"The request ended as {state['status']}")
+    tokens = {secret["alias"]: secret["token"] for secret in state["secrets"]}
+    print("Tokens:", tokens)
+
+    # 5. Type the tokens. The relay swaps them on the way to the site.
+    with sync_playwright() as p:
+        page = p.chromium.connect_over_cdp(browser["cdpUrl"]).contexts[0].pages[0]
+        page.goto(f"https://{SITE}/login")
+        page.fill("#username", tokens["username"])
+        page.fill("#password", tokens["password"])
+        page.click("button[type=submit]")
+        print(page.inner_text("#flash").strip())
+finally:
+    api.patch(f"/browsers/{browser['id']}", json={"action": "stop"})
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const SITE = "the-internet.herokuapp.com";
+
+async function api(method: string, path: string, body?: unknown) {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`${method} ${path}: ${response.status} ${detail}`);
+  }
+  return response.json();
+}
+
+// 1. Start a standalone browser.
+const browser = await api("POST", "/browsers", { timeout: 15 });
+
+try {
+  // 2. Ask for the login. The request holds no value.
+  const request = await api("POST", "/secret-requests", {
+    browserId: browser.id,
+    expiresIn: 900,
+    fields: [
+      {
+        alias: "username",
+        category: "username",
+        label: "Username",
+        allowedDomains: [SITE],
+      },
+      {
+        alias: "password",
+        category: "token",
+        label: "Password",
+        swapRules: [{ host: SITE, path: "/authenticate" }],
+      },
+    ],
+  });
+
+  // 3. A person opens the link and types the values.
+  console.log("Open this link and type the login:", request.url);
+
+  // 4. Wait until Browser Use linked the values to the browser.
+  let state = await api("GET", `/secret-requests/${request.id}`);
+  while (state.status === "pending" || state.status === "submitted") {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    state = await api("GET", `/secret-requests/${request.id}`);
+  }
+  if (state.status !== "used") {
+    throw new Error(`The request ended as ${state.status}`);
+  }
+  const tokens: Record<string, string> = {};
+  for (const secret of state.secrets) tokens[secret.alias] = secret.token;
+  console.log("Tokens:", tokens);
+
+  // 5. Type the tokens. The relay swaps them on the way to the site.
+  const connection = await chromium.connectOverCDP(browser.cdpUrl);
+  const page = connection.contexts()[0].pages()[0];
+  await page.goto(`https://${SITE}/login`);
+  await page.fill("#username", tokens.username);
+  await page.fill("#password", tokens.password);
+  await page.click("button[type=submit]");
+  console.log((await page.innerText("#flash")).trim());
+  await connection.close();
+} finally {
+  await api("PATCH", `/browsers/${browser.id}`, { action: "stop" });
+}
+```
+
+The script prints the link and waits. After the person submits the login, it
+prints the tokens and the answer of the site:
+
+```text
+Open this link and type the login: https://secure.browser-use.com/r/…
+Tokens: {…}
+You logged into a secure area!
+```
+
+In a test, the tokens were `zurfea26cz56` for the user name and
+`UgzlcJunbvcEpwqfjzh!` for the password. The password field of the page held
+that token, and the site got `SuperSecretPassword!`. The password rule has the path `/authenticate`, so the
+relay swaps the password token only in a request to that path.
+
+The secrets stay in the browser until it stops. A browser takes one secret
+request: a second request for the same browser gets `409`.
+
+## Agent run with a secure link
+
+Without `browserId`, a secret request is not tied to a browser. Browser Use
+keeps the values encrypted, and you pass the ID of the request to one run in
+`secretRequests`. The agent gets the alias and the token of each secret, and
+it types the token.
+
+The example also shows a follow-up run: the first run opens the login page,
+and the second run logs in, in the same session.
+
+```python Python
+import os
+import time
+
+import httpx
+
+SITE = "the-internet.herokuapp.com"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=120,
+)
+
+def run(body):
+    """Create a run and wait for its end."""
+    created = api.post("/runs", json=body).raise_for_status().json()
+    while True:
+        result = api.get(f"/runs/{created['id']}").raise_for_status().json()
+        if result["status"] in ("completed", "failed", "cancelled"):
+            return result
+        time.sleep(5)
+
+# 1. The first run opens the login page in a new session.
+first = run(
+    {"task": f"Open https://{SITE}/login and answer with the title of the page."}
+)
+
+# 2. Ask for the login. Browser Use keeps the values for one run.
+request = api.post(
+    "/secret-requests",
+    json={
+        "expiresIn": 900,
+        "fields": [
+            {
+                "alias": "username",
+                "category": "username",
+                "label": "Username",
+                "allowedDomains": [SITE],
+            },
+            {
+                "alias": "password",
+                "category": "token",
+                "label": "Password",
+                "swapRules": [{"host": SITE, "path": "/authenticate"}],
+            },
+        ],
+    },
+).raise_for_status().json()
+print("Open this link and type the login:", request["url"], flush=True)
+
+# 3. Wait until the person sent the values.
+while True:
+    state = api.get(f"/secret-requests/{request['id']}").raise_for_status().json()
+    if state["status"] != "pending":
+        break
+    time.sleep(2)
+if state["status"] != "submitted":
+    raise SystemExit(f"The request ended as {state['status']}")
+
+# 4. The follow-up run logs in, in the same session, with the tokens.
+second = run(
+    {
+        "sessionId": first["sessionId"],
+        "secretRequests": [request["id"]],
+        "task": (
+            "Type the secret with the alias `username` into the user name field "
+            "and the secret with the alias `password` into the password field. "
+            "Click Login. Answer with the message that the page shows."
+        ),
+    }
+)
+print(second["status"], second["output"])
+```
+```typescript TypeScript
+const SITE = "the-internet.herokuapp.com";
+
+async function api(method: string, path: string, body?: unknown) {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`${method} ${path}: ${response.status} ${detail}`);
+  }
+  return response.json();
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Create a run and wait for its end. */
+async function run(body: Record<string, unknown>) {
+  const created = await api("POST", "/runs", body);
+  for (;;) {
+    const result = await api("GET", `/runs/${created.id}`);
+    if (["completed", "failed", "cancelled"].includes(result.status)) return result;
+    await sleep(5000);
+  }
+}
+
+// 1. The first run opens the login page in a new session.
+const first = await run({
+  task: `Open https://${SITE}/login and answer with the title of the page.`,
+});
+
+// 2. Ask for the login. Browser Use keeps the values for one run.
+const request = await api("POST", "/secret-requests", {
+  expiresIn: 900,
+  fields: [
+    {
+      alias: "username",
+      category: "username",
+      label: "Username",
+      allowedDomains: [SITE],
+    },
+    {
+      alias: "password",
+      category: "token",
+      label: "Password",
+      swapRules: [{ host: SITE, path: "/authenticate" }],
+    },
+  ],
+});
+console.log("Open this link and type the login:", request.url);
+
+// 3. Wait until the person sent the values.
+let state = await api("GET", `/secret-requests/${request.id}`);
+while (state.status === "pending") {
+  await sleep(2000);
+  state = await api("GET", `/secret-requests/${request.id}`);
+}
+if (state.status !== "submitted") {
+  throw new Error(`The request ended as ${state.status}`);
+}
+
+// 4. The follow-up run logs in, in the same session, with the tokens.
+const second = await run({
+  sessionId: first.sessionId,
+  secretRequests: [request.id],
+  task:
+    "Type the secret with the alias `username` into the user name field " +
+    "and the secret with the alias `password` into the password field. " +
+    "Click Login. Answer with the message that the page shows.",
+});
+console.log(second.status, second.output);
+```
+
+```text
+Open this link and type the login: https://secure.browser-use.com/r/…
+completed You logged into a secure area!
+```
+
+For a login in one step, leave out the first run and the `sessionId`, and put
+the URL of the login page into the task of the run with `secretRequests`.
+
+- Refer to a secret by its alias in the task. The agent gets the token of each
+alias with the task.
+- A secret request works one time. A run that fails at the create gives the
+request back, and you can send it again.
+- The secrets belong to one run. A later run in the same session that needs
+the secrets again needs a new secret request or inline secrets. The cookies
+of the login stay in the session as usual.
+- You can pass up to 20 fields in one request, and several requests in
+`secretRequests`, as long as each alias is different.
+
+## Inline secrets
+
+When your code already holds the value, send it in `secretBindings` with a
+`category`. Browser Use makes the tokens at the create. This works on
+`POST /api/v4/runs` and on `POST /api/v4/browsers`.
+
+Read each value from the environment or from your secret store. Do not commit
+a value, and do not print the request body.
+
+### Agent run
+
+```bash
+export SITE_USERNAME=tomsmith
+export SITE_PASSWORD='SuperSecretPassword!'
+```
+
+```python Python
+import os
+import time
+
+import httpx
+
+SITE = "the-internet.herokuapp.com"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=120,
+)
+
+created = api.post(
+    "/runs",
+    json={
+        "task": (
+            f"Open https://{SITE}/login. Type the secret with the alias `username` "
+            "into the user name field and the secret with the alias `password` "
+            "into the password field. Click Login. "
+            "Answer with the message that the page shows."
+        ),
+        "secretBindings": [
+            {
+                "alias": "username",
+                "category": "username",
+                "allowedDomains": [SITE],
+                "source": {
+                    "type": "inline",
+                    "value": os.environ["SITE_USERNAME"],
+                },
+            },
+            {
+                "alias": "password",
+                "category": "token",
+                "swapRules": [{"host": SITE, "path": "/authenticate"}],
+                "source": {
+                    "type": "inline",
+                    "value": os.environ["SITE_PASSWORD"],
+                },
+            },
+        ],
+    },
+).raise_for_status().json()
+
+while True:
+    result = api.get(f"/runs/{created['id']}").raise_for_status().json()
+    if result["status"] in ("completed", "failed", "cancelled"):
+        break
+    time.sleep(5)
+print(result["status"], result["output"])
+```
+```typescript TypeScript
+const SITE = "the-internet.herokuapp.com";
+
+async function api(method: string, path: string, body?: unknown) {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`${method} ${path}: ${response.status} ${detail}`);
+  }
+  return response.json();
+}
+
+const created = await api("POST", "/runs", {
+  task:
+    `Open https://${SITE}/login. Type the secret with the alias \`username\` ` +
+    "into the user name field and the secret with the alias `password` " +
+    "into the password field. Click Login. " +
+    "Answer with the message that the page shows.",
+  secretBindings: [
+    {
+      alias: "username",
+      category: "username",
+      allowedDomains: [SITE],
+      source: { type: "inline", value: process.env.SITE_USERNAME },
+    },
+    {
+      alias: "password",
+      category: "token",
+      swapRules: [{ host: SITE, path: "/authenticate" }],
+      source: { type: "inline", value: process.env.SITE_PASSWORD },
+    },
+  ],
+});
+
+let result = await api("GET", `/runs/${created.id}`);
+while (!["completed", "failed", "cancelled"].includes(result.status)) {
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  result = await api("GET", `/runs/${created.id}`);
+}
+console.log(result.status, result.output);
+```
+
+```text
+completed You logged into a secure area!
+```
+
+On a run, a binding without `category` behaves as a normal
+[secret binding](/cloud/guides/secrets), so one run can have both kinds.
+
+### Standalone browser
+
+On `POST /api/v4/browsers`, each binding needs a `category`. The answer has
+the field `secrets` with one token for each alias.
+
+The example builds the body with `jq`, so that a quote or a backslash in a
+value stays valid JSON.
+
+```bash curl
+jq -n --arg username "$SITE_USERNAME" --arg password "$SITE_PASSWORD" '{
+  timeout: 15,
+  secretBindings: [
+    {
+      alias: "username",
+      category: "username",
+      allowedDomains: ["the-internet.herokuapp.com"],
+      source: {type: "inline", value: $username}
+    },
+    {
+      alias: "password",
+      category: "token",
+      swapRules: [
+        {host: "the-internet.herokuapp.com", path: "/authenticate"}
+      ],
+      source: {type: "inline", value: $password}
+    }
+  ]
+}' | curl https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @-
+```
+
+The response is `201` with the browser and its tokens:
+
+```json
+{
+  "id": "3f2a9c1e-5b7d-4e8a-9c0f-1a2b3c4d5e6f",
+  "status": "active",
+  "cdpUrl": "https://…",
+  "liveUrl": "https://…",
+  "secrets": [
+    {"alias": "username", "token": "tvtlrsoa1c1v"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
+The example leaves out the other fields of the browser.
+`GET /api/v4/browsers/{id}` returns the same `secrets` while the browser is
+active. Type the tokens as in step 5 of the
+[first example](#standalone-browser-with-a-secure-link).
+
+## Next steps
+
+- [Reference](/cloud/guides/secure-tokens-reference): each field, the swap
+rules, the limits, and the errors.
+- [Overview](/cloud/guides/secure-tokens#security-model): who can see a value.
+- API reference: [Create Secret Request](/cloud/api-v4/secret-requests/create-secret-request)
+and [Get Secret Request](/cloud/api-v4/secret-requests/get-secret-request).
+
+---
+
+# Secure Tokens reference
+
+Source: https://docs.browser-use.com/cloud/guides/secure-tokens-reference
+
+> Fields, swap rules, limits, and errors of Secure Tokens in API V4.
+
+Secure Tokens are a private beta. Browser Use turns the feature on for each
+project on request. Read the [overview](/cloud/guides/secure-tokens) and the
+[quickstart](/cloud/guides/secure-tokens-quickstart) first.
+
+## Routes
+
+- [`POST /api/v4/secret-requests`](/cloud/api-v4/secret-requests/create-secret-request): create a secure link for one or more secrets.
+- [`GET /api/v4/secret-requests/{id}`](/cloud/api-v4/secret-requests/get-secret-request): read the status and the tokens of a request.
+- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secretRequests` and `secretBindings` with `category`.
+- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secretRequests` and `secretBindings` with `category`. Returns `secrets`.
+- [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secrets` while the browser holds them.
+
+Each route links to its page in the API reference, which has the full schema.
+
+All routes take the header `X-Browser-Use-API-Key`. No route returns a value.
+
+## Create a secret request
+
+```bash curl
+curl https://api.browser-use.com/api/v4/secret-requests \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "expiresIn": 900,
+    "fields": [
+      {
+        "alias": "username",
+        "category": "username",
+        "label": "Username",
+        "allowedDomains": ["the-internet.herokuapp.com"]
+      },
+      {
+        "alias": "password",
+        "category": "token",
+        "label": "Password",
+        "swapRules": [
+          {"host": "the-internet.herokuapp.com", "path": "/authenticate"}
+        ]
+      }
+    ]
+  }'
+```
+
+The response is `201`:
+
+```json
+{
+  "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40",
+  "url": "https://secure.browser-use.com/r/…",
+  "expiresAt": "2026-12-10T10:15:00Z",
+  "status": "pending"
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `fields` | Yes | 1 to 20 fields. Each alias is different. |
+| `expiresIn` | Yes | The life of the link in seconds, 60 to 86400. |
+| `browserId` | No | The ID of a running standalone browser of your project. The submit then links the values to that browser. |
+
+Each field:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `alias` | Yes | The name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit. |
+| `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). |
+| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters. |
+| `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. |
+| `swapRules` | One of the two | 1 to 20 [swap rules](#swap-rules). When present, only these rules decide where the relay swaps. |
+| `ttl` | No | The life of the token in seconds, 60 to 14400. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser. |
+
+With `browserId`:
+
+- The browser must be a running standalone browser of your project that uses
+the Browser Use proxy. Else the create gets `422`.
+- The browser must have no secrets and no other open request. Else the create
+gets `409`.
+- A browser that started before your project joined the beta cannot take
+secrets. Start a new browser.
+
+## Read a secret request
+
+Set `REQUEST_ID` to the `id` of the create answer.
+
+```bash curl
+curl "https://api.browser-use.com/api/v4/secret-requests/$REQUEST_ID" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+```json
+{
+  "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40",
+  "status": "submitted",
+  "expiresAt": "2026-12-10T10:15:00Z",
+  "secrets": [
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
+| `status` | Meaning |
+| --- | --- |
+| `pending` | The person did not submit the values yet. |
+| `submitted` | The values are in. A request without `browserId` waits for a run or a browser. A request with `browserId` links the values to its browser now. |
+| `used` | A run or a browser has the secrets. |
+| `expired` | The link ended before a submit, or no run used the values in time. Browser Use deleted the values. |
+| `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new request. |
+
+`secrets` is present for `submitted` and `used`, for a key that can also use
+the request. Create, read, and use a request with the same API key: another
+restricted key gets no tokens, or `404`.
+
+## Use secrets in a run or a browser
+
+`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in two
+fields. You can use both in one request.
+
+| Field | Description |
+| --- | --- |
+| `secretRequests` | Up to 20 IDs of submitted secret requests without `browserId`. Each request works one time. |
+| `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
+
+A binding with `category` has these fields:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `alias` | Yes | As in a secret request. |
+| `category` | Yes | `"token"`, `"username"`, or `"email"`. |
+| `source` | Yes | An inline source: an object with `"type": "inline"` and the `value`. A 1Password source is not available with `category`. |
+| `allowedDomains` | One of the two | As in a secret request. |
+| `swapRules` | One of the two | As in a secret request. |
+| `ttl` | No | As in a secret request. |
+
+- On a run, a binding without `category` is a normal
+[secret binding](/cloud/guides/secrets). On a browser, each binding needs a
+`category`.
+- A run or a browser has at most 20 secrets, with the fields of its secret
+requests, and each alias is different.
+- The secrets of a run end with the run. The secrets of a browser end when
+the browser stops.
+
+## Swap rules
+
+A swap rule names where the relay can replace a token with its value.
+
+```json
+{"host": "auth.example.com", "path": "/session/*"}
+```
+
+**Host**
+
+- An exact host such as `auth.example.com`, or `*.example.com` for all
+subdomains. `*.example.com` does not cover `example.com` itself.
+- Lower case, with at least one dot. Write an international domain name in
+its punycode form.
+- Not allowed: a scheme, a port, a path, an IP address, `localhost`, a name
+under `.internal`, `.local`, or `.localdomain`, and a `*` in another place.
+- Not allowed: a public suffix. A public suffix is a domain under which many
+parties register names, such as `co.uk`, `herokuapp.com`, or `github.io`.
+The list also holds hosts that look like normal sites, such as
+`httpbin.org` and `postman-echo.com`. Name a host below the suffix, such as
+`the-internet.herokuapp.com`.
+
+**Path** (optional)
+
+- Starts with `/` and has at most 1024 characters.
+- Without a `*`, the match is exact. A trailing `/*` matches each path that
+starts with the text before the `*`: `/a/*` matches `/a/` and `/a/b`, but
+not `/a`.
+- The match does not read the query string.
+- No `//`, no `.` or `..` segment, and no `*` except the trailing `/*`.
+
+**Where the relay swaps**
+
+The column "With `path`" applies when the request path matches the rule.
+
+| Place in the request | Without `path` | With `path` |
+| --- | --- | --- |
+| Body | Swap | Swap |
+| Headers, such as `Authorization` or `Cookie`, for a value with only ASCII characters | Swap | Swap |
+| `X-Original-URL` and `X-Rewrite-URL` headers | No swap. The site gets the token. | The relay refuses the request. |
+| `Referer` header | No swap. The site gets the token. | Swap |
+| URL path and query | No swap. The site gets the token. | Swap |
+
+- A site shows its URL in an answer more often than its body. For that reason
+a swap in a URL needs a rule with a `path`. Rules from `allowedDomains` have
+no path.
+- When all rules of a secret for a host have a `path` and the request path
+matches none of them, the relay refuses a request that holds the token in
+its body, its URL, or a header. The browser gets `403` with the header
+`X-Proxy-Error: secure_tokens_path_not_allowed`. A token in `Cookie` or
+`Referer` passes without a swap.
+- A header cannot hold a value with a character outside ASCII. The relay
+refuses a request with the token of such a value in a header: `403` with
+`X-Proxy-Error: secure_tokens_header_not_supported`. In `Cookie`, the token
+passes without a swap. `Referer` follows the rules of a URL.
+- A request to a host that no rule names does not go through the relay. That
+host gets the token.
+- The relay swaps in a body of the types `application/json` (and `+json`),
+`application/x-www-form-urlencoded`, `multipart/form-data`, and
+`text/plain`, up to 64 KiB. A `multipart/form-data` body needs a boundary
+of at least 24 characters, which Chrome sends. The relay refuses a request
+to a rule host that holds a token in a body of another type or a larger
+body.
+- The relay does not read a compressed request body (a `Content-Encoding`
+other than `identity`). Such a body passes without a swap.
+- One request can have at most 16 swaps.
+- The relay permits no swap in a `TRACE` request.
+- After the `ttl` of a secret, the relay refuses a request with its token
+in the body, the URL, or a header: `403` with
+`X-Proxy-Error: secure_tokens_token_expired`. A token in `Cookie`, in
+`Referer`, or in a compressed body passes without a swap.
+
+Results on a test browser with a rule for `httpbingo.org`, which returns its
+request in the answer:
+
+- `POST /anything`, token in a JSON body, with the rule `{"host": "httpbingo.org"}`: the site got the value.
+- `GET /anything`, token in the header `X-Api-Key`, with the rule `{"host": "httpbingo.org"}`: the site got the value.
+- `GET /anything?key=<token>`, with the rule `{"host": "httpbingo.org"}`: the site got the token.
+- `GET /anything/login?key=<token>`, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got the value.
+- `POST /anything/other`, token in a JSON body, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got nothing, because the relay answered `403`.
+- `POST https://postman-echo.com/post`, token in a JSON body, with the rule `{"host": "httpbingo.org"}`: the site got the token.
+
+## Value rules
+
+Browser Use checks a value at the create, or at the submit on the secure
+page. A value that fails gets `422`, and the answer never repeats the value.
+
+All categories:
+
+- At most 4000 bytes of UTF-8 text, without a line break or another control
+character.
+- A value that looks like a card number gets `422`.
+
+`token`:
+
+- The value needs enough letters and digits for a token that nobody can
+guess: for example 8 letters, or 11 digits, or a mix.
+- At most 16 bytes in a row that are no ASCII letter and no ASCII digit.
+
+`email`:
+
+- One `@`, a local part, and a domain with a dot. At most 254 ASCII
+characters.
+
+`username`:
+
+- At least 1 character. A user name can be short.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Secrets in one run or browser | 20 |
+| Swap rules in one secret | 20 |
+| Different rule hosts in one run or browser | 32 |
+| Size of all values of one run or browser | About 12 KB with their rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
+| Open secret requests in one project | 1000 |
+| Life of a link (`expiresIn`) | 60 seconds to 24 hours |
+| Life of a token (`ttl`) | 60 seconds to 4 hours |
+| Life of the secrets in a browser | Until the browser stops, at most 4 hours |
+| Calls of one link | About 10 in a minute. More get `429`. |
+
+Other limits of the beta:
+
+- Secure Tokens need the Browser Use proxy. `customProxy` and
+`externalBrowser` are not available with them.
+- A browser with secrets uses no HTTP/3.
+- Card numbers and card codes are not open yet. The categories `card.number`
+and `card.cvv` get `422`.
+- Secure Tokens are not available for
+[Zero Data Retention](/cloud/zero-data-retention) projects and on the
+[EU deployment](/cloud/eu-deployment).
+- All projects share the origin `secure.browser-use.com`. A password manager
+can offer a login that the person saved on that page for another request.
+
+## Errors
+
+- **`404` on `/api/v4/secret-requests`**
+
+Your project is not in the beta. Ask Browser Use to add the project.
+- **`404` `Secret request not found`**
+
+The ID is not a request of your project. Check the ID and the API key.
+- **`403` `Secure tokens are not available for Zero Data Retention projects.`**
+
+The project has Zero Data Retention. Use a project without it, or remove `category` and `secretRequests`.
+- **`409` `the browser already has secrets or an open secret request`**
+
+A secret request with `browserId` names a browser that has secrets or a pending request. Start a new browser, or wait for the open request.
+- **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
+
+The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. Start a new standalone browser without `customProxy`.
+- **`422` `each secret request must be a submitted request of this project that no run and no browser used`**
+
+An ID in `secretRequests` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new request.
+- **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
+
+The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secretRequests`.
+- **`422` `a binding with category needs an inline source`**
+
+A 1Password source has a `category`. Use an inline source, or remove `category`.
+- **`422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix`**
+
+A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. See [swap rules](#swap-rules).
+- **`422` `Input should be 'token', 'email' or 'username'`**
+
+The category is not open, such as `card.number`. Use one of the three categories.
+- **`422` `secret value needs more letters or digits for a token`**
+
+A `token` value is too short. Use the category `username` for a short user name. A short password cannot be a secure token.
+- **`422` `secret value looks like a card number`**
+
+The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
+- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secretRequests` as an unknown field**
+
+Your project is not in the beta. Ask Browser Use to add the project.
+
+Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
+`secretRequests`, as it ignores each unknown field. The answer then has no
+`secrets` field, so check for it before you type a token.
+
+The secure page shows its own short texts to the person, for example
+`This link is not valid.` for a link that is used, expired, or unknown.
+
+Errors in the browser, on a request to a rule host:
+
+- `403` with `X-Proxy-Error: secure_tokens_path_not_allowed`: no rule of the secret allows this path.
+- `403` with `X-Proxy-Error: secure_tokens_token_expired`: the `ttl` of the secret ended, or the browser no longer holds the secret.
+- `403` with `X-Proxy-Error: secure_tokens_too_many_tokens`: the request holds more than 16 tokens.
+- `403` with `X-Proxy-Error: secure_tokens_header_not_supported`: a header holds the token of a value with a character outside ASCII.
+- A refusal with `secure_tokens_content_type_not_supported` or `secure_tokens_body_too_large`: the body with the token has a type that the relay does not read, or it is above 64 KiB. The request fails in the browser.
+
+## Permissions of a restricted key
+
+A [restricted API key](/cloud/guides/troubleshooting#restricted-api-keys)
+needs the permission `secrets:create` to create a secret request and
+`secrets:read` to read one. A key with scopes needs these scopes:
+
+| Call | Scope |
+| --- | --- |
+| Create a secret request | `v4:runs:create` |
+| Create a secret request with `browserId` | `v4:runs:create` and `v4:browsers:create` |
+| Read a secret request | `v4:runs:read` |
 
 ---
 

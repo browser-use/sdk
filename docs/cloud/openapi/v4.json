@@ -3619,6 +3619,213 @@
                     }
                 }
             }
+        },
+        "/secret-requests": {
+            "post": {
+                "tags": [
+                    "Secret Requests"
+                ],
+                "summary": "Create Secret Request",
+                "operationId": "create_secret_request_secret_requests_post",
+                "x-mint": {
+                    "metadata": {
+                        "tag": "Private beta"
+                    }
+                },
+                "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. A project outside the beta gets `404`.\n\nCreate a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secret-requests/{request_id}` returns a secure token for each secret, and no route returns a value.\n\nWithout `browserId`, give the ID in `secretRequests` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SecretRequestCreateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SecretRequestCreateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The API key lacks the required scope, or the project has Zero Data Retention.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The project is not in the private beta."
+                    },
+                    "409": {
+                        "description": "The browser of `browserId` already has secrets or an open secret request.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The request body is larger than 128 KiB.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats the input.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "title": "Detail",
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ValidationError"
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/secret-requests/{request_id}": {
+            "get": {
+                "tags": [
+                    "Secret Requests"
+                ],
+                "summary": "Get Secret Request",
+                "operationId": "get_secret_request_secret_requests__request_id__get",
+                "x-mint": {
+                    "metadata": {
+                        "tag": "Private beta"
+                    }
+                },
+                "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. A project outside the beta gets `404`.\n\nRead the status of a secret request. After the person submits the values, the answer has a secure token for each secret. Read a request with the API key that created it.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "request_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Request Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SecretRequestView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Secret request not found, or the project is not in the private beta."
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The API key lacks the required scope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -3941,6 +4148,14 @@
                         "title": "Extensions",
                         "description": "Extensions installed in the browser, in the order of `extensionIds`.",
                         "default": []
+                    },
+                    "secrets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Secrets",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value."
                     }
                 },
                 "type": "object",
@@ -4137,6 +4352,14 @@
                         "title": "Extensions",
                         "description": "Extensions installed in the browser, in the order of `extensionIds`.",
                         "default": []
+                    },
+                    "secrets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Secrets",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value."
                     }
                 },
                 "type": "object",
@@ -4306,6 +4529,29 @@
                         "title": "Extension IDs",
                         "description": "Up to 3 ready extensions from POST /api/v4/extensions to install before the browser starts.",
                         "default": []
+                    },
+                    "secretBindings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureTokenBinding"
+                        },
+                        "maxItems": 20,
+                        "title": "Secretbindings",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. Inline secrets that the browser holds as secure tokens. The answer gives the token of each one in `secrets`. Not available with `customProxy`. A project outside the beta gets no `secrets` in the answer, because the API ignores this field. See [Secure Tokens](/cloud/guides/secure-tokens)."
+                    },
+                    "secretRequests": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 20,
+                        "uniqueItems": true,
+                        "title": "Secretrequests",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. IDs of submitted secret requests without `browserId`. The browser gets their secrets, and each request works one time. Not available with `customProxy`. See [Secure Tokens](/cloud/guides/secure-tokens)."
                     }
                 },
                 "type": "object",
@@ -5789,6 +6035,20 @@
                         ],
                         "title": "Maxcostusd",
                         "description": "This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget."
+                    },
+                    "secretRequests": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 20,
+                        "uniqueItems": true,
+                        "title": "Secretrequests",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. IDs of submitted secret requests without `browserId`. The run gets their secrets, and each request works one time. Not available with `customProxy` or `externalBrowser`. See [Secure Tokens](/cloud/guides/secure-tokens)."
                     }
                 },
                 "additionalProperties": false,
@@ -6292,15 +6552,47 @@
                         "maxItems": 20,
                         "minItems": 1,
                         "title": "Alloweddomains",
-                        "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only \u2014 no scheme, port, path, or wildcard."
+                        "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only \u2014 no scheme, port, path, or wildcard. Required, except for a binding with `category` and `swapRules`."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "token",
+                            "username",
+                            "email"
+                        ],
+                        "title": "Category",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. Makes the binding a secure token: the agent gets a dummy token, and a relay swaps it for the value in requests to the hosts of the rules. Needs an inline source. See [Secure Tokens](/cloud/guides/secure-tokens)."
+                    },
+                    "swapRules": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/SwapRule"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Swaprules",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. Needs `category`. Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
+                    },
+                    "ttl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 14400,
+                        "title": "Ttl",
+                        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. Needs `category`. Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
                     }
                 },
                 "additionalProperties": false,
                 "type": "object",
                 "required": [
                     "alias",
-                    "source",
-                    "allowedDomains"
+                    "source"
                 ],
                 "title": "SecretBinding",
                 "description": "One credential this run may have typed into a browser field.\n\nThe value never reaches the agent. It is encrypted at rest, kept out of the\nworker payload, and typed straight into the focused field by the server when\nthe agent asks for the alias by name \u2014 and only while the page it is typing\ninto is on one of `allowedDomains`.\n\nRun-scoped: bindings die with the run, so a follow-up run that needs the same\ncredential must send it again."
@@ -7337,6 +7629,292 @@
                 "type": "object",
                 "title": "NetworkPolicyNotFoundError",
                 "description": "Error response when a network policy is not found"
+            },
+            "SwapRule": {
+                "type": "object",
+                "title": "SwapRule",
+                "additionalProperties": false,
+                "required": [
+                    "host"
+                ],
+                "description": "One place where the relay can replace a secure token with its value. See the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+                "properties": {
+                    "host": {
+                        "type": "string",
+                        "title": "Host",
+                        "description": "An exact host such as `auth.example.com`, or `*.example.com` for all subdomains. Lower case, and not a public suffix such as `co.uk`."
+                    },
+                    "path": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024,
+                        "title": "Path",
+                        "description": "A path that starts with `/`. A trailing `/*` matches each path with that start. The relay swaps in the URL only for a rule with a path."
+                    }
+                }
+            },
+            "SecureToken": {
+                "type": "object",
+                "title": "SecureToken",
+                "required": [
+                    "alias",
+                    "token"
+                ],
+                "description": "The dummy token that stands for one secret. Type it in the browser, and the relay swaps it for the value in requests to the hosts of the rules.",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias"
+                    },
+                    "token": {
+                        "type": "string",
+                        "title": "Token"
+                    }
+                }
+            },
+            "SecretRequestField": {
+                "type": "object",
+                "title": "SecretRequestField",
+                "additionalProperties": false,
+                "required": [
+                    "alias",
+                    "category",
+                    "label"
+                ],
+                "description": "One input on the secure page. A field needs `allowedDomains` or `swapRules`.",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias",
+                        "description": "Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "token",
+                            "username",
+                            "email"
+                        ],
+                        "title": "Category",
+                        "description": "The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`."
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "title": "Label",
+                        "description": "The text next to the input on the secure page."
+                    },
+                    "allowedDomains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Alloweddomains",
+                        "description": "Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path."
+                    },
+                    "swapRules": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/SwapRule"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Swaprules",
+                        "description": "Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
+                    },
+                    "ttl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 14400,
+                        "title": "Ttl",
+                        "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+                    }
+                }
+            },
+            "SecretRequestCreateRequest": {
+                "type": "object",
+                "title": "SecretRequestCreateRequest",
+                "additionalProperties": false,
+                "required": [
+                    "fields",
+                    "expiresIn"
+                ],
+                "properties": {
+                    "fields": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecretRequestField"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Fields",
+                        "description": "The secrets that the person types. Each alias is different."
+                    },
+                    "expiresIn": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 86400,
+                        "title": "Expiresin",
+                        "description": "Life of the link in seconds."
+                    },
+                    "browserId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid",
+                        "title": "Browserid",
+                        "description": "ID of a running standalone browser of the project that uses the Browser Use proxy. The submit then links the values to that browser. The API key also needs the scope to create browsers."
+                    }
+                }
+            },
+            "SecretRequestCreateResponse": {
+                "type": "object",
+                "title": "SecretRequestCreateResponse",
+                "required": [
+                    "id",
+                    "url",
+                    "expiresAt",
+                    "status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "url": {
+                        "type": "string",
+                        "title": "Url",
+                        "description": "The link to the secure page. Give it to the person who has the values. Only this answer has it."
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Expiresat"
+                    },
+                    "status": {
+                        "type": "string",
+                        "const": "pending",
+                        "title": "Status"
+                    }
+                }
+            },
+            "SecretRequestView": {
+                "type": "object",
+                "title": "SecretRequestView",
+                "required": [
+                    "id",
+                    "status",
+                    "expiresAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "submitted",
+                            "used",
+                            "expired",
+                            "failed"
+                        ],
+                        "title": "Status",
+                        "description": "`pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link ended, and Browser Use deleted the values. `failed`: Browser Use could not link the values to the browser of `browserId`."
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Expiresat"
+                    },
+                    "secrets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Secrets",
+                        "description": "The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the request."
+                    }
+                }
+            },
+            "SecureTokenBinding": {
+                "type": "object",
+                "title": "SecureTokenBinding",
+                "additionalProperties": false,
+                "required": [
+                    "alias",
+                    "category",
+                    "source"
+                ],
+                "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. One inline secret that the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes. See [Secure Tokens](/cloud/guides/secure-tokens).",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias",
+                        "description": "Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "token",
+                            "username",
+                            "email"
+                        ],
+                        "title": "Category",
+                        "description": "The form of the value and of its token."
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/InlineSecretSource"
+                    },
+                    "allowedDomains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Alloweddomains",
+                        "description": "Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path."
+                    },
+                    "swapRules": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/SwapRule"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Swaprules",
+                        "description": "Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
+                    },
+                    "ttl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 14400,
+                        "title": "Ttl",
+                        "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+                    }
+                }
             }
         },
         "securitySchemes": {
