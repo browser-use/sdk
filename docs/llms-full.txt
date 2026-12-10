@@ -7250,13 +7250,20 @@ restricted credentials.
 
 ## New answer codes
 
+An error answer of API v4 is JSON with the text in `detail`, and for most
+errors below a `code`:
+
+```json
+{ "detail": "API key is missing required scope: browsers:connect", "code": "insufficient_scope" }
+```
+
 | Status | When | What to do |
 |---|---|---|
 | `401` | The key expired or was revoked, or the access token is invalid or expired | Use a live key. For an OAuth client, ask for a new access token |
 | `401` with `invalid_client` at the token endpoint | The OAuth client reached its expiry date. The description is "The client expired." | Create a new client |
 | `401` | An OAuth client creates or changes a schedule, and the client has no live client key. A scheduled run of such a client does not start | Add a key with **Add public key** in the dashboard |
 | `402` with `api_key_monthly_spend_limit_reached` | The spend of the credential in the UTC month reached its [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps) | Raise the limit, or wait for the next month |
-| `403` | The credential lacks a permission. The message names it: `API key is missing required scope: browsers:connect` | Add the permission to the credential |
+| `403` with `insufficient_scope` | The credential lacks a permission. The message names it: `API key is missing required scope: browsers:connect`, or `Missing required permission: browsers:connect` for an OAuth client | Add the permission to the credential |
 | `403` with `ip_not_allowed` | The call came from an address outside the IP allow list. The token endpoint answers `403` with `access_denied` | Call from an allowed range, or change the list |
 | `403` or `503` with `credential_not_supported` | The surface does not accept a restricted credential | Use API v4, or an API key |
 | `404` | The ID does not exist, or another credential owns it | Check the ID, or use the credential that created it or one with `project` access |
@@ -7264,7 +7271,9 @@ restricted credentials.
 | `422` | `Idempotency-Key` on a browser access token request of a restricted credential | Leave the header out. Each request gives a new ticket |
 | `422` | `Idempotency-Key` repeated on `POST /browsers` with a different body | Use a new key for a different request |
 | `409` with `create_in_progress` | The first `POST /browsers` with this `Idempotency-Key` is still running | Repeat the request after a moment |
-| `429` | The rate limit or the browser limit of the credential is reached | Slow down, or raise the limit of the credential |
+| `429` with `credential_rate_limited` | The credential reached its requests per minute | Wait for the seconds of the `Retry-After` header, or raise the limit of the credential |
+| `429` with `credential_browser_limit` | The credential has its maximum of concurrent browsers | Stop a browser, or raise the limit of the credential |
+| `503` with `credential_policy_changed` | An owner changed the credential during the request | Repeat the request |
 
 ## If we roll back a release
 
@@ -7312,6 +7321,25 @@ You see the key one time. Store it in a secret manager.
 A new key has the form `bu_<region>_<random part>_<checksum>`, where the region
 is `us` or `eu`. Older keys have a shorter form and stay valid. Do not check
 the form of a key in your code.
+
+## Check that it works
+
+List the browsers of the project. The call starts nothing and costs nothing.
+It needs the permission `browsers:list`.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+| Output | Meaning |
+|---|---|
+| `200` | The key works |
+| `401` | The key is wrong, expired, or revoked. Remove `-o /dev/null` to read the reason in `detail` |
+| `403` | The key works, and it lacks `browsers:list` or your address is outside its IP ranges. `code` in the answer says which |
+
+For an EU project, call `https://api.eu.browser-use.com`. Each other answer is
+in the [list of answer codes](/cloud/guides/credentials#new-answer-codes).
 
 ## Expiry
 
@@ -7430,6 +7458,23 @@ curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}' | jq .status
 ```
+
+## Check that it works
+
+Run the example above with the new key. It needs `browsers:create` and
+`browsers:stop`.
+
+| Output | Meaning |
+|---|---|
+| A browser ID, then no `cdp_url` | The key works, and it is restricted. An API key with no restriction prints a `cdp_url` |
+| `401` | The key is wrong, expired, or revoked |
+| `403` with the code `insufficient_scope` | The key lacks the permission that `detail` names |
+| `403` with the code `ip_not_allowed` | Your address is outside the IP ranges of the key |
+| `429` with the code `credential_browser_limit` | The key has its maximum of concurrent browsers. Stop one |
+
+To check the access `own`, read the browser with another key of the project
+that also has `own` access: the API answers `404`. Each other answer is in the
+[list of answer codes](/cloud/guides/credentials#new-answer-codes).
 
 ## Connect to a browser
 
@@ -7861,6 +7906,21 @@ const client = new BrowserUse({
   baseUrl: "https://api.eu.browser-use.com/api/v4",
 });
 ```
+
+## Check that it works
+
+The example prints a `wss://` URL and exits with no error. Then the client,
+its key, and its permissions are correct.
+
+| You see | Cause |
+|---|---|
+| `401` `invalid_client` from the token endpoint | The public key of the client is not the pair of your private key, the client ID is wrong, or the clock of your machine is wrong. `error_description` says which rule failed |
+| `403` `access_denied` from the token endpoint | Your address is outside the IP ranges of the client |
+| `403` with the code `insufficient_scope` from the API | The client lacks the permission that `detail` names: `Missing required permission: browsers:connect` |
+| `401` from the API with `WWW-Authenticate: Bearer error="invalid_token"` | The access token expired, or the client or its key ended. The SDK gets a new token and you repeat the call |
+
+[Set up and test OAuth 2.0](/cloud/guides/oauth-setup) has a script that tests
+each rule of a client in 11 steps, with no SDK.
 
 ## The flow without the SDK
 
@@ -8677,6 +8737,61 @@ Each event:
 
 A cursor never skips an event. A program that repeats a request after a lost
 answer gets the same events again, so use the event `id` to drop a repeat.
+
+## Check that it works
+
+Read the log two times with a restricted key that has `audit:read`. Each read
+is an API call, so the second answer holds the event of the first read.
+
+```bash
+FROM=$(date -u -d "5 minutes ago" +%FT%TZ 2>/dev/null || date -u -v-5M +%FT%TZ)  # GNU date, or BSD date on macOS
+for i in 1 2; do
+  curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=api.request&from=$FROM&limit=1000" \
+    -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq '[.items[] | select(.operation == "list_audit_events")] | length'
+done
+```
+
+The second number is 1 or more. A `403` with the code `insufficient_scope`
+means that the key lacks `audit:read`.
+
+## Fields of an event
+
+An event has the same 15 fields in the API, in a daily file, and in a webhook
+request. A field with no value is `null`.
+
+| Field | Meaning |
+|---|---|
+| `id` | The ID of the event. Use it to drop a repeat |
+| `type` | The event type of the table [What is recorded](#what-is-recorded) |
+| `createdAt` | The time of the event in UTC. For a summary event, the start of its minute |
+| `projectId` | The project |
+| `credentialId`, `credentialKind` | The credential and its kind, `api_key` or `oauth_client`. `null` for an event of the project |
+| `secretId` | The ID of the API key, or the thumbprint of the OAuth client key |
+| `actorUserId` | The dashboard user who did the action |
+| `sourceIp`, `userAgent`, `requestId` | The source address, the user agent, and the request ID of the call. A summary event of failures has the IPv4 address, or the IPv6 `/64` network |
+| `operation` | The API operation, such as `create_browser_session` or `oauth_token` |
+| `resourceId` | The row of the event, such as the browser ID or the credential ID |
+| `status` | The HTTP status. Only `api.result` has it |
+| `detail` | More fields, which depend on the event type |
+
+The field `detail`:
+
+| Event | `detail` |
+|---|---|
+| `credential.created`, `credential.revoked` | The state of the credential: `label`, `restricted`, `scopes`, `resource_access`, `allowed_cidrs`, `rate_limit_per_minute`, `max_concurrent_browsers`, `policy_version`, `expires_at`. A `reason` when there is one: `revoked`, `rotated`, `expired`, or `restricted_credentials_only` |
+| `credential.changed` | The new state, and `before` with the old values. A change of the monthly spend limit has `monthly_spend_limit_usd` |
+| `credential.key_added`, `credential.key_ended` | For an API key: `postfix` and `expires_at`. For an OAuth client key: `from_uri`. A `reason` as above when there is one |
+| `credential.work_stopped` | `runs` and `browsers`: how many the revoke stopped. `complete`: `false` when some work could not be stopped |
+| `project.setting.changed` | `setting` and `value`, and for some settings `before` |
+| `api.request` | `method` and `path` |
+| `api.result`, `oauth.token.issued`, `share.read` | `null` |
+| `auth.failed` | `reason`. For a key: `expired_key`, `revoked_key`. For an access token: `token_expired`, `client_expired`, `revoked_client`, `key_ended`. For a token request: `invalid_client`, `signature_invalid`, `invalid_scope`, `client_expired`, `temporarily_unavailable`. For each credential: `ip_not_allowed`, `scope_missing`, `surface_not_supported` |
+| `access.denied` | `reason`: `owner_rule`, or `not_checked` when one credential gets more than 100 such `404` answers in a minute |
+| `limit.reached` | `reason`: `credential_rate`, `project_rate`, `concurrent_browsers`, `monthly_spend`, `slow_down` for the token endpoint, or `limit` |
+| `shared.changed` | `owned_browsers` and `owned_runs`: up to 100 IDs each. `owned_rows_not_read: true` when we could not read them |
+| `browser.token.created`, `browser.token.revoked` | `token_id`, `token_kind`, `token_scopes` |
+| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `token_id`, `token_kind`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, and a `reason` for a close or a refusal, such as `token_expired`, `token_revoked`, or `ip_not_allowed` |
+| Each summary event | `count`, `minute`, and the `reason` of the group |
 
 ## Older days
 

@@ -74,6 +74,23 @@ curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/
 ```
 </CodeGroup>
 
+## Check that it works
+
+Run the example above with the new key. It needs `browsers:create` and
+`browsers:stop`.
+
+| Output | Meaning |
+|---|---|
+| A browser ID, then no `cdp_url` | The key works, and it is restricted. An API key with no restriction prints a `cdp_url` |
+| `401` | The key is wrong, expired, or revoked |
+| `403` with the code `insufficient_scope` | The key lacks the permission that `detail` names |
+| `403` with the code `ip_not_allowed` | Your address is outside the IP ranges of the key |
+| `429` with the code `credential_browser_limit` | The key has its maximum of concurrent browsers. Stop one |
+
+To check the access `own`, read the browser with another key of the project
+that also has `own` access: the API answers `404`. Each other answer is in the
+[list of answer codes](/cloud/guides/credentials#new-answer-codes).
+
 ## Connect to a browser
 
 A restricted key never gets a URL with a long-lived token. In browser answers,
