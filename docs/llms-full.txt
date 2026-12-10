@@ -8743,8 +8743,8 @@ answer gets the same events again, so use the event `id` to drop a repeat.
 ## Check that it works
 
 Read the log two times with a restricted key that has `audit:read`. Each read
-is an API call, so the second read finds the events of the first read. The
-function follows `nextCursor` to the end, because one answer can stop before
+is an API call and writes its own event, so each read finds 1 event or more.
+The function follows `nextCursor` to the end, because one answer can stop before
 the newest event.
 
 ```bash
@@ -8765,7 +8765,7 @@ sleep 5
 count_reads
 ```
 
-The second number is 1 or more. A `403` with the code `insufficient_scope`
+Each number is 1 or more. A `403` with the code `insufficient_scope`
 means that the key lacks `audit:read`.
 
 ## Fields of an event
@@ -8793,7 +8793,7 @@ The field `detail`:
 | Event | `detail` |
 |---|---|
 | `credential.created`, `credential.revoked` | The state of the credential: `label`, `restricted`, `scopes`, `resource_access`, `allowed_cidrs`, `rate_limit_per_minute`, `max_concurrent_browsers`, `policy_version`, `expires_at`. A `reason` when there is one: `revoked`, `rotated`, `expired`, or `restricted_credentials_only` |
-| `credential.changed` | The new state, and `before` with the old values. A change of the monthly spend limit has `monthly_spend_limit_usd` |
+| `credential.changed` | The new state, and `before` with the old values. A change of only the monthly spend limit has `label`, `before`, and `monthly_spend_limit_usd`. The remove of a revoked OAuth client from the list has `label` and `removed: true` |
 | `credential.key_added`, `credential.key_ended` | For an API key: `postfix` and `expires_at`. For an OAuth client key: `from_uri`. A `reason` as above when there is one |
 | `credential.work_stopped` | `runs` and `browsers`: how many the revoke stopped. `complete`: `false` when some work could not be stopped |
 | `project.setting.changed` | `setting` and `value`, and for some settings `before`, `keys_ended`, or `host` |
@@ -8801,10 +8801,11 @@ The field `detail`:
 | `api.result`, `oauth.token.issued`, `share.read` | `null` |
 | `auth.failed` | `reason`. For a key: `expired_key`, `revoked_key`. For an access token: `token_expired`, `client_expired`, `revoked_client`, `key_ended`. For a token request: `invalid_client`, `signature_invalid`, `invalid_scope`, `client_expired`, `temporarily_unavailable`. For each credential: `ip_not_allowed`, `scope_missing`, `surface_not_supported` |
 | `access.denied` | `reason`: `owner_rule`, or `not_checked` when one credential gets more than 100 `404` answers for rows in a minute. With the operation `start_run`, the reason starts with `start_refused_`: a run, such as a scheduled run or a queued message, did not start, because its credential was revoked or lacks a permission for the start |
-| `limit.reached` | `reason`: `credential_rate`, `project_rate`, `concurrent_browsers`, `monthly_spend`, `slow_down` for the token endpoint, or `limit` |
+| `limit.reached` | `reason`: `credential_rate`, `project_rate`, `concurrent_browsers`, `monthly_spend`, `slow_down` for the token endpoint, or `limit` for each other `429`. Some events also have `limit` with the value of the limit |
 | `shared.changed` | `owned_browsers` and `owned_runs`: up to 100 IDs each. `owned_rows_not_read: true` when we could not read them |
 | `browser.token.created`, `browser.token.revoked` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes` |
-| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal, such as `token_expired`, `token_revoked`, or `ip_not_allowed` |
+| `browser.tokens.revoked_all` | `event_id`, `event_time` |
+| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `count`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal, such as `client_closed`, `token_missing`, `token_invalid`, `token_expired`, `token_revoked`, `ip_not_allowed`, or `upgrade_limit`. A field with no value is absent |
 | Each summary event | `count` and `minute`. A summary of failures also has the `reason` of the group |
 
 ## Older days
