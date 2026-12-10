@@ -9246,7 +9246,7 @@ curl -sS https://docs.browser-use.com/cloud/guides/oauth-setup.md \
 venv/bin/python oauth_test.py keygen
 ```
 
-The script is also at the [end of this page](#the-script). Read it there before you run it: it has 122 lines. `keygen` writes the
+The script is also at the [end of this page](#the-script). Read it there before you run it: it has 131 lines. `keygen` writes the
 private key to `oauth-private-key.pem` and prints the public key as 1 line of
 JSON (a JSON Web Key):
 
@@ -9518,8 +9518,17 @@ def run(client_id):
         print("11. Audit log: the EU API does not serve it yet. Read it in the dashboard.")
         return 0
     time.sleep(3)
-    status, answer = call("GET", f"{API}/audit-events?limit=1000&from={start}", token)
-    mine = [event for event in answer.get("items", []) if event.get("credentialKind") == "oauth_client"] if status == 200 else []
+    events, cursor = [], ""
+    # A page can have 0 events before the end, so the loop follows hasMore.
+    while True:
+        status, answer = call("GET", f"{API}/audit-events?limit=1000&from={start}&cursor={cursor}", token)
+        if status != 200:
+            break
+        events += answer["items"]
+        if not answer["hasMore"]:
+            break
+        cursor = urllib.parse.quote(answer["nextCursor"])
+    mine = [event for event in events if event.get("credentialKind") == "oauth_client"]
     print(f"11. Audit log: {status}", answer if status != 200 else f"{len(mine)} events of OAuth clients since {start}: {', '.join(sorted({event['type'] for event in mine}))}")
     return 0
 
