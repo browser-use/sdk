@@ -7212,7 +7212,7 @@ many things it can create.
 - **`project`**: it also sees the rest of the project. On something that
 another restricted credential created, it can list, read, stop, cancel, and
 delete, and it can change a profile. It cannot take it over: no browser connection, no live link, no
-follow-up message, no share link, no schedule change. A follow-up message,
+follow-up message, no share link, no schedule change. These calls answer `404`, for a browser with the code `browser_not_found`. A follow-up message,
 a queued message, and a schedule change work only on its own sessions and
 schedules. Use it for an operations tool.
 
@@ -7229,9 +7229,9 @@ These refuse a restricted API key and an OAuth client. Use an API key there.
 
 | Surface | Answer |
 |---|---|
-| API v2 and v3 | `401`, the answer for an unknown key. The browser routes answer `403` with the code `insufficient_scope` |
+| API v2 and v3 | `401`, the answer for an unknown key. For an OAuth access token the text is "Missing X-Browser-Use-API-Key header", because v2 and v3 do not accept the token. The browser routes answer `403` with a scope that starts with `v2:` or `v3:`. The credential is not wrong: use API v4 |
 | MCP server | `401` at each tool call |
-| [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused |
+| [Proxy endpoint](/cloud/browser/proxy-endpoint): the key as the proxy password | refused, today with `503` and `X-Proxy-Error: auth_unavailable`. For a restricted credential this answer is not temporary: do not retry it, and use an API key with no restriction there |
 | Browser Use CLI login with a key | refused |
 | Launch coupon and phone verification endpoints | `403` |
 | Dashboard-only endpoints, such as session history | `403` |
@@ -7267,13 +7267,13 @@ For a restricted credential, most errors also have a `code` next to `detail`:
 | `403`, with `insufficient_scope` for a restricted credential | The credential lacks a permission. The message names it: `API key is missing required scope: browsers:connect`, or `Missing required permission: browsers:connect` for an OAuth client | Add the permission to the credential |
 | `403` with `ip_not_allowed` | The call came from an address outside the IP allow list. The token endpoint answers `403` with `access_denied` | Call from an allowed range, or change the list |
 | `403` or `503` with `credential_not_supported` | The surface does not accept a restricted credential | Use API v4, or an API key |
-| `404` | The ID does not exist, or another credential owns it | Check the ID, or use the credential that created it or one with `project` access |
+| `404` | The ID does not exist, or another credential owns it | Check the ID, or use the credential that created it or one with `project` access. For a browser connection, a live link, a follow-up message, and a share link, only the credential that created it works |
 | `422` | A run, a queued message, or a schedule names a Stripe Link connection that the credential cannot reach. The answer is the same as for an unknown ID | Name one that the credential can reach |
 | `422` | `Idempotency-Key` on a browser access token request of a restricted credential | Leave the header out. Each request gives a new ticket |
 | `422` | `Idempotency-Key` repeated on `POST /browsers` with a different body | Use a new key for a different request |
 | `409` with `create_in_progress` | The first `POST /browsers` with this `Idempotency-Key` is still running | Repeat the request after a moment |
 | `429` with `credential_rate_limited` | The credential reached its requests per minute, or its part of the rate limit of the project. This answer has the text in `message`, not in `detail` | Wait for the seconds of the `Retry-After` header, or raise the limit of the credential |
-| `429` with `credential_browser_limit` | The credential has its maximum of concurrent browsers | Stop a browser, or raise the limit of the credential |
+| `429` with `credential_browser_limit` | The credential has its maximum of concurrent browsers. `Retry-After` is the time until its first running browser reaches its timeout | Stop a browser, or raise the limit of the credential |
 | `503` with `credential_policy_changed` | An owner changed the credential during the request | Repeat the request |
 
 ## If we roll back a release
@@ -7357,7 +7357,9 @@ them running.
 ## Rotate a key
 
 Rotation replaces a key with no downtime. A project owner does it in the
-dashboard: open the key and choose **Rotate**.
+dashboard: choose **Rotate key** in the menu of the key row, or open the key
+and choose **Rotate**. The action shows when the key can rotate. The dialog has the overlap and the end date of the new
+key.
 
 1. You get a second key for the same credential.
 2. Both keys work during the overlap. The default overlap is 24 hours, and the longest is 7 days.
@@ -7366,7 +7368,7 @@ dashboard: open the key and choose **Rotate**.
 
 Good to know:
 
-- The new key has the same permissions as the old one.
+- The new key has the same permissions as the old one. Its end date is 90 days after the rotation by default.
 - Schedules and queued messages of the old key move to the new key.
 - Browser connections that the old key opened close when the old key ends. Connect again with the new key.
 - A credential has at most 2 live keys, so finish one rotation before you start the next. A credential rotates at most 5 times each hour.
@@ -7375,7 +7377,7 @@ Good to know:
 
 ## Revoke
 
-There are two actions in the dashboard.
+There are two actions in the dashboard. **Revoke the credential** is in the menu of the key row. **Revoke** on one key is in the open key, which lists each key of the credential.
 
 | Action | What ends |
 |---|---|
@@ -7386,7 +7388,7 @@ Both offer **Also stop its running work**. With it, the revoke also cancels the 
 runs and stops the running browsers. Without it, work that already runs
 continues to its end, and no new work starts.
 
-A revoke reaches API v4 within a few seconds. API v2 and v3 can accept a
+A revoke reaches API v4 within a few seconds. The `401` of a revoked key has the text "Deleted API key" or "Invalid API key". API v2 and v3 can accept a
 revoked key for up to 6 minutes.
 
 When you revoke an API key that has no restriction, its schedules are not
@@ -7423,14 +7425,19 @@ Pick a [ready set](/cloud/guides/permissions#ready-sets), or tick each permissio
 **Choose the access**
 `own`: the key reaches only what it created. `project`: it also sees the rest of the project. See [own and project access](/cloud/guides/credentials#own-and-project-access).
 **Add IP ranges and limits (optional)**
-Up to 16 public IPv4 or IPv6 ranges, **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
+Up to 16 public IPv4 or IPv6 ranges. The form refuses a private, reserved, or documentation range, such as `203.0.113.0/24`. Also **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
 
 A key cannot change from normal to restricted or back. To restrict a program
 that runs today, create a restricted key and move the program to it.
 
 ## Use it
 
-Send the key as you send any API key. The SDK needs no other setup:
+Send the key as you send any API key. The SDK needs no other setup.
+
+To run the samples of this page: the Python samples need `pip install browser-use-sdk`,
+and the TypeScript samples need `npm install browser-use-sdk` and `"type": "module"` in
+`package.json`. The Playwright samples also need the package `playwright`, and
+the curl samples use `jq`.
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -7604,6 +7611,8 @@ again = client.browsers.create(timeout=30, idempotency_key=key)
 print(first.id == again.id)  # True for a restricted key
 
 client.browsers.stop(first.id)
+if again.id != first.id:  # an API key with no restriction started a second browser
+    client.browsers.stop(again.id)
 ```
 ```typescript TypeScript
 import { randomUUID } from "node:crypto";
@@ -7617,6 +7626,7 @@ const again = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
 console.log(first.id === again.id); // true for a restricted key
 
 await client.browsers.stop(first.id);
+if (again.id !== first.id) await client.browsers.stop(again.id); // an API key with no restriction started a second browser
 ```
 
 - The same key with a different body answers `422`.
@@ -7639,10 +7649,11 @@ from browser_use_sdk.v4 import BrowserUse
 client = BrowserUse()
 browser = client.browsers.create()
 
-link = client.browsers.live_link(browser.id, ttl_seconds=300)
-print(link.live_url)
-
-client.browsers.stop(browser.id)
+try:
+    link = client.browsers.live_link(browser.id, ttl_seconds=300)
+    print(link.live_url)
+finally:
+    client.browsers.stop(browser.id)
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -7650,10 +7661,12 @@ import { BrowserUse } from "browser-use-sdk/v4";
 const client = new BrowserUse();
 const browser = await client.browsers.create();
 
-const link = await client.browsers.liveLink(browser.id, { ttlSeconds: 300 });
-console.log(link.liveUrl);
-
-await client.browsers.stop(browser.id);
+try {
+  const link = await client.browsers.liveLink(browser.id, { ttlSeconds: 300 });
+  console.log(link.liveUrl);
+} finally {
+  await client.browsers.stop(browser.id);
+}
 ```
 
 A project owner can turn the live view off for the
@@ -7670,7 +7683,8 @@ browser connections of the key close. Connect again with a new ticket.
 **Limits.** With no limit of its own, the key has the rate limit of the
 project. The key row in the dashboard shows the limit that applies. Above a limit the API
 answers `429`. The browser limit also counts the browsers of the key's agent
-runs. When the spend of the key in the UTC month reaches its
+runs. A run can keep its browser for some time after it ends, and that
+browser still counts. When the spend of the key in the UTC month reaches its
 [monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps),
 new work answers `402` with the code `api_key_monthly_spend_limit_reached`.
 The limit can stop new work up to about 60 seconds late, and it does not stop
@@ -7684,7 +7698,7 @@ for a new one when you need it.
 default, and after 30 days at most. Set `ttlSeconds` when you create it, and
 read `expiresAt` in the answer. A revoke of the credential ends its share
 links. The key needs `shares:create`. Tick it by name: the ready sets **Read
-only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list` and 1 existing session.
+only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list` and 1 session that the key sees. A key with `own` access sees only its own sessions, so [start a run](/cloud/agent/quickstart) with it first, which needs `runs:create`. A second call for the same session returns the same link with a new end time.
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -7796,11 +7810,11 @@ refused.
 
 ```bash
 openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out private-key.pem
-openssl ec -in private-key.pem -pubout -out public-key.pem
 chmod 600 private-key.pem
 ```
 
-Keep `private-key.pem` in your secret manager.
+Keep `private-key.pem` in your secret manager. The SDK reads the algorithm
+from the key. It takes a PEM key with no password.
 
 The dashboard takes the public key as a JSON Web Key Set (JWKS). This prints
 the JWKS of an ES256 key:
@@ -7827,10 +7841,16 @@ one of two ways:
 - **Public key**: paste the public key as a JSON Web Key (JWK) or as a JSON Web Key Set (JWKS).
 - **JWKS URL** (`jwks_uri`): an HTTPS URL on port 443 where you publish your keys. We read it every 10 minutes. Read [security of a JWKS URL](#security-of-a-jwks-url) first.
 
+For the example of this guide, give the client a **Name**, choose the ready
+set **Browsers only** (`browsers:create`, `browsers:stop`,
+`browsers:connect`), leave **Resource access** at **Own**, and leave **IP
+ranges** and the limits empty.
+
 You get a client ID that starts with `boc_`. There is no client secret.
 
 **Expiry** is **Never** or **A date**. A client with a date ends at the end of
-that day. Then each token request answers `401` with "The client expired.",
+that day. The dashboard takes the day in the time zone of the browser of the
+owner who saves it, and stores the end as one fixed time. Then each token request answers `401` with "The client expired.",
 and each access token ends at that time. When an owner moves the expiry to an
 earlier time, a token from before the change can work up to about 1 minute
 after the new end. The audit log has `credential.revoked` with the reason `expired`.
@@ -7844,7 +7864,10 @@ UTC month reaches it, new work answers `402` with the code
 `OAuthClientCredentials` signs the assertion, caches the access token, and
 gets a new one 60 seconds before the old one ends. Every SDK call then works
 as it does with a key. This example needs `browsers:create`,
-`browsers:connect`, and `browsers:stop`.
+`browsers:connect`, and `browsers:stop`, and SDK 3.14.0 or later. To get a
+token with fewer permissions than the client has, pass `scope`, such as
+`scope=["browsers:create", "browsers:stop"]` for a program that does not
+connect to the browser.
 
 ```python Python
 # pip install "browser-use-sdk[oauth]"
@@ -7866,6 +7889,7 @@ print(connection.url)  # give connection.url and connection.headers to your CDP 
 client.browsers.stop(browser.id)
 ```
 ```typescript TypeScript
+// npm install browser-use-sdk, and set "type": "module" in package.json
 import { readFileSync } from "node:fs";
 import { BrowserUse, OAuthClientCredentials } from "browser-use-sdk/v4";
 
@@ -7920,10 +7944,15 @@ its key, and its permissions are correct.
 
 | You see | Cause |
 |---|---|
-| `401` `invalid_client` from the token endpoint | The public key of the client is not the pair of your private key, the client ID is wrong, or the clock of your machine is wrong. A wrong key and a wrong client ID give the same `error_description`. Each other cause, such as a revoked or expired client or a removed key, has its own text: see the [rules of the token endpoint](#rules-of-the-token-endpoint) |
+| `401` `invalid_client` from the token endpoint | The public key of the client is not the pair of your private key, the client ID is wrong, the client belongs to the other region, or the clock of your machine is wrong. A wrong key and a wrong client ID give the same `error_description`. Each other cause, such as a revoked or expired client or a removed key, has its own text: see the [rules of the token endpoint](#rules-of-the-token-endpoint) |
 | `403` `access_denied` from the token endpoint | Your address is outside the IP ranges of the client |
 | `403` with the code `insufficient_scope` from the API | The client lacks the permission that `detail` names: `Missing required permission: browsers:connect` |
 | `401` from the API with `WWW-Authenticate: Bearer error="invalid_token"` | The access token expired, or the client or its key ended. Repeat the call: the SDK gets a new token. If the client or its key ended, the token endpoint then answers `401` `invalid_client`, so check the client in the dashboard |
+
+The SDK raises `BrowserUseError` for each row. `status_code` (`statusCode` in
+TypeScript) has the status, and the message has the text of the answer. For an answer of the API,
+`detail` has the JSON with its `code`. For an answer of the token endpoint,
+the message has the `error` and the `error_description`.
 
 [Set up and test OAuth 2.0](/cloud/guides/oauth-setup) has a script that tests
 each rule of a client in 11 steps, with no SDK.
@@ -8018,7 +8047,7 @@ The token answer:
 | Issuer | `https://auth.browser-use.com` | `https://auth.eu.browser-use.com` |
 | Token endpoint | `https://auth.browser-use.com/oauth/token` | `https://auth.eu.browser-use.com/oauth/token` |
 | Metadata | `/.well-known/oauth-authorization-server` on the issuer | same |
-| Our signing keys | `/.well-known/jwks.json` on the issuer | same |
+| Our signing keys. You do not need them to call the API | `/.well-known/jwks.json` on the issuer | same |
 | API | `https://api.browser-use.com/api/v4` | `https://api.eu.browser-use.com/api/v4` |
 
 A client and a token of one region do not work in the other.
@@ -8048,9 +8077,24 @@ A client and a token of one region do not work in the other.
 
 A client has at most 2 live keys, so you can rotate with no downtime: add the
 new public key, move your program to the new private key, then remove the old
-public key.
+public key. An assertion needs no `kid`: we try each live key of the client.
 
-- **Remove a key in the dashboard**: access tokens of that key stop working within seconds. This is the action for a leaked key. Schedules that the key created pause, and its queued messages are cancelled. **Also stop its running work** also cancels its runs.
+The dashboard names each key by its thumbprint (RFC 7638, SHA-256). Before you
+remove a key, compute the thumbprint of the key that must stay. For the JWKS
+of an ES256 key from step 1:
+
+```python Python
+import base64
+import hashlib
+import json
+import sys
+
+jwk = json.load(sys.stdin)["keys"][0]  # python3 thumbprint.py < jwks.json
+canonical = json.dumps({name: jwk[name] for name in ("crv", "kty", "x", "y")}, separators=(",", ":"))
+print(base64.urlsafe_b64encode(hashlib.sha256(canonical.encode()).digest()).rstrip(b"=").decode())
+```
+
+- **Remove a key in the dashboard**: access tokens of that key stop working within seconds, and the browser connections that the key opened close. The browsers keep running: connect again with a ticket of the other key. This is the action for a leaked key. Schedules that the key created pause, and its queued messages are cancelled. **Also stop its running work** also cancels its runs.
 - **Remove a key from your `jwks_uri`**: we end the key at our next successful read, within about 10 minutes. A failed read ends no key, and a document with no key or with more than 2 keys counts as a failed read. Use **Load keys from the JWKS URL again** in the dashboard for an immediate read, at most one time each minute.
 - A removed key cannot return. Create a new key pair.
 - **Revoke the client** ends every key, every access token, and every browser connection of the client. **Show revoked** lists the revoked clients, and **Remove from the list** hides one. The audit log keeps its events and its name.
@@ -8671,7 +8715,7 @@ and we keep it for 400 days on every plan.
 | `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked`, `credential.work_stopped` | A credential or one of its keys changes, or a revoke stops its runs and browsers, with the dashboard user who did it. An OAuth client that reaches its expiry date gets `credential.revoked` with the reason `expired` and no user | every credential |
 | `project.setting.changed` | A security setting of the project changes | the project |
 | `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
-| `api.request`, `api.request.summary` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
+| `api.request`, `api.request.summary` | Each API call that is not refused before it runs, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
 | `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
 | `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, a surface that does not accept the credential, or a refused token request | restricted credentials |
 | `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
@@ -8686,6 +8730,8 @@ Good to know:
 - `access.denied` can arrive a short time after the `404`.
 - Repeated polls of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
 - A stream call has no `api.result`.
+- A call that is refused before it runs has `auth.failed` or `limit.reached`, and no `api.request`.
+- The `count` of a summary event includes the first event of its group.
 - Another call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
 - A call with a key that matches no credential belongs to no project, so it is not in your log.
 - Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
@@ -8696,7 +8742,7 @@ In the dashboard, a project owner opens [Settings → **Audit log**](https://clo
 For an EU project, open the same page in the [EU dashboard](https://cloud.eu.browser-use.com).
 The page shows the last 24 hours, and you can choose up to 30 days.
 
-`GET /api/v4/audit-events` returns the events in the order of their write: the `api.*` events
+`GET /api/v4/audit-events` returns the events in the order of their write, the oldest first: the `api.*` events
 of the last 30 days, and every other event of the last 400 days. It needs the
 permission `audit:read`, which no ready set and no wildcard gives. Only a
 restricted API key or an OAuth client can hold it: add the permission by name
@@ -8713,11 +8759,11 @@ curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=
 
 | Query parameter | Meaning |
 |---|---|
-| `credentialId` | Only events of one credential |
+| `credentialId` | Only events of one credential. The value is a UUID: for an OAuth client, the client ID with no `boc_`, and for an API key, the `resourceId` of its `credential.created` event |
 | `type` | Only this event type. Repeat it for more types |
-| `from`, `to` | A time range |
-| `limit` | 1 to 1000 events |
-| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true` |
+| `from`, `to` | A time range in RFC 3339, such as `2026-12-10T02:00:00Z`. `from` is inside the range, and `to` is outside |
+| `limit` | 1 to 1000 events. The default is 100 |
+| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true`, also after a page with 0 events: a read with a filter can give an empty page before the end |
 
 Each event:
 
@@ -8725,14 +8771,14 @@ Each event:
 {
   "id": "…",
   "type": "api.request",
-  "createdAt": "2026-12-03T10:15:00Z",
+  "createdAt": "2026-12-03T10:15:00.322765Z",
   "projectId": "…",
   "credentialId": "…",
   "credentialKind": "api_key",
   "secretId": "…",
   "actorUserId": null,
   "sourceIp": "203.0.113.7",
-  "userAgent": "browser-use-sdk",
+  "userAgent": "python-httpx/0.29.0",
   "requestId": "…",
   "operation": "create_browser_session",
   "resourceId": null,
@@ -8741,7 +8787,8 @@ Each event:
 }
 ```
 
-A cursor never skips an event. A program that repeats a request after a lost
+To read only new events, store the `nextCursor` of the last answer, also when
+`hasMore` is `false`, and send it in the next read. A cursor never skips an event. A program that repeats a request after a lost
 answer gets the same events again, so use the event `id` to drop a repeat.
 
 ## Check that it works
@@ -8772,7 +8819,9 @@ count_reads
 
 The second number is 1 or more. An event can show some seconds after its call,
 so if the number is 0, run `count_reads` again. A `403` with the code `insufficient_scope`
-means that the key lacks `audit:read`.
+means that the key lacks `audit:read`. The plain text `404 page not found`
+means that the key is missing or wrong, or that the project is not in the
+early access.
 
 ## Fields of an event
 
@@ -8809,17 +8858,18 @@ The field `detail`:
 | `access.denied` | `reason`: `owner_rule`, or `not_checked` when one credential gets more than 100 `404` answers for rows in a minute. With the operation `start_run`, the reason starts with `start_refused_`: a run, such as a scheduled run or a queued message, did not start, because its credential was revoked or lacks a permission for the start |
 | `limit.reached` | `reason`: `credential_rate`, `project_rate`, `concurrent_browsers`, `monthly_spend`, `slow_down` for the token endpoint, or `limit` for each other `429`. Some events also have `limit` with the value of the limit |
 | `shared.changed` | `owned_browsers` and `owned_runs`: up to 100 IDs each. `owned_rows_not_read: true` when we could not read them |
-| `browser.token.created`, `browser.token.revoked` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes` |
+| `browser.token.created`, `browser.token.revoked` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`. `token_kind` is `customer` for a ticket of your credential |
 | `browser.tokens.revoked_all` | `event_id`, `event_time` |
-| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `count`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal, such as `client_closed`, `token_missing`, `token_invalid`, `token_expired`, `token_revoked`, `ip_not_allowed`, or `upgrade_limit`. A field with no value is absent |
+| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `count`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal. `token_kind` is `system` for a connection that our API opens to run the browser, and such an event has no `sourceIp`. Some reasons are `client_closed`, `token_missing`, `token_invalid`, `token_expired`, `token_revoked`, `ip_not_allowed`, or `upgrade_limit`. A field with no value is absent |
 | Each summary event | `count` and `minute`. A summary of failures also has the `reason` of the group |
 
 ## Older days
 
 For `api.*` events older than 30 days, ask for the file of that day. The file
-holds only the `api.*` events. The answer has a
-download URL that lives 300 seconds, the row count, and the SHA-256 of the
-file.
+holds only the `api.*` events. The answer has the
+download URL in `url`, which lives 300 seconds, the row count, and the SHA-256
+of the file. The file is gzip, with 1 event as JSON on each line, and the
+SHA-256 is of the gzip file.
 
 ```bash
 DAY=$(date -u -d "2 days ago" +%F 2>/dev/null || date -u -v-2d +%F)  # GNU date, or BSD date on macOS
@@ -8840,7 +8890,8 @@ credential cannot add one, so a stolen key cannot send your log somewhere else.
 - We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
 - You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
 - `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request whose timestamp is more than 5 minutes from your clock. This limits the time in which a recorded request can be sent again, and the event `id` drops a repeat inside that time.
-- To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between.
+- The HMAC key is the whole secret, with `whsec_`. The signature is hex in lower case, with no prefix.
+- To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between: `any(is_valid(secret, …) for secret in secrets)`.
 - Answer with a `2xx` status within 3 seconds.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
 - If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
@@ -8999,11 +9050,11 @@ During an incident we can roll our API back to an earlier build. That build refu
 
 1. List what the program calls, and find the [permission](/cloud/guides/permissions) of each call.
 2. Make a key pair and create the client with these permissions, `own` access, your IP ranges, and limits. Follow [Set up and test OAuth 2.0](/cloud/guides/oauth-setup).
-3. A client with `own` access does not see what the API key created. Let the old program finish its browsers and runs, or give the client `project` access for the move.
-4. Change the program: pass `auth=OAuthClientCredentials(...)` in place of the API key, and connect to a browser with `browsers.connect()`. A restricted credential gets no `cdpUrl`.
-5. A restricted credential works on API v4 only. Move each call of API v2 or v3, the MCP server, and the CLI first, or keep an API key for them.
+3. A client with `own` access does not see what the API key created, and the API key does not see what the client creates. Let the old program finish its browsers and runs, or give the client `project` access for the move.
+4. Change the program: pass `auth=OAuthClientCredentials(...)` in Python, or `auth: new OAuthClientCredentials({...})` in TypeScript, in place of the API key, and connect to a browser with `browsers.connect()`. A restricted credential gets no `cdpUrl`. See [Call the API](/cloud/guides/oauth-client-credentials#3-call-the-api) for the samples and the install line.
+5. A restricted credential works on API v4 only. Move each call of API v2 or v3, the MCP server, and the CLI first, or keep an API key for them and for the proxy endpoint. On API v2 and v3, a restricted credential gets a `401` with the text of a missing or invalid key, or a `403` on the browser routes.
 6. Run both for a time. The audit log shows each call of the client. It does not show the calls of an API key with no restriction.
-7. Revoke the API key when the logs of your programs show no use of it for some days.
+7. Revoke the API key when the logs of your programs show no use of it for some days. The open key in the dashboard also shows **Last used**.
 8. When each program has moved, turn on **Restricted credentials only**.
 
 ---

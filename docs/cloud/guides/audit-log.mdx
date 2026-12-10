@@ -21,7 +21,7 @@ and we keep it for 400 days on every plan.
 | `credential.created`, `credential.changed`, `credential.key_added`, `credential.key_ended`, `credential.revoked`, `credential.work_stopped` | A credential or one of its keys changes, or a revoke stops its runs and browsers, with the dashboard user who did it. An OAuth client that reaches its expiry date gets `credential.revoked` with the reason `expired` and no user | every credential |
 | `project.setting.changed` | A security setting of the project changes | the project |
 | `browser.token.*`, `browser.tokens.revoked_all`, `browser.connection.*` | A browser access token is made or ended, and a client connects or is refused | every credential |
-| `api.request`, `api.request.summary` | Each API call, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
+| `api.request`, `api.request.summary` | Each API call that is not refused before it runs, written before the call runs: who, from where, which operation, which row. Repeated polls of one row within one minute are grouped, and the summary event gives the count | restricted credentials |
 | `api.result` | The result of that call: the status, and the ID of a new row | restricted credentials |
 | `auth.failed` | An expired or revoked key, an address outside the IP allow list, a missing permission, a surface that does not accept the credential, or a refused token request | restricted credentials |
 | `access.denied` | A `404` for a row that exists but belongs to another credential | restricted credentials |
@@ -36,6 +36,8 @@ Good to know:
 - `access.denied` can arrive a short time after the `404`.
 - Repeated polls of one row within one minute are one `api.request`, and one `api.request.summary` event gives the count.
 - A stream call has no `api.result`.
+- A call that is refused before it runs has `auth.failed` or `limit.reached`, and no `api.request`.
+- The `count` of a summary event includes the first event of its group.
 - Another call with `api.request` and no `api.result` has an unknown result. To find the real state, read the row, or repeat a browser create with the same [`Idempotency-Key`](/cloud/guides/restricted-api-keys#create-a-browser-exactly-once).
 - A call with a key that matches no credential belongs to no project, so it is not in your log.
 - Events hold who, from where, and which row. They hold no content of a session, also with [zero data retention](/cloud/zero-data-retention).
@@ -46,7 +48,7 @@ In the dashboard, a project owner opens [Settings → **Audit log**](https://clo
 For an EU project, open the same page in the [EU dashboard](https://cloud.eu.browser-use.com).
 The page shows the last 24 hours, and you can choose up to 30 days.
 
-`GET /api/v4/audit-events` returns the events in the order of their write: the `api.*` events
+`GET /api/v4/audit-events` returns the events in the order of their write, the oldest first: the `api.*` events
 of the last 30 days, and every other event of the last 400 days. It needs the
 permission `audit:read`, which no ready set and no wildcard gives. Only a
 restricted API key or an OAuth client can hold it: add the permission by name
@@ -65,11 +67,11 @@ curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=
 
 | Query parameter | Meaning |
 |---|---|
-| `credentialId` | Only events of one credential |
+| `credentialId` | Only events of one credential. The value is a UUID: for an OAuth client, the client ID with no `boc_`, and for an API key, the `resourceId` of its `credential.created` event |
 | `type` | Only this event type. Repeat it for more types |
-| `from`, `to` | A time range |
-| `limit` | 1 to 1000 events |
-| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true` |
+| `from`, `to` | A time range in RFC 3339, such as `2026-12-10T02:00:00Z`. `from` is inside the range, and `to` is outside |
+| `limit` | 1 to 1000 events. The default is 100 |
+| `cursor` | `nextCursor` of the answer before. Continue while `hasMore` is `true`, also after a page with 0 events: a read with a filter can give an empty page before the end |
 
 Each event:
 
@@ -77,14 +79,14 @@ Each event:
 {
   "id": "…",
   "type": "api.request",
-  "createdAt": "2026-12-03T10:15:00Z",
+  "createdAt": "2026-12-03T10:15:00.322765Z",
   "projectId": "…",
   "credentialId": "…",
   "credentialKind": "api_key",
   "secretId": "…",
   "actorUserId": null,
   "sourceIp": "203.0.113.7",
-  "userAgent": "browser-use-sdk",
+  "userAgent": "python-httpx/0.29.0",
   "requestId": "…",
   "operation": "create_browser_session",
   "resourceId": null,
@@ -93,7 +95,8 @@ Each event:
 }
 ```
 
-A cursor never skips an event. A program that repeats a request after a lost
+To read only new events, store the `nextCursor` of the last answer, also when
+`hasMore` is `false`, and send it in the next read. A cursor never skips an event. A program that repeats a request after a lost
 answer gets the same events again, so use the event `id` to drop a repeat.
 
 ## Check that it works
@@ -124,7 +127,9 @@ count_reads
 
 The second number is 1 or more. An event can show some seconds after its call,
 so if the number is 0, run `count_reads` again. A `403` with the code `insufficient_scope`
-means that the key lacks `audit:read`.
+means that the key lacks `audit:read`. The plain text `404 page not found`
+means that the key is missing or wrong, or that the project is not in the
+early access.
 
 ## Fields of an event
 
@@ -161,17 +166,18 @@ The field `detail`:
 | `access.denied` | `reason`: `owner_rule`, or `not_checked` when one credential gets more than 100 `404` answers for rows in a minute. With the operation `start_run`, the reason starts with `start_refused_`: a run, such as a scheduled run or a queued message, did not start, because its credential was revoked or lacks a permission for the start |
 | `limit.reached` | `reason`: `credential_rate`, `project_rate`, `concurrent_browsers`, `monthly_spend`, `slow_down` for the token endpoint, or `limit` for each other `429`. Some events also have `limit` with the value of the limit |
 | `shared.changed` | `owned_browsers` and `owned_runs`: up to 100 IDs each. `owned_rows_not_read: true` when we could not read them |
-| `browser.token.created`, `browser.token.revoked` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes` |
+| `browser.token.created`, `browser.token.revoked` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`. `token_kind` is `customer` for a ticket of your credential |
 | `browser.tokens.revoked_all` | `event_id`, `event_time` |
-| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `count`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal, such as `client_closed`, `token_missing`, `token_invalid`, `token_expired`, `token_revoked`, `ip_not_allowed`, or `upgrade_limit`. A field with no value is absent |
+| `browser.connection.opened`, `browser.connection.closed`, `browser.connection.refused` | `event_id`, `event_time`, `token_id`, `token_kind`, `token_scopes`, `run_id`, and `connection` with `id`, `ip`, `userAgent`, `protocol`, `count`, `durationMs`, `deniedCommands`, and a `reason` for a close or a refusal. `token_kind` is `system` for a connection that our API opens to run the browser, and such an event has no `sourceIp`. Some reasons are `client_closed`, `token_missing`, `token_invalid`, `token_expired`, `token_revoked`, `ip_not_allowed`, or `upgrade_limit`. A field with no value is absent |
 | Each summary event | `count` and `minute`. A summary of failures also has the `reason` of the group |
 
 ## Older days
 
 For `api.*` events older than 30 days, ask for the file of that day. The file
-holds only the `api.*` events. The answer has a
-download URL that lives 300 seconds, the row count, and the SHA-256 of the
-file.
+holds only the `api.*` events. The answer has the
+download URL in `url`, which lives 300 seconds, the row count, and the SHA-256
+of the file. The file is gzip, with 1 event as JSON on each line, and the
+SHA-256 is of the gzip file.
 
 ```bash
 DAY=$(date -u -d "2 days ago" +%F 2>/dev/null || date -u -v-2d +%F)  # GNU date, or BSD date on macOS
@@ -192,7 +198,8 @@ credential cannot add one, so a stolen key cannot send your log somewhere else.
 - We post up to 500 events in one signed request, at least every 5 seconds while there are events. The body is `{"type": "audit.events", "endpointId": "…", "events": […]}`.
 - You see the secret of the endpoint, which starts with `whsec_`, one time. `X-Browser-Use-Signature` is the HMAC-SHA256 in hex of `<X-Browser-Use-Timestamp>.<request body>` with that secret. Check it against the raw body.
 - `X-Browser-Use-Timestamp` is the time of the send in Unix seconds. Refuse a request whose timestamp is more than 5 minutes from your clock. This limits the time in which a recorded request can be sent again, and the event `id` drops a repeat inside that time.
-- To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between.
+- The HMAC key is the whole secret, with `whsec_`. The signature is hex in lower case, with no prefix.
+- To change the secret, add a new endpoint, which gets a new secret, then delete the old endpoint. Accept both secrets in between: `any(is_valid(secret, …) for secret in secrets)`.
 - Answer with a `2xx` status within 3 seconds.
 - Delivery is in order and at least once. Use the event `id` to drop a repeat.
 - If your endpoint fails, we try again for 24 hours. Then we pause the endpoint and email the project owners. No event is skipped: after you resume the endpoint, it continues at the same event.
