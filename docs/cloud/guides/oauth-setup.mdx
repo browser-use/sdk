@@ -1,5 +1,5 @@
 ---
-title: "Set up and test OAuth 2.0"
+title: "Set up OAuth 2.0"
 sidebarTitle: "OAuth 2.0 set-up"
 description: "Create an OAuth 2.0 client with a private key, get a 15-minute access token, call API v4, connect to a browser, and read the audit log."
 icon: "fingerprint"
@@ -11,7 +11,7 @@ icon: "fingerprint"
 
 An OAuth client holds a private key that never leaves your machine. Your program signs a short proof with it, gets an access token that lives 15 minutes, and sends that token with each V4 call. This is the client credentials grant with `private_key_jwt` ([RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)).
 
-Steps 1, 3 and 4 are commands. Step 2 needs a project owner signed in to the dashboard; an API key cannot create or revoke a client.
+Steps 1 and 3 are commands. Step 2 needs a project owner signed in to the dashboard; an API key cannot create or revoke a client.
 
 ## Hosts
 
@@ -56,11 +56,11 @@ else:  # print a signed proof for the client ID in argv[1]
     print(f"{head}.{body}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}")
 ```
 
-`python oauth_proof.py` prints the public key as one line of JSON. The public key is not a secret; keep `oauth-private-key.pem` private. For the EU, set `AUD` to the EU token host.
+`python oauth_proof.py` prints the public key as one line of JSON. The public key is not a secret; keep `oauth-private-key.pem` private. For the EU, set `AUD` and the token URL in step 3 to the EU token host.
 
 ## 2. Create the client (project owner)
 
-1. Open [Settings > API Keys > OAuth clients](https://cloud.browser-use.com/settings?tab=api-keys&view=oauth-clients) and select **New OAuth client**.
+1. Open [Settings > API Keys > OAuth clients](https://cloud.browser-use.com/settings?tab=api-keys&view=oauth-clients) and select **New OAuth client**. The link opens your default project; for another project add `&region_project_id=<project ID>`. In the EU, use `https://cloud.eu.browser-use.com/settings?tab=api-keys&view=oauth-clients`.
 2. Name it, open the **Public key** tab and paste the JSON from step 1.
 3. Under **Change permissions**, pick what the client may do, for example the **Browsers only** set plus `browsers:list` and `audit:read`.
 4. Optional limits: IP ranges (public ranges only; private, reserved and documentation ranges such as `203.0.113.0/24` are refused), requests per minute, concurrent browsers, a monthly spend limit (new work then gets `402` `api_key_monthly_spend_limit_reached`) and an expiry date.
@@ -97,7 +97,7 @@ python oauth_proof.py boc_... | sed 's/^/client_assertion=/' \
 
 Send `Authorization: Bearer <access_token>` to API v4. Get a new token before `expires_in` ends; there is no refresh token. OAuth clients work on API v4 only, and a client sees only the browsers it started.
 
-**Connect to a browser.** For an OAuth client, `POST /browsers` returns no `cdpUrl`. Ask for a one-connection ticket with `POST /browsers/{id}/access-tokens` and body `{}` (or `{"allowedCidrs": ["198.51.100.0/24"]}` to pin it to a range). The response has `token` and `cdpBaseUrl`. Open `cdpBaseUrl` as a WebSocket (`wss://` instead of `https://`) with header `Authorization: Bearer <token>` within 60 seconds. Each new connection needs a new ticket. Stop the browser with `PATCH /browsers/{id}` and `{"action":"stop"}`.
+**Connect to a browser.** For an OAuth client, `POST /browsers` returns no `cdpUrl`. Ask for a one-connection ticket with `POST /browsers/{id}/access-tokens` and body `{}` (or `{"allowedCidrs": ["<your public range>"]}` to pin it to one of your public ranges). The response has `token` and `cdpBaseUrl`. Open `cdpBaseUrl` as a WebSocket (`wss://` instead of `https://`) with header `Authorization: Bearer <token>` within 60 seconds. Each new connection needs a new ticket. Stop the browser with `PATCH /browsers/{id}` and `{"action":"stop"}`.
 
 **Read the audit log.** `GET /audit-events?limit=100` with the `audit:read` permission returns the calls, refusals and browser connections, in write order. Repeated refusals from one network and repeated polls of one row are grouped: the first one plus a count. Follow `hasMore` and `nextCursor`; a page can be empty before the end. Owners also see it in Settings > **Audit log**. The EU API does not serve it yet; use the EU dashboard.
 

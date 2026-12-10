@@ -46,7 +46,7 @@ A normal [secret binding](/cloud/guides/secrets) keeps the value out of the task
 Start a browser with an inline secret. The example logs in to a public test site (user `tomsmith`, password `SuperSecretPassword!`) that posts its form to `/authenticate`:
 
 ```bash
-curl -s https://api.browser-use.com/api/v4/browsers \
+BROWSER=$(curl -s https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -59,10 +59,17 @@ curl -s https://api.browser-use.com/api/v4/browsers \
         "swapRules": [{"host": "the-internet.herokuapp.com", "path": "/authenticate"}]
       }
     ]
-  }' | jq '{id, cdpUrl, secrets}'
+  }')
+echo "$BROWSER" | jq '{id, cdpUrl, secrets}'
+
+# A browser bills until it stops: stop it when you are done.
+curl -s -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$BROWSER" | jq -r .id)" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "stop"}'
 ```
 
-The answer holds the token, never the value: `"secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
+The answer holds the token, never the value: `"secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. No `secrets` in the answer: the project is not in the beta. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
 
 ## Three ways to give a secret
 
@@ -86,7 +93,14 @@ In a `token` value, these become `-` in the token: `"`, `\`, `<`, `>`, `&`, `'`,
 
 ## Security model
 
-Only these see a value: the person who types it on the secure page (or your code, inline); Browser Use Cloud, which checks it and then keeps it only encrypted or sealed for the relay (with `browserId`, sealed at once, no other copy); the relay, in memory while the browser lives, logging no value, token or body; and your rule hosts, in the requests a rule allows. The proxy carries sealed values it cannot open. No API route returns a value.
+Only these see a value:
+
+- the person who types it on the secure page (or your code, inline);
+- Browser Use Cloud, which checks it and then keeps it only encrypted or sealed for the relay (for a secure link with `browserId`, sealed at once with no other copy);
+- the relay, in memory while the browser lives, logging no value, token or body;
+- your rule hosts, in the requests a rule allows.
+
+The proxy carries sealed values it cannot open. No API route returns a value.
 
 - **A token is not harmless inside its browser.** Anything that can make the browser send a request to a rule host can use the value there while the browser holds the secrets. In other browsers the token is only text.
 - **The relay protects the request, not the answer.** If a rule host echoes its request back, the answer holds the real value and the page, agent and CDP can read it. Set `swapRules` with the exact `path` of the login endpoint (other paths of that host then refuse the token) and use exact hosts, not wildcards. The relay swaps a token in a URL only for a rule with a `path`.
