@@ -1,0 +1,572 @@
+---
+title: Secure Tokens quickstart
+sidebarTitle: Quickstart
+description: "Log in with a secure token in a standalone browser, in an agent run, and with inline secrets."
+icon: "rocket"
+---
+
+<Note>
+Secure Tokens are a private beta. Browser Use turns the feature on for each
+project on request. Read the [overview](/cloud/guides/secure-tokens) first.
+</Note>
+
+The examples log in to `https://the-internet.herokuapp.com/login`, a public
+test site. Its login is public too: user name `tomsmith`, password
+`SuperSecretPassword!`. The site sends the login form to the path
+`/authenticate`.
+
+The TypeScript and Python SDKs (`browser-use-sdk` 3.14) have no methods for
+secret requests and no types for the new fields yet. The examples call the
+REST API directly, with `httpx` in Python and `fetch` in TypeScript.
+
+Export the API key of a project in the beta:
+
+```bash
+export BROWSER_USE_API_KEY=your_key
+```
+
+## Standalone browser with a secure link
+
+You start a browser, and a person types the login on
+`https://secure.browser-use.com`. Your code gets only the tokens and types them
+into the page.
+
+<Steps>
+  <Step title="Start a browser">
+    `POST /api/v4/browsers` starts a standalone browser. It must use the
+    Browser Use proxy, which is the default.
+  </Step>
+  <Step title="Create a secret request">
+    `POST /api/v4/secret-requests` with `browserId` and one field for each
+    secret. The answer holds the link for the person.
+  </Step>
+  <Step title="The person fills the link">
+    The page shows each host that gets a value and one input for each field. The submit links the values to the browser.
+  </Step>
+  <Step title="Read the tokens">
+    `GET /api/v4/secret-requests/{id}` returns the status `used` and the
+    tokens.
+  </Step>
+  <Step title="Type the tokens">
+    Type the tokens into the login form. The relay swaps them on the way to
+    the site.
+  </Step>
+</Steps>
+
+Install the two packages of the example: `pip install httpx playwright` or
+`npm install playwright`.
+
+<CodeGroup>
+```python Python
+import os
+import time
+
+import httpx
+from playwright.sync_api import sync_playwright
+
+SITE = "the-internet.herokuapp.com"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=120,
+)
+
+# 1. Start a standalone browser.
+browser = api.post("/browsers", json={"timeout": 15}).raise_for_status().json()
+
+try:
+    # 2. Ask for the login. The request holds no value.
+    request = api.post(
+        "/secret-requests",
+        json={
+            "browserId": browser["id"],
+            "expiresIn": 900,
+            "fields": [
+                {
+                    "alias": "username",
+                    "category": "username",
+                    "label": "Username",
+                    "allowedDomains": [SITE],
+                },
+                {
+                    "alias": "password",
+                    "category": "token",
+                    "label": "Password",
+                    "swapRules": [{"host": SITE, "path": "/authenticate"}],
+                },
+            ],
+        },
+    ).raise_for_status().json()
+
+    # 3. A person opens the link and types the values.
+    print("Open this link and type the login:", request["url"], flush=True)
+
+    # 4. Wait until Browser Use linked the values to the browser.
+    while True:
+        state = api.get(f"/secret-requests/{request['id']}").raise_for_status().json()
+        if state["status"] not in ("pending", "submitted"):
+            break
+        time.sleep(2)
+    if state["status"] != "used":
+        raise SystemExit(f"The request ended as {state['status']}")
+    tokens = {secret["alias"]: secret["token"] for secret in state["secrets"]}
+    print("Tokens:", tokens)
+
+    # 5. Type the tokens. The relay swaps them on the way to the site.
+    with sync_playwright() as p:
+        page = p.chromium.connect_over_cdp(browser["cdpUrl"]).contexts[0].pages[0]
+        page.goto(f"https://{SITE}/login")
+        page.fill("#username", tokens["username"])
+        page.fill("#password", tokens["password"])
+        page.click("button[type=submit]")
+        print(page.inner_text("#flash").strip())
+finally:
+    api.patch(f"/browsers/{browser['id']}", json={"action": "stop"})
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const SITE = "the-internet.herokuapp.com";
+
+async function api(method: string, path: string, body?: unknown) {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+  }
+  return response.json();
+}
+
+// 1. Start a standalone browser.
+const browser = await api("POST", "/browsers", { timeout: 15 });
+
+try {
+  // 2. Ask for the login. The request holds no value.
+  const request = await api("POST", "/secret-requests", {
+    browserId: browser.id,
+    expiresIn: 900,
+    fields: [
+      {
+        alias: "username",
+        category: "username",
+        label: "Username",
+        allowedDomains: [SITE],
+      },
+      {
+        alias: "password",
+        category: "token",
+        label: "Password",
+        swapRules: [{ host: SITE, path: "/authenticate" }],
+      },
+    ],
+  });
+
+  // 3. A person opens the link and types the values.
+  console.log("Open this link and type the login:", request.url);
+
+  // 4. Wait until Browser Use linked the values to the browser.
+  let state = await api("GET", `/secret-requests/${request.id}`);
+  while (state.status === "pending" || state.status === "submitted") {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    state = await api("GET", `/secret-requests/${request.id}`);
+  }
+  if (state.status !== "used") {
+    throw new Error(`The request ended as ${state.status}`);
+  }
+  const tokens: Record<string, string> = {};
+  for (const secret of state.secrets) tokens[secret.alias] = secret.token;
+  console.log("Tokens:", tokens);
+
+  // 5. Type the tokens. The relay swaps them on the way to the site.
+  const connection = await chromium.connectOverCDP(browser.cdpUrl);
+  const page = connection.contexts()[0].pages()[0];
+  await page.goto(`https://${SITE}/login`);
+  await page.fill("#username", tokens.username);
+  await page.fill("#password", tokens.password);
+  await page.click("button[type=submit]");
+  console.log((await page.innerText("#flash")).trim());
+  await connection.close();
+} finally {
+  await api("PATCH", `/browsers/${browser.id}`, { action: "stop" });
+}
+```
+</CodeGroup>
+
+The script prints the link and waits. After the person submits the login, it
+prints the tokens and the answer of the site:
+
+```text
+Open this link and type the login: https://secure.browser-use.com/r/…
+Tokens: {…}
+You logged into a secure area!
+```
+
+In a test, the tokens were `zurfea26cz56` for the user name and
+`UgzlcJunbvcEpwqfjzh!` for the password. The password field of the page held
+that token, and the site got `SuperSecretPassword!`. The password rule has the path `/authenticate`, so the
+relay swaps the password token only in a request to that path.
+
+The secrets stay in the browser until it stops. A browser takes one secret
+request: a second request for the same browser gets `409`.
+
+## Agent run with a secure link
+
+Without `browserId`, a secret request is not tied to a browser. Browser Use
+keeps the values encrypted, and you pass the ID of the request to one run in
+`secretRequests`. The agent gets the alias and the token of each secret, and
+it types the token.
+
+The example also shows a follow-up run: the first run opens the login page,
+and the second run logs in, in the same session.
+
+<CodeGroup>
+```python Python
+import os
+import time
+
+import httpx
+
+SITE = "the-internet.herokuapp.com"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=120,
+)
+
+
+def run(body):
+    """Create a run and wait for its end."""
+    created = api.post("/runs", json=body).raise_for_status().json()
+    while True:
+        result = api.get(f"/runs/{created['id']}").raise_for_status().json()
+        if result["status"] in ("completed", "failed", "cancelled"):
+            return result
+        time.sleep(5)
+
+
+# 1. The first run opens the login page in a new session.
+first = run({"task": f"Open https://{SITE}/login and answer with the title of the page."})
+
+# 2. Ask for the login. Without browserId, Browser Use keeps the values for one run.
+request = api.post(
+    "/secret-requests",
+    json={
+        "expiresIn": 900,
+        "fields": [
+            {
+                "alias": "username",
+                "category": "username",
+                "label": "Username",
+                "allowedDomains": [SITE],
+            },
+            {
+                "alias": "password",
+                "category": "token",
+                "label": "Password",
+                "swapRules": [{"host": SITE, "path": "/authenticate"}],
+            },
+        ],
+    },
+).raise_for_status().json()
+print("Open this link and type the login:", request["url"], flush=True)
+
+# 3. Wait until the person sent the values.
+while True:
+    state = api.get(f"/secret-requests/{request['id']}").raise_for_status().json()
+    if state["status"] != "pending":
+        break
+    time.sleep(2)
+if state["status"] != "submitted":
+    raise SystemExit(f"The request ended as {state['status']}")
+
+# 4. The follow-up run logs in, in the same session, with the tokens.
+second = run(
+    {
+        "sessionId": first["sessionId"],
+        "secretRequests": [request["id"]],
+        "task": (
+            "Type the secret with the alias `username` into the user name field "
+            "and the secret with the alias `password` into the password field. "
+            "Click Login. Answer with the message that the page shows."
+        ),
+    }
+)
+print(second["status"], second["output"])
+```
+```typescript TypeScript
+const SITE = "the-internet.herokuapp.com";
+
+async function api(method: string, path: string, body?: unknown) {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+  }
+  return response.json();
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Create a run and wait for its end. */
+async function run(body: Record<string, unknown>) {
+  const created = await api("POST", "/runs", body);
+  for (;;) {
+    const result = await api("GET", `/runs/${created.id}`);
+    if (["completed", "failed", "cancelled"].includes(result.status)) return result;
+    await sleep(5000);
+  }
+}
+
+// 1. The first run opens the login page in a new session.
+const first = await run({
+  task: `Open https://${SITE}/login and answer with the title of the page.`,
+});
+
+// 2. Ask for the login. Without browserId, Browser Use keeps the values for one run.
+const request = await api("POST", "/secret-requests", {
+  expiresIn: 900,
+  fields: [
+    {
+      alias: "username",
+      category: "username",
+      label: "Username",
+      allowedDomains: [SITE],
+    },
+    {
+      alias: "password",
+      category: "token",
+      label: "Password",
+      swapRules: [{ host: SITE, path: "/authenticate" }],
+    },
+  ],
+});
+console.log("Open this link and type the login:", request.url);
+
+// 3. Wait until the person sent the values.
+let state = await api("GET", `/secret-requests/${request.id}`);
+while (state.status === "pending") {
+  await sleep(2000);
+  state = await api("GET", `/secret-requests/${request.id}`);
+}
+if (state.status !== "submitted") {
+  throw new Error(`The request ended as ${state.status}`);
+}
+
+// 4. The follow-up run logs in, in the same session, with the tokens.
+const second = await run({
+  sessionId: first.sessionId,
+  secretRequests: [request.id],
+  task:
+    "Type the secret with the alias `username` into the user name field " +
+    "and the secret with the alias `password` into the password field. " +
+    "Click Login. Answer with the message that the page shows.",
+});
+console.log(second.status, second.output);
+```
+</CodeGroup>
+
+```text
+Open this link and type the login: https://secure.browser-use.com/r/…
+completed You logged into a secure area!
+```
+
+For a login in one step, leave out the first run and the `sessionId`, and put
+the URL of the login page into the task of the run with `secretRequests`.
+
+- Refer to a secret by its alias in the task. The agent gets the token of each
+  alias with the task.
+- A secret request works one time. A run that fails at the create gives the
+  request back, and you can send it again.
+- The secrets belong to one run. A later run in the same session that needs
+  the secrets again needs a new secret request or inline secrets. The cookies
+  of the login stay in the session as usual.
+- You can pass up to 20 fields in one request, and several requests in
+  `secretRequests`, as long as each alias is different.
+
+## Inline secrets
+
+When your code already holds the value, send it in `secretBindings` with a
+`category`. Browser Use makes the tokens at the create. This works on
+`POST /api/v4/runs` and on `POST /api/v4/browsers`.
+
+Read each value from the environment or from your secret store. Do not commit
+a value, and do not print the request body.
+
+### Agent run
+
+```bash
+export SITE_USERNAME=tomsmith
+export SITE_PASSWORD='SuperSecretPassword!'
+```
+
+<CodeGroup>
+```python Python
+import os
+import time
+
+import httpx
+
+SITE = "the-internet.herokuapp.com"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=120,
+)
+
+created = api.post(
+    "/runs",
+    json={
+        "task": (
+            f"Open https://{SITE}/login. Type the secret with the alias `username` "
+            "into the user name field and the secret with the alias `password` "
+            "into the password field. Click Login. "
+            "Answer with the message that the page shows."
+        ),
+        "secretBindings": [
+            {
+                "alias": "username",
+                "category": "username",
+                "allowedDomains": [SITE],
+                "source": {"type": "inline", "value": os.environ["SITE_USERNAME"]},
+            },
+            {
+                "alias": "password",
+                "category": "token",
+                "swapRules": [{"host": SITE, "path": "/authenticate"}],
+                "source": {"type": "inline", "value": os.environ["SITE_PASSWORD"]},
+            },
+        ],
+    },
+).raise_for_status().json()
+
+while True:
+    result = api.get(f"/runs/{created['id']}").raise_for_status().json()
+    if result["status"] in ("completed", "failed", "cancelled"):
+        break
+    time.sleep(5)
+print(result["status"], result["output"])
+```
+```typescript TypeScript
+const SITE = "the-internet.herokuapp.com";
+
+async function api(method: string, path: string, body?: unknown) {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+  }
+  return response.json();
+}
+
+const created = await api("POST", "/runs", {
+  task:
+    `Open https://${SITE}/login. Type the secret with the alias \`username\` ` +
+    "into the user name field and the secret with the alias `password` " +
+    "into the password field. Click Login. " +
+    "Answer with the message that the page shows.",
+  secretBindings: [
+    {
+      alias: "username",
+      category: "username",
+      allowedDomains: [SITE],
+      source: { type: "inline", value: process.env.SITE_USERNAME },
+    },
+    {
+      alias: "password",
+      category: "token",
+      swapRules: [{ host: SITE, path: "/authenticate" }],
+      source: { type: "inline", value: process.env.SITE_PASSWORD },
+    },
+  ],
+});
+
+let result = await api("GET", `/runs/${created.id}`);
+while (!["completed", "failed", "cancelled"].includes(result.status)) {
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  result = await api("GET", `/runs/${created.id}`);
+}
+console.log(result.status, result.output);
+```
+</CodeGroup>
+
+```text
+completed You logged into a secure area!
+```
+
+On a run, a binding without `category` behaves as a normal
+[secret binding](/cloud/guides/secrets), so one run can have both kinds.
+
+### Standalone browser
+
+On `POST /api/v4/browsers`, each binding needs a `category`. The answer has
+the field `secrets` with one token for each alias.
+
+The example builds the body with `jq`, so that a quote or a backslash in a
+value stays valid JSON.
+
+```bash curl
+jq -n --arg username "$SITE_USERNAME" --arg password "$SITE_PASSWORD" '{
+  timeout: 15,
+  secretBindings: [
+    {
+      alias: "username",
+      category: "username",
+      allowedDomains: ["the-internet.herokuapp.com"],
+      source: {type: "inline", value: $username}
+    },
+    {
+      alias: "password",
+      category: "token",
+      swapRules: [{host: "the-internet.herokuapp.com", path: "/authenticate"}],
+      source: {type: "inline", value: $password}
+    }
+  ]
+}' | curl https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @-
+```
+
+The response is `201` with the browser and its tokens:
+
+```json
+{
+  "id": "3f2a9c1e-5b7d-4e8a-9c0f-1a2b3c4d5e6f",
+  "status": "active",
+  "cdpUrl": "https://…",
+  "liveUrl": "https://…",
+  "secrets": [
+    {"alias": "username", "token": "tvtlrsoa1c1v"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
+The example leaves out the other fields of the browser.
+`GET /api/v4/browsers/{id}` returns the same `secrets` while the browser is
+active. Type the tokens as in step 5 of the
+[first example](#standalone-browser-with-a-secure-link).
+
+## Next steps
+
+- [Reference](/cloud/guides/secure-tokens-reference): each field, the swap
+  rules, the limits, and the errors.
+- [Overview](/cloud/guides/secure-tokens#security-model): who can see a value.

@@ -1,0 +1,151 @@
+---
+title: Secure Tokens
+sidebarTitle: Overview
+description: "Let an agent or a browser log in with a secret that your code, the agent, and the page never see."
+icon: "lock-keyhole"
+---
+
+<Note>
+Secure Tokens are a private beta. Browser Use turns the feature on for each
+project on request. Outside the beta, the routes on these pages answer `404`
+or refuse the new fields. The feature is not available on the
+[EU deployment](/cloud/eu-deployment).
+</Note>
+
+With Secure Tokens, a secret such as a password or an API key never enters the
+browser. Browser Use gives you a **token** in its place: a dummy value with the
+same shape. Your code or the agent types the token into the page. A **relay**
+on the network path replaces the token with the real value, and only in
+requests to the hosts that you allow.
+
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/secure-tokens-path-light-mobile.svg" />
+  <img src="/cloud/images/secure-tokens-path-light.svg" alt="A person types the value on the secure page, or your code sends it to the API. Browser Use Cloud makes a token and seals the value for the relay. Your code or the agent types only the token into the cloud browser. The token goes through the proxy to the relay. The relay swaps the token for the value, and only the site of the rules gets the value." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/secure-tokens-path-dark-mobile.svg" />
+  <img src="/cloud/images/secure-tokens-path-dark.svg" alt="A person types the value on the secure page, or your code sends it to the API. Browser Use Cloud makes a token and seals the value for the relay. Your code or the agent types only the token into the cloud browser. The token goes through the proxy to the relay. The relay swaps the token for the value, and only the site of the rules gets the value." noZoom />
+</picture>
+
+1. **Secure page or API.** A person types the value on
+   `https://secure.browser-use.com`, or your code sends it inline to the API.
+2. **Browser Use Cloud.** The cloud makes one token for each value. It seals
+   the values and their rules, so that only the relay can open them.
+3. **Cloud browser.** Your code or the agent types the token into the page.
+   The page, its scripts, the screenshots, and the recording hold only the
+   token.
+4. **Proxy.** The Browser Use proxy sends the connections to the hosts of your
+   rules through the relay. Other hosts take the normal path.
+5. **Relay.** The relay finds the token in a request and replaces it with the
+   value, when a rule allows that place.
+6. **Site.** The site gets a normal login request with the real value.
+
+## What Secure Tokens protect
+
+A normal [secret binding](/cloud/guides/secrets) keeps the value out of the
+task text, but the browser types the real value into the page. From then on,
+the page and each tool with browser access can read it.
+
+A secure token closes that gap:
+
+| Who | Without Secure Tokens | With Secure Tokens |
+| --- | --- | --- |
+| The agent and its model | Can read the value from the page | Get only the token |
+| Scripts on the page | Can read the value from the input | Read only the token |
+| CDP clients, screenshots, recordings | Can show the value | Show only the token |
+| A site outside your rules | Gets the value when the agent types it there | Gets only the token |
+| Your code, with a secure link | Holds the value | Gets only the token |
+
+## Three ways to give a secret
+
+| Flow | The value comes from | Use it when |
+| --- | --- | --- |
+| [Secure link for a standalone browser](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link) | A person, on the secure page | You drive the browser with Playwright or CDP, and your code must never hold the value. |
+| [Secure link for an agent run](/cloud/guides/secure-tokens-quickstart#agent-run-with-a-secure-link) | A person, on the secure page | An agent logs in for an end user, and your code must never hold the value. |
+| [Inline secrets](/cloud/guides/secure-tokens-quickstart#inline-secrets) | Your code, in the create request | Your code already holds the value, for example from your own vault. |
+
+## Categories and token forms
+
+Each secret has a `category`. The category sets the checks on the value and
+the form of the token.
+
+| `category` | Use it for | Token form | Example value | Example token |
+| --- | --- | --- | --- | --- |
+| `token` | Passwords, API keys, session tokens | Same length in bytes as the value. Each lower-case letter becomes a random lower-case letter, each upper-case letter a random upper-case letter, and each digit a random digit. Most other characters stay. | `correct-horse-battery-staple-42` | `flxypiz-zkfdu-brgqyje-jugzsq-34` |
+| `username` | User names | 12 random characters from `a-z` and `0-9` | `jane` | `tvtlrsoa1c1v` |
+| `email` | Email addresses used as a login | 10 random characters from `a-z` and `0-9`, then `@` and the domain of the value in lower case | `jane.doe@example.com` | `i61nk1fhqn@example.com` |
+
+A token keeps the shape of its value, so the checks of a login form accept it:
+an email field gets a valid email address, and a password with a required
+digit and symbol keeps them.
+
+In a `token` value, these characters become `-` in the token: `"`, `\`, `<`,
+`>`, `&`, `'`, `%`, `+`, `=`, `;`, `,`, `/`, `?`, `#`, a space, and each
+byte outside ASCII.
+
+The value checks are in the
+[reference](/cloud/guides/secure-tokens-reference#value-rules). Card
+categories are not open yet.
+
+## Security model
+
+**Who can see a value**
+
+- The person who types it on the secure page, or your code when you send it
+  inline.
+- Browser Use Cloud, which checks the value and then keeps it only in
+  encrypted form, or sealed for the relay. For a secure link with `browserId`,
+  the cloud seals the value for the relay at once and keeps no other copy.
+- The relay, which holds the value in memory while the browser lives. The
+  relay writes no value, no token, and no request body to a log.
+- The sites of your swap rules, in the requests that a rule allows.
+
+**Who cannot see a value**
+
+- Your code, when a person types the value on the secure page. No API route
+  returns a value.
+- The agent, its model, and its transcript.
+- The page, its scripts, CDP clients, the live view, screenshots, and
+  recordings.
+- The Browser Use proxy, which carries the sealed values and cannot open them.
+- Each host that no rule names. Such a host gets the token as plain text.
+
+**What a token can do**
+
+A token is not secret, but it is not harmless inside its browser. Each party
+that can make the browser send a request to a host of the rules can use the
+value there, as long as the browser holds the secrets. Other browsers cannot
+use the token: the same text is only text there.
+
+**A site that repeats its input**
+
+The relay protects the request, not the answer. When a site of your rules
+sends a part of its request back in the answer, the answer holds the real
+value, and the page, the agent, and CDP can read it. For example, an echo
+endpoint that returns its request body shows the value.
+
+Reduce this risk with narrow rules:
+
+- Set `swapRules` with the exact `path` of the login endpoint. The relay then
+  refuses the token on each other path of that host.
+- Use an exact host, not a wildcard host.
+- A site shows its URL more often than its body. For that reason the relay
+  swaps a token in a URL only for a rule with a `path`.
+
+**The secure link**
+
+Each party that has the link can submit values one time, and nobody can read
+values through it. Send the link only to the person who owns the login. The
+page shows each host that gets a value, so that person can check the hosts
+before typing.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/cloud/guides/secure-tokens-quickstart">
+    Runnable examples for a standalone browser, an agent run, and inline secrets.
+  </Card>
+  <Card title="Reference" icon="list-checks" href="/cloud/guides/secure-tokens-reference">
+    Fields, swap rules, limits, and errors.
+  </Card>
+</CardGroup>

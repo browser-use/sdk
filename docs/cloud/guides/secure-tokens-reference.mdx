@@ -1,0 +1,328 @@
+---
+title: Secure Tokens reference
+sidebarTitle: Reference
+description: "Fields, swap rules, limits, and errors of Secure Tokens in API V4."
+icon: "list-checks"
+---
+
+<Note>
+Secure Tokens are a private beta. Browser Use turns the feature on for each
+project on request. Read the [overview](/cloud/guides/secure-tokens) and the
+[quickstart](/cloud/guides/secure-tokens-quickstart) first.
+</Note>
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/v4/secret-requests` | Create a secure link for one or more secrets. |
+| `GET /api/v4/secret-requests/{id}` | Read the status and the tokens of a request. |
+| `POST /api/v4/runs` | Accepts `secretRequests` and `secretBindings` with `category`. |
+| `POST /api/v4/browsers` | Accepts `secretRequests` and `secretBindings` with `category`. Returns `secrets`. |
+| `GET /api/v4/browsers/{id}` | Returns `secrets` while the browser holds them. |
+
+All routes take the header `X-Browser-Use-API-Key`. No route returns a value.
+
+## Create a secret request
+
+```bash curl
+curl https://api.browser-use.com/api/v4/secret-requests \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "expiresIn": 900,
+    "fields": [
+      {
+        "alias": "username",
+        "category": "username",
+        "label": "Username",
+        "allowedDomains": ["the-internet.herokuapp.com"]
+      },
+      {
+        "alias": "password",
+        "category": "token",
+        "label": "Password",
+        "swapRules": [{"host": "the-internet.herokuapp.com", "path": "/authenticate"}]
+      }
+    ]
+  }'
+```
+
+The response is `201`:
+
+```json
+{
+  "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40",
+  "url": "https://secure.browser-use.com/r/…",
+  "expiresAt": "2026-12-10T10:15:00Z",
+  "status": "pending"
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `fields` | Yes | 1 to 20 fields. Each alias is different. |
+| `expiresIn` | Yes | The life of the link in seconds, 60 to 86400. |
+| `browserId` | No | The ID of a running standalone browser of your project. The submit then links the values to that browser. |
+
+Each field:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `alias` | Yes | The name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit. |
+| `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). |
+| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters. |
+| `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. |
+| `swapRules` | One of the two | 1 to 20 [swap rules](#swap-rules). When present, only these rules decide where the relay swaps. |
+| `ttl` | No | The life of the token in seconds, 60 to 14400. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser. |
+
+With `browserId`:
+
+- The browser must be a running standalone browser of your project that uses
+  the Browser Use proxy. Else the create gets `422`.
+- The browser must have no secrets and no other open request. Else the create
+  gets `409`.
+- A browser that started before your project joined the beta cannot take
+  secrets. Start a new browser.
+
+## Read a secret request
+
+```bash curl
+curl https://api.browser-use.com/api/v4/secret-requests/6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40 \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+```json
+{
+  "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40",
+  "status": "submitted",
+  "expiresAt": "2026-12-10T10:15:00Z",
+  "secrets": [
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
+| `status` | Meaning |
+| --- | --- |
+| `pending` | The person did not submit the values yet. |
+| `submitted` | The values are in. A request without `browserId` waits for a run or a browser. A request with `browserId` links the values to its browser now. |
+| `used` | A run or a browser has the secrets. |
+| `expired` | The link ended before a submit, or no run used the values in time. Browser Use deleted the values. |
+| `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new request. |
+
+`secrets` is present for `submitted` and `used`, for a key that can also use
+the request. Create, read, and use a request with the same API key: another
+restricted key gets no tokens, or `404`.
+
+## Use secrets in a run or a browser
+
+`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in two
+fields. You can use both in one request.
+
+| Field | Description |
+| --- | --- |
+| `secretRequests` | Up to 20 IDs of submitted secret requests without `browserId`. Each request works one time. |
+| `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
+
+A binding with `category` has these fields:
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `alias` | Yes | As in a secret request. |
+| `category` | Yes | `"token"`, `"username"`, or `"email"`. |
+| `source` | Yes | `{"type": "inline", "value": "..."}`. A 1Password source is not available with `category`. |
+| `allowedDomains` | One of the two | As in a secret request. |
+| `swapRules` | One of the two | As in a secret request. |
+| `ttl` | No | As in a secret request. |
+
+- On a run, a binding without `category` is a normal
+  [secret binding](/cloud/guides/secrets). On a browser, each binding needs a
+  `category`.
+- A run or a browser has at most 20 secrets, with the fields of its secret
+  requests, and each alias is different.
+- The secrets of a run end with the run. The secrets of a browser end when
+  the browser stops.
+
+## Swap rules
+
+A swap rule names where the relay can replace a token with its value.
+
+```json
+{"host": "auth.example.com", "path": "/session/*"}
+```
+
+**Host**
+
+- An exact host such as `auth.example.com`, or `*.example.com` for all
+  subdomains. `*.example.com` does not cover `example.com` itself.
+- Lower case, with at least one dot. Write an international domain name in
+  its punycode form.
+- Not allowed: a scheme, a port, a path, an IP address, `localhost`, a name
+  under `.internal`, `.local`, or `.localdomain`, and a `*` in another place.
+- Not allowed: a public suffix. A public suffix is a domain under which many
+  parties register names, such as `co.uk`, `herokuapp.com`, or `github.io`.
+  The list also holds hosts that look like normal sites, such as
+  `httpbin.org` and `postman-echo.com`. Name a host below the suffix, such as
+  `the-internet.herokuapp.com`.
+
+**Path** (optional)
+
+- Starts with `/` and has at most 1024 characters.
+- Without a `*`, the match is exact. A trailing `/*` matches each path that
+  starts with the text before the `*`: `/a/*` matches `/a/` and `/a/b`, but
+  not `/a`.
+- The match does not read the query string.
+- No `//`, no `.` or `..` segment, and no `*` except the trailing `/*`.
+
+**Where the relay swaps**
+
+| Place in the request | Rule without `path` | Rule with `path`, and the request path matches |
+| --- | --- | --- |
+| Body | Swap | Swap |
+| Headers, such as `Authorization` or `Cookie`, for a value with only ASCII characters | Swap | Swap |
+| `X-Original-URL` and `X-Rewrite-URL` headers | No swap. The site gets the token. | The relay refuses the request. |
+| `Referer` header | No swap. The site gets the token. | Swap |
+| URL path and query | No swap. The site gets the token. | Swap |
+
+- A site shows its URL in an answer more often than its body. For that reason
+  a swap in a URL needs a rule with a `path`. Rules from `allowedDomains` have
+  no path.
+- When all rules of a secret for a host have a `path` and the request path
+  matches none of them, the relay refuses a request that holds the token in
+  its body, its URL, or a header. The browser gets `403` with the header
+  `X-Proxy-Error: secure_tokens_path_not_allowed`. A token in `Cookie` or
+  `Referer` passes without a swap.
+- A header cannot hold a value with a character outside ASCII. The relay
+  refuses a request with the token of such a value in a header: `403` with
+  `X-Proxy-Error: secure_tokens_header_not_supported`. In `Cookie`, the token
+  passes without a swap. `Referer` follows the rules of a URL.
+- A request to a host that no rule names does not go through the relay. That
+  host gets the token.
+- The relay swaps in a body of the types `application/json` (and `+json`),
+  `application/x-www-form-urlencoded`, `multipart/form-data`, and
+  `text/plain`, up to 64 KiB. A `multipart/form-data` body needs a boundary
+  of at least 24 characters, which Chrome sends. The relay refuses a request
+  to a rule host that holds a token in a body of another type or a larger
+  body.
+- The relay does not read a compressed request body (a `Content-Encoding`
+  other than `identity`). Such a body passes without a swap.
+- One request can have at most 16 swaps.
+- The relay permits no swap in a `TRACE` request.
+- After the `ttl` of a secret, the relay refuses a request with its token
+  in the body, the URL, or a header: `403` with
+  `X-Proxy-Error: secure_tokens_token_expired`. A token in `Cookie`, in
+  `Referer`, or in a compressed body passes without a swap.
+
+Results on a test browser with a rule for `httpbingo.org`, which returns its
+request in the answer:
+
+| Request | Rule | The site got |
+| --- | --- | --- |
+| `POST /anything`, token in a JSON body | `{"host": "httpbingo.org"}` | The value |
+| `GET /anything`, token in the header `X-Api-Key` | `{"host": "httpbingo.org"}` | The value |
+| `GET /anything?key=<token>` | `{"host": "httpbingo.org"}` | The token |
+| `GET /anything/login?key=<token>` | `{"host": "httpbingo.org", "path": "/anything/login"}` | The value |
+| `POST /anything/other`, token in a JSON body | `{"host": "httpbingo.org", "path": "/anything/login"}` | Nothing. The relay answered `403`. |
+| `POST https://postman-echo.com/post`, token in a JSON body | `{"host": "httpbingo.org"}` | The token |
+
+## Value rules
+
+Browser Use checks a value at the create, or at the submit on the secure
+page. A value that fails gets `422`, and the answer never repeats the value.
+
+All categories:
+
+- At most 4000 bytes of UTF-8 text, without a line break or another control
+  character.
+- A value that looks like a card number gets `422`.
+
+`token`:
+
+- The value needs enough letters and digits for a token that nobody can
+  guess: for example 8 letters, or 11 digits, or a mix.
+- At most 16 bytes in a row that are no ASCII letter and no ASCII digit.
+
+`email`:
+
+- One `@`, a local part, and a domain with a dot. At most 254 ASCII
+  characters.
+
+`username`:
+
+- At least 1 character. A user name can be short.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Secrets in one run or browser | 20 |
+| Swap rules in one secret | 20 |
+| Different rule hosts in one run or browser | 32 |
+| Size of all values of one run or browser | About 12 KB with their rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
+| Open secret requests in one project | 1000 |
+| Life of a link (`expiresIn`) | 60 seconds to 24 hours |
+| Life of a token (`ttl`) | 60 seconds to 4 hours |
+| Life of the secrets in a browser | Until the browser stops, at most 4 hours |
+| Calls of one link | About 10 in a minute. More get `429`. |
+
+Other limits of the beta:
+
+- Secure Tokens need the Browser Use proxy. `customProxy` and
+  `externalBrowser` are not available with them.
+- A browser with secrets uses no HTTP/3.
+- Card numbers and card codes are not open yet. The categories `card.number`
+  and `card.cvv` get `422`.
+- Secure Tokens are not available for
+  [Zero Data Retention](/cloud/zero-data-retention) projects and on the
+  [EU deployment](/cloud/eu-deployment).
+- All projects share the origin `secure.browser-use.com`. A password manager
+  can offer a login that the person saved on that page for another request.
+
+## Errors
+
+| Status | When | What to do |
+| --- | --- | --- |
+| `404` on `/api/v4/secret-requests` | Your project is not in the beta. | Ask Browser Use to add the project. |
+| `404` `Secret request not found` | The ID is not a request of your project. | Check the ID and the API key. |
+| `403` `Secure tokens are not available for Zero Data Retention projects.` | The project has Zero Data Retention. | Use a project without it, or remove `category` and `secretRequests`. |
+| `409` `the browser already has secrets or an open secret request` | A secret request with `browserId` names a browser that has secrets or a pending request. | Start a new browser, or wait for the open request. |
+| `422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use` | The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. | Start a new standalone browser without `customProxy`. |
+| `422` `each secret request must be a submitted request of this project that no run and no browser used` | An ID in `secretRequests` is pending, expired, used, unknown, or has a `browserId`. | Wait for the status `submitted`, or create a new request. |
+| `422` `a binding with category cannot be used with customProxy or externalBrowser` | The request also has `customProxy` or `externalBrowser`. | Remove one of the two. The same rule applies to `secretRequests`. |
+| `422` `a binding with category needs an inline source` | A 1Password source has a `category`. | Use an inline source, or remove `category`. |
+| `422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix` | A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. | See [swap rules](#swap-rules). |
+| `422` `Input should be 'token', 'email' or 'username'` | The category is not open, such as `card.number`. | Use one of the three categories. |
+| `422` `secret value needs more letters or digits for a token` | A `token` value is too short. | Use the category `username` for a short user name. A short password cannot be a secure token. |
+| `422` `secret value looks like a card number` | The value has 13 to 19 digits and a valid check digit. | Cards are not open yet. |
+| `422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secretRequests` as an unknown field | Your project is not in the beta. | Ask Browser Use to add the project. |
+
+Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
+`secretRequests`, as it ignores each unknown field. The answer then has no
+`secrets` field, so check for it before you type a token.
+
+The secure page shows its own short texts to the person, for example
+`This link is not valid.` for a link that is used, expired, or unknown.
+
+Errors in the browser, on a request to a rule host:
+
+| Answer | Meaning |
+| --- | --- |
+| `403` with `X-Proxy-Error: secure_tokens_path_not_allowed` | No rule of the secret allows this path. |
+| `403` with `X-Proxy-Error: secure_tokens_token_expired` | The `ttl` of the secret ended, or the browser no longer holds the secret. |
+| `403` with `X-Proxy-Error: secure_tokens_too_many_tokens` | The request holds more than 16 tokens. |
+| `403` with `X-Proxy-Error: secure_tokens_header_not_supported` | A header holds the token of a value with a character outside ASCII. |
+| A refusal with `secure_tokens_content_type_not_supported` or `secure_tokens_body_too_large` | The body with the token has a type that the relay does not read, or it is above 64 KiB. The request fails in the browser. |
+
+## Permissions of a restricted key
+
+A [restricted API key](/cloud/guides/troubleshooting#restricted-api-keys)
+needs the permission `secrets:create` to create a secret request and
+`secrets:read` to read one. A key with scopes needs these scopes:
+
+| Call | Scope |
+| --- | --- |
+| Create a secret request | `v4:runs:create` |
+| Create a secret request with `browserId` | `v4:runs:create` and `v4:browsers:create` |
+| Read a secret request | `v4:runs:read` |
