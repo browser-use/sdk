@@ -16,7 +16,7 @@ test site. Its login is public too: user name `tomsmith`, password
 `/authenticate`.
 
 The TypeScript and Python SDKs (`browser-use-sdk` 3.14) have no methods for
-secret requests and no types for the new fields yet. The examples call the
+secure links and no types for the new fields yet. The examples call the
 REST API directly, with `httpx` in Python and `fetch` in TypeScript.
 
 Export the API key of a project in the beta:
@@ -36,15 +36,15 @@ into the page.
     `POST /api/v4/browsers` starts a standalone browser. It must use the
     Browser Use proxy, which is the default.
   </Step>
-  <Step title="Create a secret request">
-    `POST /api/v4/secret-requests` with `browserId` and one field for each
+  <Step title="Create a secure link">
+    `POST /api/v4/secure-tokens` with `browserId` and one field for each
     secret. The answer holds the link for the person.
   </Step>
   <Step title="The person fills the link">
     The page shows each host that gets a value and one input for each field. The submit links the values to the browser.
   </Step>
   <Step title="Read the tokens">
-    `GET /api/v4/secret-requests/{id}` returns the status `used` and the
+    `GET /api/v4/secure-tokens/{id}` returns the status `used` and the
     tokens.
   </Step>
   <Step title="Type the tokens">
@@ -77,7 +77,7 @@ browser = api.post("/browsers", json={"timeout": 15}).raise_for_status().json()
 try:
     # 2. Ask for the login. The request holds no value.
     request = api.post(
-        "/secret-requests",
+        "/secure-tokens",
         json={
             "browserId": browser["id"],
             "expiresIn": 900,
@@ -103,7 +103,7 @@ try:
 
     # 4. Wait until Browser Use linked the values to the browser.
     while True:
-        status_path = f"/secret-requests/{request['id']}"
+        status_path = f"/secure-tokens/{request['id']}"
         state = api.get(status_path).raise_for_status().json()
         if state["status"] not in ("pending", "submitted"):
             break
@@ -150,7 +150,7 @@ const browser = await api("POST", "/browsers", { timeout: 15 });
 
 try {
   // 2. Ask for the login. The request holds no value.
-  const request = await api("POST", "/secret-requests", {
+  const request = await api("POST", "/secure-tokens", {
     browserId: browser.id,
     expiresIn: 900,
     fields: [
@@ -173,10 +173,10 @@ try {
   console.log("Open this link and type the login:", request.url);
 
   // 4. Wait until Browser Use linked the values to the browser.
-  let state = await api("GET", `/secret-requests/${request.id}`);
+  let state = await api("GET", `/secure-tokens/${request.id}`);
   while (state.status === "pending" || state.status === "submitted") {
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    state = await api("GET", `/secret-requests/${request.id}`);
+    state = await api("GET", `/secure-tokens/${request.id}`);
   }
   if (state.status !== "used") {
     throw new Error(`The request ended as ${state.status}`);
@@ -214,14 +214,14 @@ In a test, the tokens were `zurfea26cz56` for the user name and
 that token, and the site got `SuperSecretPassword!`. The password rule has the path `/authenticate`, so the
 relay swaps the password token only in a request to that path.
 
-The secrets stay in the browser until it stops. A browser takes one secret
-request: a second request for the same browser gets `409`.
+The secrets stay in the browser until it stops. A browser takes one secure
+link: a second secure link for the same browser gets `409`.
 
 ## Agent run with a secure link
 
-Without `browserId`, a secret request is not tied to a browser. Browser Use
-keeps the values encrypted, and you pass the ID of the request to one run in
-`secretRequests`. The agent gets the alias and the token of each secret, and
+Without `browserId`, a secure link is not tied to a browser. Browser Use
+keeps the values encrypted, and you pass the ID of the secure link to one run in
+`secureTokens`. The agent gets the alias and the token of each secret, and
 it types the token.
 
 The example also shows a follow-up run: the first run opens the login page,
@@ -259,7 +259,7 @@ first = run(
 
 # 2. Ask for the login. Browser Use keeps the values for one run.
 request = api.post(
-    "/secret-requests",
+    "/secure-tokens",
     json={
         "expiresIn": 900,
         "fields": [
@@ -282,7 +282,7 @@ print("Open this link and type the login:", request["url"], flush=True)
 
 # 3. Wait until the person sent the values.
 while True:
-    state = api.get(f"/secret-requests/{request['id']}").raise_for_status().json()
+    state = api.get(f"/secure-tokens/{request['id']}").raise_for_status().json()
     if state["status"] != "pending":
         break
     time.sleep(2)
@@ -293,7 +293,7 @@ if state["status"] != "submitted":
 second = run(
     {
         "sessionId": first["sessionId"],
-        "secretRequests": [request["id"]],
+        "secureTokens": [request["id"]],
         "task": (
             "Type the secret with the alias `username` into the user name field "
             "and the secret with the alias `password` into the password field. "
@@ -340,7 +340,7 @@ const first = await run({
 });
 
 // 2. Ask for the login. Browser Use keeps the values for one run.
-const request = await api("POST", "/secret-requests", {
+const request = await api("POST", "/secure-tokens", {
   expiresIn: 900,
   fields: [
     {
@@ -360,10 +360,10 @@ const request = await api("POST", "/secret-requests", {
 console.log("Open this link and type the login:", request.url);
 
 // 3. Wait until the person sent the values.
-let state = await api("GET", `/secret-requests/${request.id}`);
+let state = await api("GET", `/secure-tokens/${request.id}`);
 while (state.status === "pending") {
   await sleep(2000);
-  state = await api("GET", `/secret-requests/${request.id}`);
+  state = await api("GET", `/secure-tokens/${request.id}`);
 }
 if (state.status !== "submitted") {
   throw new Error(`The request ended as ${state.status}`);
@@ -372,7 +372,7 @@ if (state.status !== "submitted") {
 // 4. The follow-up run logs in, in the same session, with the tokens.
 const second = await run({
   sessionId: first.sessionId,
-  secretRequests: [request.id],
+  secureTokens: [request.id],
   task:
     "Type the secret with the alias `username` into the user name field " +
     "and the secret with the alias `password` into the password field. " +
@@ -388,17 +388,17 @@ completed You logged into a secure area!
 ```
 
 For a login in one step, leave out the first run and the `sessionId`, and put
-the URL of the login page into the task of the run with `secretRequests`.
+the URL of the login page into the task of the run with `secureTokens`.
 
 - Refer to a secret by its alias in the task. The agent gets the token of each
   alias with the task.
-- A secret request works one time. A run that fails at the create gives the
-  request back, and you can send it again.
+- A secure link works one time. A run that fails at the create gives the
+  secure link back, and you can send it again.
 - The secrets belong to one run. A later run in the same session that needs
-  the secrets again needs a new secret request or inline secrets. The cookies
+  the secrets again needs a new secure link or inline secrets. The cookies
   of the login stay in the session as usual.
-- You can pass up to 20 fields in one request, and several requests in
-  `secretRequests`, as long as each alias is different.
+- You can pass up to 20 fields in one secure link, and several secure links in
+  `secureTokens`, as long as each alias is different.
 
 ## Inline secrets
 
@@ -584,5 +584,5 @@ active. Type the tokens as in step 5 of the
 - [Reference](/cloud/guides/secure-tokens-reference): each field, the swap
   rules, the limits, and the errors.
 - [Overview](/cloud/guides/secure-tokens#security-model): who can see a value.
-- API reference: [Create Secret Request](/cloud/api-v4/secret-requests/create-secret-request)
-  and [Get Secret Request](/cloud/api-v4/secret-requests/get-secret-request).
+- API reference: [Create Secure Link](/cloud/api-v4/secure-tokens/create-secure-link)
+  and [Get Secure Tokens](/cloud/api-v4/secure-tokens/get-secure-tokens).

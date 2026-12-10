@@ -3620,19 +3620,19 @@
         }
       }
     },
-    "/secret-requests": {
+    "/secure-tokens": {
       "post": {
         "tags": [
-          "Secret Requests"
+          "Secure Tokens"
         ],
-        "summary": "Create Secret Request",
-        "operationId": "create_secret_request_secret_requests_post",
+        "summary": "Create Secure Link",
+        "operationId": "create_secure_link_secure_tokens_post",
         "x-mint": {
           "metadata": {
             "tag": "Private beta"
           }
         },
-        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. A project outside the beta gets `404`.\n\nCreate a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secret-requests/{request_id}` returns a secure token for each secret, and no route returns a value.\n\nWithout `browserId`, give the ID in `secretRequests` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. A project outside the beta gets `404`.\n\nCreate a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.\n\nWithout `browserId`, give the ID in `secureTokens` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
         "security": [
           {
             "APIKeyHeader": []
@@ -3643,7 +3643,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SecretRequestCreateRequest"
+                "$ref": "#/components/schemas/SecureTokenCreateRequest"
               }
             }
           }
@@ -3654,7 +3654,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SecretRequestCreateResponse"
+                  "$ref": "#/components/schemas/SecureTokenCreateResponse"
                 }
               }
             }
@@ -3682,7 +3682,7 @@
             "description": "The project is not in the private beta."
           },
           "409": {
-            "description": "The browser of `browserId` already has secrets or an open secret request.",
+            "description": "The browser of `browserId` already has secrets or an open secure link.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3751,19 +3751,19 @@
         }
       }
     },
-    "/secret-requests/{request_id}": {
+    "/secure-tokens/{secure_token_id}": {
       "get": {
         "tags": [
-          "Secret Requests"
+          "Secure Tokens"
         ],
-        "summary": "Get Secret Request",
-        "operationId": "get_secret_request_secret_requests__request_id__get",
+        "summary": "Get Secure Tokens",
+        "operationId": "get_secure_tokens_secure_tokens__secure_token_id__get",
         "x-mint": {
           "metadata": {
             "tag": "Private beta"
           }
         },
-        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. A project outside the beta gets `404`.\n\nRead the status of a secret request. After the person submits the values, the answer has a secure token for each secret. Read a request with the API key that created it.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. A project outside the beta gets `404`.\n\nRead the status of a secure link. After the person submits the values, the answer has a secure token for each secret. Read a secure link with the API key that created it.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
         "security": [
           {
             "APIKeyHeader": []
@@ -3771,13 +3771,13 @@
         ],
         "parameters": [
           {
-            "name": "request_id",
+            "name": "secure_token_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
               "format": "uuid",
-              "title": "Request Id"
+              "title": "Secure Token Id"
             }
           }
         ],
@@ -3787,20 +3787,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SecretRequestView"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Secret request not found, or the project is not in the private beta."
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SecureTokenView"
                 }
               }
             }
@@ -3820,6 +3807,19 @@
                       "title": "Detail"
                     }
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Secure link not found, or the project is not in the private beta."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -4539,7 +4539,7 @@
             "title": "Secretbindings",
             "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. Inline secrets that the browser holds as secure tokens. The answer gives the token of each one in `secrets`. Not available with `customProxy`. A project outside the beta gets no `secrets` in the answer, because the API ignores this field. See [Secure Tokens](/cloud/guides/secure-tokens)."
           },
-          "secretRequests": {
+          "secureTokens": {
             "type": [
               "array",
               "null"
@@ -4550,8 +4550,8 @@
             },
             "maxItems": 20,
             "uniqueItems": true,
-            "title": "Secretrequests",
-            "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. IDs of submitted secret requests without `browserId`. The browser gets their secrets, and each request works one time. Not available with `customProxy`. See [Secure Tokens](/cloud/guides/secure-tokens)."
+            "title": "Securetokens",
+            "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. IDs of submitted secure links without `browserId`. The browser gets their secrets, and each secure link works one time. Not available with `customProxy`. See [Secure Tokens](/cloud/guides/secure-tokens)."
           }
         },
         "type": "object",
@@ -6036,7 +6036,7 @@
             "title": "Maxcostusd",
             "description": "This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget."
           },
-          "secretRequests": {
+          "secureTokens": {
             "type": [
               "array",
               "null"
@@ -6047,8 +6047,8 @@
             },
             "maxItems": 20,
             "uniqueItems": true,
-            "title": "Secretrequests",
-            "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. IDs of submitted secret requests without `browserId`. The run gets their secrets, and each request works one time. Not available with `customProxy` or `externalBrowser`. See [Secure Tokens](/cloud/guides/secure-tokens)."
+            "title": "Securetokens",
+            "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. IDs of submitted secure links without `browserId`. The run gets their secrets, and each secure link works one time. Not available with `customProxy` or `externalBrowser`. See [Secure Tokens](/cloud/guides/secure-tokens)."
           }
         },
         "additionalProperties": false,
@@ -7674,9 +7674,73 @@
           }
         }
       },
-      "SecretRequestField": {
+      "SecureTokenBinding": {
         "type": "object",
-        "title": "SecretRequestField",
+        "title": "SecureTokenBinding",
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "category",
+          "source"
+        ],
+        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. One inline secret that the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes. See [Secure Tokens](/cloud/guides/secure-tokens).",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "title": "Alias",
+            "description": "Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "token",
+              "username",
+              "email"
+            ],
+            "title": "Category",
+            "description": "The form of the value and of its token."
+          },
+          "source": {
+            "$ref": "#/components/schemas/InlineSecretSource"
+          },
+          "allowedDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "title": "Alloweddomains",
+            "description": "Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path."
+          },
+          "swapRules": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SwapRule"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "title": "Swaprules",
+            "description": "Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
+          },
+          "ttl": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 60,
+            "maximum": 14400,
+            "title": "Ttl",
+            "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+          }
+        }
+      },
+      "SecureTokenField": {
+        "type": "object",
+        "title": "SecureTokenField",
         "additionalProperties": false,
         "required": [
           "alias",
@@ -7742,9 +7806,9 @@
           }
         }
       },
-      "SecretRequestCreateRequest": {
+      "SecureTokenCreateRequest": {
         "type": "object",
-        "title": "SecretRequestCreateRequest",
+        "title": "SecureTokenCreateRequest",
         "additionalProperties": false,
         "required": [
           "fields",
@@ -7754,7 +7818,7 @@
           "fields": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SecretRequestField"
+              "$ref": "#/components/schemas/SecureTokenField"
             },
             "minItems": 1,
             "maxItems": 20,
@@ -7779,9 +7843,9 @@
           }
         }
       },
-      "SecretRequestCreateResponse": {
+      "SecureTokenCreateResponse": {
         "type": "object",
-        "title": "SecretRequestCreateResponse",
+        "title": "SecureTokenCreateResponse",
         "required": [
           "id",
           "url",
@@ -7811,9 +7875,9 @@
           }
         }
       },
-      "SecretRequestView": {
+      "SecureTokenView": {
         "type": "object",
-        "title": "SecretRequestView",
+        "title": "SecureTokenView",
         "required": [
           "id",
           "status",
@@ -7848,71 +7912,7 @@
               "$ref": "#/components/schemas/SecureToken"
             },
             "title": "Secrets",
-            "description": "The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the request."
-          }
-        }
-      },
-      "SecureTokenBinding": {
-        "type": "object",
-        "title": "SecureTokenBinding",
-        "additionalProperties": false,
-        "required": [
-          "alias",
-          "category",
-          "source"
-        ],
-        "description": "**Private beta.** Browser Use turns Secure Tokens on for each project on request. One inline secret that the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes. See [Secure Tokens](/cloud/guides/secure-tokens).",
-        "properties": {
-          "alias": {
-            "type": "string",
-            "title": "Alias",
-            "description": "Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit."
-          },
-          "category": {
-            "type": "string",
-            "enum": [
-              "token",
-              "username",
-              "email"
-            ],
-            "title": "Category",
-            "description": "The form of the value and of its token."
-          },
-          "source": {
-            "$ref": "#/components/schemas/InlineSecretSource"
-          },
-          "allowedDomains": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1,
-            "maxItems": 20,
-            "title": "Alloweddomains",
-            "description": "Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path."
-          },
-          "swapRules": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/SwapRule"
-            },
-            "minItems": 1,
-            "maxItems": 20,
-            "title": "Swaprules",
-            "description": "Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
-          },
-          "ttl": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 60,
-            "maximum": 14400,
-            "title": "Ttl",
-            "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+            "description": "The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link."
           }
         }
       }
