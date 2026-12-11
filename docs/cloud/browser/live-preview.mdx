@@ -33,12 +33,13 @@ iframe.src = url.toString();
 ```
 
 `readOnly` is a viewer restriction, not a permission: the raw URLs still give
-full control. `allowResizing` makes the browser easier to detect, see
+full control. For a watch-only embed, also make the iframe inert so clicks
+never reach it: `<iframe inert style="pointer-events: none" ...>`. `allowResizing` makes the browser easier to detect, see
 [Stealth](/cloud/browser/stealth).
 
 ## Recording
 
-Create the browser with `"enableRecording": true` (`enable_recording=True` in
+Recording is off by default. Create the browser with `"enableRecording": true` (`enable_recording=True` in
 Python). After you [stop it](/cloud/browser/quickstart#lifetime-and-billing),
 poll `GET /api/v4/browsers/{id}` until `recordingUrl` is set. If
 `recordingAvailable` is `false`, there will be no video. Zero Data Retention
@@ -47,7 +48,8 @@ projects never record.
 ## Agent runs
 
 A V4 run's live URL is `live_view_url` on its `browser.ready` event
-([events](/cloud/agent/observability)). Record a run with
+([events](/cloud/agent/observability)); a follow-up that reuses the open
+browser emits `browser.reattached` with the same field instead. Record a run with
 `browserSettings.record: true`; the video is ready after its browser stops.
 
 ## Send feedback

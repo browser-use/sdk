@@ -2,7 +2,7 @@
 title: Playwright and Puppeteer cloud browser over CDP
 sidebarTitle: "Connect (Playwright, Puppeteer)"
 description: "Create a stealth cloud browser, connect Playwright or Puppeteer to its cdpUrl, and stop it when done. Lifetime, billing and Selenium notes."
-icon: "rocket"
+icon: "plug"
 ---
 
 import StealthLine from '/snippets/stealth-line.mdx';
@@ -20,20 +20,26 @@ import StealthLine from '/snippets/stealth-line.mdx';
 
 ## Install
 
-Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then:
+Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then install. Python needs 3.10 or newer; Node needs 18 or newer.
 
 <CodeGroup>
-```bash Python
+```bash Python (Playwright)
 export BROWSER_USE_API_KEY=your_key
+python3 -m venv .venv && . .venv/bin/activate
 pip install --upgrade browser-use-sdk playwright
+# save the code below as main.py, then: python main.py
 ```
-```bash Playwright
+```bash Node (Playwright)
 export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module
 npm install browser-use-sdk@latest playwright-core
+# save the code below as index.ts, then: npx tsx index.ts
 ```
-```bash Puppeteer
+```bash Node (Puppeteer)
 export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module
 npm install browser-use-sdk@latest puppeteer-core
+# save the code below as index.ts, then: npx tsx index.ts
 ```
 </CodeGroup>
 
@@ -43,12 +49,13 @@ Create a browser, connect over CDP, and stop it in `finally`. Use the existing
 context so profile cookies apply. No local Chromium download is needed.
 
 <CodeGroup>
-```python Python
+```python Python (Playwright)
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(proxy_country_code="us")
+    # timeout: minutes until it stops itself (default 60, max 240)
+    session = client.browsers.create(proxy_country_code="us", timeout=10)
     try:
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
@@ -59,12 +66,13 @@ with BrowserUse() as client:
     finally:
         client.browsers.stop(session.id)
 ```
-```typescript Playwright
+```typescript Node (Playwright)
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
+// timeout: minutes until it stops itself (default 60, max 240)
+const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
 try {
   const browser = await chromium.connectOverCDP(session.cdpUrl!);
   const context = browser.contexts()[0];
@@ -76,12 +84,13 @@ try {
   await client.browsers.stop(session.id);
 }
 ```
-```typescript Puppeteer
+```typescript Node (Puppeteer)
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
+// timeout: minutes until it stops itself (default 60, max 240)
+const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
 try {
   const browser = await puppeteer.connect({ browserWSEndpoint: session.cdpUrl! });
   const page = (await browser.pages())[0] ?? await browser.newPage();
@@ -96,7 +105,7 @@ try {
 browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us"}')
+  -d '{"proxyCountryCode":"us","timeout":10}')
 
 export BROWSER_SESSION_ID=$(echo "$browser" | jq -er .id)
 export BROWSER_USE_CDP_URL=$(echo "$browser" | jq -er .cdpUrl)
@@ -104,10 +113,10 @@ echo "$browser" | jq -r .liveUrl   # open it to watch
 ```
 </CodeGroup>
 
-Stop a curl-created browser when your script is done:
+With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, for example Playwright's `chromium.connect_over_cdp(os.environ["BROWSER_USE_CDP_URL"])`. Stop the browser when your script is done:
 
 ```bash
-curl --fail-with-body -X PATCH \
+curl --fail-with-body -sS -X PATCH \
   "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
@@ -130,15 +139,17 @@ Other errors: [FAQ](/cloud/faq#errors).
 ## Lifetime and billing
 
 - Closing CDP, Playwright's `browser.close()` or Puppeteer's `disconnect()` does **not** stop the browser.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded.
-- `timeout` is in minutes: default 60, max 240. There is no idle timeout.
-- Billed per minute (1 minute minimum) at \$0.06 per browser-hour. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded. Stopping cannot be undone.
+- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
+- Billed per minute (1 minute minimum) at your account rate, \$0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
 
 ## More
 
 - Every create option: [Settings](/cloud/browser/settings). Watch or record it: [Live view](/cloud/browser/live-preview).
-- Label browsers with `metadata` and filter the list by it: [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
-- Files the browser downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` ([reference](/cloud/api-v4/browsers/list-browser-session-downloads)).
+- Label browsers with up to 10 `metadata` pairs (keys up to 100 characters, values up to 1,000) and filter the list with `metadata=key=value` or `metadata=key`; repeated terms must all match. `agentSessionId` filters to an agent's browser. [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
+- Files the browser downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` (`limit` up to 100, page with `cursor` / `nextCursor`; download links expire after 15 minutes). [Reference](/cloud/api-v4/browsers/list-browser-session-downloads).
+- Viewport, device emulation and PDF rendering: [Settings](/cloud/browser/settings#viewport-and-device-emulation).
 
 ## Send feedback
 

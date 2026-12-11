@@ -68,7 +68,7 @@ curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, output, error}'
 
 If the agent cannot produce a matching answer, the run fails with `Could not produce output matching outputSchema`.
 
-**Limits:** API-key runs only (dashboard runs return 422). JSON Schema 2020-12 by default. At most 64 KiB, 64 nesting levels and about 4,000 values. `$ref` must point inside the schema.
+**Limits:** API-key runs only (dashboard runs return 422). JSON Schema 2020-12 by default. At most 64 KiB, 64 nesting levels and about 4,000 values (every key's value and every array item counts). `$ref` must point inside the schema (`#/...`). Still validate `run.output` in your app, as the examples do.
 
 ## Judge
 
@@ -96,7 +96,33 @@ const run = await client.runs.create({
 ```
 </CodeGroup>
 
-Shortly after the run ends, `run.judgement` is set (it is `null` until then):
+The judge looks for these failures and names them in `failure_reason`: the task was impossible or the browser crashed or stalled; a CAPTCHA or anti-bot check blocked the agent; the agent moved to a different website; it did only part of the task but reported success; the answer is wrong per your `context`, the steps or the screenshots; reward hacking; an action the task did not allow (such as submitting a form it was only asked to fill in); it ran out of time.
+
+### Read the verdict
+
+`run.judgement` is set shortly after the run ends and is `null` until then, so `wait_for_completion()` / `waitForCompletion()` can return `judgement: null`. Fetch the run again a few times:
+
+<CodeGroup>
+```python Python
+import time
+
+result = client.runs.wait_for_completion(run.id)
+for _ in range(30):  # about 1 minute, do not poll forever
+    if result.judgement is not None or result.status.value == "cancelled":
+        break
+    time.sleep(2)
+    result = client.runs.get(run.id)
+print(result.judgement)
+```
+```typescript TypeScript
+let result = await client.runs.waitForCompletion(run.id);
+for (let i = 0; i < 30 && result.judgement == null && result.status !== "cancelled"; i++) {
+  await new Promise((r) => setTimeout(r, 2_000)); // about 1 minute, do not poll forever
+  result = await client.runs.get(run.id);
+}
+console.log(result.judgement);
+```
+</CodeGroup>
 
 ```json
 {
@@ -107,10 +133,24 @@ Shortly after the run ends, `run.judgement` is set (it is `null` until then):
 }
 ```
 
-A `completed` status means the agent finished, not that it succeeded. Read `verdict` for that.
+A `completed` status means the agent finished, not that it succeeded. Read `verdict` for that. A `judgement` that stays `null` is unavailable, not a pass or a fail; you can fetch the same run again later.
 
-- The judge's tokens bill to the run. `judge.model` and `judge.modelParams` pick another OpenAI or Google model where enabled; otherwise the default model is used.
-- The judge does not run on [zero data retention](/cloud/zero-data-retention) or Bedrock-only projects, or when a paid project is out of credits; `judgement` stays `null`. In the [EU region](/cloud/eu-deployment), `judge` returns 422.
+### Judge model
+
+The default judge is `gpt-6.1-terra` with reasoning effort `high`. Set `judge.model` to another OpenAI or Google model from the [create run reference](/cloud/api-v4/runs/create-run), and `judge.modelParams` in the same provider-native format as [`modelParams`](/cloud/agent/models#reasoning-effort): omitted or `null` applies effort `high` where supported, `{}` uses provider defaults, and `context` and `service_tier` are not allowed inside it.
+
+```python
+run = client.runs.create(
+    "Return the top five Hacker News story titles and URLs",
+    judge={"model": "gpt-6.1-sol", "modelParams": {"reasoning": {"effort": "high"}}},
+)
+```
+
+Model choice is still rolling out. Until it is on for your project (and on projects whose routing cannot use `gpt-6.1-terra`), `judge: {}` uses `gemini-3-flash` and a non-null `judge.model` or `judge.modelParams` returns 422. `judgement.model` names the model that judged.
+
+- The judge's tokens bill to the run at the judge model's prices.
+- The judge does not run on [zero data retention](/cloud/zero-data-retention) or Bedrock-only projects; `judgement` stays `null`. In the [EU region](/cloud/eu-deployment), `judge` returns 422.
+- When a paid project runs out of credits, the run is not judged on Browser Use keys. If you added your own key for the judge model's provider ([BYOK](/cloud/agent/models#bring-your-own-key)), it is still judged on that key.
 - It is an LLM. Use it to flag runs and measure success rates, not as a security boundary. To restrict where the browser goes, use [network policies](/cloud/browser/network-policies).
 
 Problem with structured output or the judge? [Send feedback](/cloud/guides/feedback), no API key needed.

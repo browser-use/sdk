@@ -5,7 +5,7 @@ description: "Give agent runs persistent files in a workspace, download outputs,
 icon: "folder"
 ---
 
-A workspace stores files across V4 runs, even across sessions. Upload inputs, let the agent write outputs, download them after. A session holds the conversation, a workspace holds files, a [profile](/cloud/browser/sticky-identity) holds logins.
+A workspace stores files across V4 runs, even across sessions (V3 workspace IDs are a different namespace and do not work here). Upload inputs, let the agent write outputs, download them after. A session holds the conversation, a workspace holds files, a [profile](/cloud/browser/sticky-identity) holds logins.
 
 <picture className="block dark:hidden">
   <source media="(max-width: 600px)" srcSet="/cloud/images/v4-workspaces-light-mobile.svg" />
@@ -60,6 +60,8 @@ Uploads appear under `uploads/` in every run that passes the `workspaceId`. File
 
 Workspace files sync between runs, not live. Finish one writer before starting another run that reads its files.
 
+To point the agent at specific uploads in one run, pass their upload IDs (from `POST /workspaces/{id}/files/upload`, up to 20) as `attachedFileIds`. Workspace uploads do not need this: a run with the `workspaceId` already sees them. An attached file wins over a workspace upload with the same name. IDs that cannot be confirmed come back in `missingFileIds` instead of failing the run.
+
 ## Limits
 
 | Limit | Value |
@@ -69,7 +71,7 @@ Workspace files sync between runs, not live. Finish one writer before starting a
 | Agent output under `outputs/`, per file | 500 MiB |
 | Saved per run | 500 files, 500 MiB total |
 
-Files over a limit are not saved; a 413 means a limit was hit. Check usage with `GET /api/v4/workspaces/{id}/size`. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
+The agent runs on a 1 GiB disk, so the upload allowance leaves room for runtime files. Files over a limit are not saved, and an oversized output can fail the run; to keep large results, write them to `outputs/`, compress them or split them across runs. A `413` means a limit was hit: remove files, split them or use a fresh workspace, and do not retry the same upload. Check usage with `GET /api/v4/workspaces/{id}/size` (`usedBytes`, `maxBytes`). A download URL expiring after 60 seconds does not mean the file expires. Archiving a workspace is not deleting its files. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
 
 ## Rerunnable scripts
 

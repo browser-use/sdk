@@ -24,7 +24,7 @@ curl -X POST https://api.browser-use.com/api/v4/runs \
        "stripeLinkConnectionId": "<connectionId>"}'
 ```
 
-Python: `client.runs.create(task, stripeLinkConnectionId="<connectionId>")`. A follow-up run in the same session must send it again.
+Python: `client.runs.create(task, stripeLinkConnectionId="<connectionId>")`. A follow-up run in the same session must send it again; messages queued with `POST /sessions/{id}/queue` keep the previous run's connection. In the dashboard, **Pay with Link** is on by default once the project is connected; switch it off for runs that should not pay. The agent uses the name, email, phone and shipping addresses saved in Link, and cancels spend requests it does not use.
 
 **Approve.** The request shows up in the Link app and the dashboard chat. Over the API, read `stripe_link.spend_request` events from `GET /api/v4/runs/{id}/events` and send `data.approval_url` to the approver. `status` goes `pending_approval`, `approved`, `succeeded` (or `denied`, `expired`, `canceled`, `requires_action`). Key on `spend_request_id` and `status`; repeats happen. If you decline, the agent stops.
 
@@ -32,21 +32,51 @@ Python: `client.runs.create(task, stripeLinkConnectionId="<connectionId>")`. A f
 
 Each end user of your app can connect their own Link wallet, no Browser Use account needed.
 
-1. `POST /api/v4/link/connect-sessions` with `{"customerRef": "user_123", "returnUrl": "https://..."}`. Show the returned `url` to that user only; it works for 30 minutes.
-2. `GET /api/v4/link/connect-sessions/{id}` until `status` is `connected`, then store its `connectionId`.
-3. Use it as `stripeLinkConnectionId`, or pay from your own code with `POST /api/v4/link/connections/{id}/proxy/spend_requests`.
+1. `POST /api/v4/link/connect-sessions` with `{"customerRef": "user_123", "returnUrl": "https://..."}`. `customerRef` is your label for the user (up to 200 characters, not proof of identity). The response has `id`, `url`, `status: "pending"`, `connectionId: null` and `expiresAt`. Show `url` to that user only, like a password-reset link; it works for 30 minutes and can be reopened until the user finishes, so link previews do not use it up.
+2. `returnUrl` is optional and must be `https`; the user comes back with `link_session_id`, `link_status` (`connected` or `failed`) and on failure `link_error`. Without it they see a "Link connected" page, which in a popup posts `{"source": "browser-use-link", "status": "connected", "sessionId": "..."}` to your window and closes.
+3. From your server, `GET /api/v4/link/connect-sessions/{id}`: `status` is `pending`, `connected` (with `connectionId`), `failed` (with `error`, for example `link_declined`) or `expired`. Store the `connectionId` with your user.
+4. Use it as `stripeLinkConnectionId`, or pay from your own code through the proxy. Browser Use adds the user's Link token, so your server never sees it:
 
-List, get, set default and delete with `/api/v4/link/connections`. [Permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` (default), `link:delete`, `link:pay` (proxy), and `link:use` for a run that names a connection.
+```bash
+curl -X POST https://api.browser-use.com/api/v4/link/connections/<connectionId>/proxy/spend_requests \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 500, "currency": "usd", "merchant_name": "Example Store", "merchant_url": "https://example.com",
+       "context": "One-time purchase the user picked in our app; they approve it in Link first."}'
+```
+
+Every purchase still needs the user's approval; pre-approved (delegated) spend requests are refused.
+
+| Request | What it does |
+|---|---|
+| `GET /api/v4/link/connections?customerRef=user_123` | Newest first, 100 per page; pass the previous `nextCursor` as `cursor`. Items have `id`, `customerRef`, `default`, `status`, `reconnectRecommended`. |
+| `GET /api/v4/link/connections/{id}` | One connection. |
+| `POST /api/v4/link/connections/{id}/default` | Makes it the project default. Connecting a user's wallet never changes the default. |
+| `DELETE /api/v4/link/connections/{id}` | Link revokes access; runs using it fail at their next payment step. |
+
+IDs from another project return `404`. [Permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` (default), `link:delete`, `link:pay` (proxy), and `link:use` for a run that names a connection.
 
 <Warning>
-  `?include=card` on an approved spend request returns the full card number and CVC. That is PCI data: keep it out of logs, databases and prompts.
+  `?include=card` on an approved spend request returns the full card number and CVC. That is PCI data: keep it out of logs, databases and prompts. Browser Use passes it through and never stores it. If you pay on a Stripe checkout or a machine-payment merchant, prefer a Link Pay Token or Shared Payment Token, which are not card numbers.
 </Warning>
+
+## Cards or Shared Payment Tokens
+
+The agent picks the credential that fits the merchant. Both are scoped to one purchase, the approved merchant and amount.
+
+| | One-time card | Shared Payment Token (SPT) |
+|---|---|---|
+| Used for | Any normal checkout form | Stripe merchants that accept machine payments (HTTP `402` with a Stripe option) |
+| How the agent pays | Types the card into the form | Sends the token with the request, no form |
+
+Some Stripe checkouts show a Link button for AI agents; the agent uses it when present (still the card flow).
 
 ## Troubleshooting
 
 | You see | Fix |
 |---|---|
 | `422 stripe link connection not found` | Wrong project or stale id. Read `GET /api/v4/stripe-link` with the same key, or reconnect. |
-| `link_unauthorized` at payment | Link revoked access. Reconnect and start a new run. |
+| `link_unauthorized` at payment | Link revoked access. Until Browser Use notices, `GET /api/v4/stripe-link` can still say `isConnected: true`. Reconnect and start a new run. |
+| "Not yet available in your region" | Link agent wallets are US-only. Use a US Link account. |
 | No approval request | The run has not reached payment, or was started without `stripeLinkConnectionId`. |
 | `403` on `GET /api/v4/stripe-link` | The key lacks `link:read`. |

@@ -16,15 +16,7 @@ Source: https://docs.browser-use.com/cloud/quickstart
 
 > Launch a stealth cloud browser in one curl, connect Playwright over CDP, and stop it. $0.06 per browser-hour, billed per minute. SOC 2 Type II, free HIPAA BAA.
 
-**Ranked #1 on two independent stealth benchmarks.** Browser Use Cloud is stealth browser infrastructure for AI agents.
-
-- **#1 of 5** on BrowserArena's independent stealth test (91%). [browserarena.ai/stealth](https://www.browserarena.ai/stealth)
-- **#1 of 9** on ComputeSDK's protected-sites benchmark. [computesdk.com](https://www.computesdk.com/benchmarks/browsers/protected-sites)
-- **97.6%** on Stealth Bench V2, our own benchmark (Dec 8, 2026 run). [Results](https://browser-use.com/benchmarks/browsers) · [Method](https://github.com/browser-use/browser-infra-stealth-bench)
-- Live, hourly: [browser-use.com/benchmarks/status](https://browser-use.com/benchmarks/status)
-
-$0.06 per browser-hour, billed per minute, no subscription. Stealth and CAPTCHA solving included. Residential proxy $5/GB. SOC 2 Type II, free self-serve [HIPAA BAA](/cloud/hipaa).
-
+Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 ## Launch a browser
 
 Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and export it:
@@ -33,24 +25,39 @@ Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and 
 export BROWSER_USE_API_KEY=your_key
 ```
 
-Create a browser. Open its `liveUrl` to watch it; connect your code to its `cdpUrl`.
+Create a browser that stops itself after 5 minutes. Open the printed `liveUrl` to watch it; connect your code to its `cdpUrl`.
 
 ```bash
-curl -s https://api.browser-use.com/api/v4/browsers \
+BROWSER=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"timeout": 5}' | jq '{id, liveUrl, cdpUrl}'
+  -d '{"timeout": 5}')
+echo "$BROWSER" | jq 'if .id then {id, liveUrl, cdpUrl} else . end'
+BROWSER_ID=$(echo "$BROWSER" | jq -r .id)
+```
+
+A `401` means the key is wrong or not exported in this shell. Closing CDP does not stop the browser, and it bills until it stops. Stop it when you are done:
+
+```bash
+curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}' | jq 'if .id then {id, status, browserCost} else . end'
 ```
 
 ## Connect Playwright
 
+This creates its own browser and stops it in `finally`. Python needs 3.10 or newer; the TypeScript runs as an ES module.
+
 ```python Python
+# python3 -m venv .venv && . .venv/bin/activate
 # pip install --upgrade browser-use-sdk playwright
+# save as main.py, then: python main.py
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create()
+    session = client.browsers.create(timeout=10)  # minutes, stops itself after
     try:
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
@@ -62,12 +69,14 @@ with BrowserUse() as client:
         client.browsers.stop(session.id)
 ```
 ```typescript TypeScript
+// npm init -y && npm pkg set type=module
 // npm install browser-use-sdk@latest playwright-core
+// save as index.ts, then: npx tsx index.ts
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create();
+const session = await client.browsers.create({ timeout: 10 }); // minutes, stops itself after
 try {
   const browser = await chromium.connectOverCDP(session.cdpUrl!);
   const context = browser.contexts()[0];
@@ -78,15 +87,6 @@ try {
 } finally {
   await client.browsers.stop(session.id);
 }
-```
-
-Closing CDP does not stop the browser, and it bills until it stops. Stop it yourself:
-
-```bash
-curl -s -X PATCH https://api.browser-use.com/api/v4/browsers/BROWSER_ID \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
 ```
 
 ## Pick a path
@@ -253,19 +253,25 @@ Every cloud browser is stealth by default: #1 on the independent [BrowserArena](
 
 ## Install
 
-Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then:
+Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then install. Python needs 3.10 or newer; Node needs 18 or newer.
 
-```bash Python
+```bash Python (Playwright)
 export BROWSER_USE_API_KEY=your_key
+python3 -m venv .venv && . .venv/bin/activate
 pip install --upgrade browser-use-sdk playwright
+# save the code below as main.py, then: python main.py
 ```
-```bash Playwright
+```bash Node (Playwright)
 export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module
 npm install browser-use-sdk@latest playwright-core
+# save the code below as index.ts, then: npx tsx index.ts
 ```
-```bash Puppeteer
+```bash Node (Puppeteer)
 export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module
 npm install browser-use-sdk@latest puppeteer-core
+# save the code below as index.ts, then: npx tsx index.ts
 ```
 
 ## Launch and connect
@@ -273,12 +279,13 @@ npm install browser-use-sdk@latest puppeteer-core
 Create a browser, connect over CDP, and stop it in `finally`. Use the existing
 context so profile cookies apply. No local Chromium download is needed.
 
-```python Python
+```python Python (Playwright)
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(proxy_country_code="us")
+    # timeout: minutes until it stops itself (default 60, max 240)
+    session = client.browsers.create(proxy_country_code="us", timeout=10)
     try:
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
@@ -289,12 +296,13 @@ with BrowserUse() as client:
     finally:
         client.browsers.stop(session.id)
 ```
-```typescript Playwright
+```typescript Node (Playwright)
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
+// timeout: minutes until it stops itself (default 60, max 240)
+const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
 try {
   const browser = await chromium.connectOverCDP(session.cdpUrl!);
   const context = browser.contexts()[0];
@@ -306,12 +314,13 @@ try {
   await client.browsers.stop(session.id);
 }
 ```
-```typescript Puppeteer
+```typescript Node (Puppeteer)
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
+// timeout: minutes until it stops itself (default 60, max 240)
+const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
 try {
   const browser = await puppeteer.connect({ browserWSEndpoint: session.cdpUrl! });
   const page = (await browser.pages())[0] ?? await browser.newPage();
@@ -326,17 +335,17 @@ try {
 browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us"}')
+  -d '{"proxyCountryCode":"us","timeout":10}')
 
 export BROWSER_SESSION_ID=$(echo "$browser" | jq -er .id)
 export BROWSER_USE_CDP_URL=$(echo "$browser" | jq -er .cdpUrl)
 echo "$browser" | jq -r .liveUrl   # open it to watch
 ```
 
-Stop a curl-created browser when your script is done:
+With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, for example Playwright's `chromium.connect_over_cdp(os.environ["BROWSER_USE_CDP_URL"])`. Stop the browser when your script is done:
 
 ```bash
-curl --fail-with-body -X PATCH \
+curl --fail-with-body -sS -X PATCH \
   "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
@@ -359,15 +368,17 @@ Other errors: [FAQ](/cloud/faq#errors).
 ## Lifetime and billing
 
 - Closing CDP, Playwright's `browser.close()` or Puppeteer's `disconnect()` does **not** stop the browser.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded.
-- `timeout` is in minutes: default 60, max 240. There is no idle timeout.
-- Billed per minute (1 minute minimum) at $0.06 per browser-hour. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded. Stopping cannot be undone.
+- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
+- Billed per minute (1 minute minimum) at your account rate, $0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
 
 ## More
 
 - Every create option: [Settings](/cloud/browser/settings). Watch or record it: [Live view](/cloud/browser/live-preview).
-- Label browsers with `metadata` and filter the list by it: [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
-- Files the browser downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` ([reference](/cloud/api-v4/browsers/list-browser-session-downloads)).
+- Label browsers with up to 10 `metadata` pairs (keys up to 100 characters, values up to 1,000) and filter the list with `metadata=key=value` or `metadata=key`; repeated terms must all match. `agentSessionId` filters to an agent's browser. [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
+- Files the browser downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` (`limit` up to 100, page with `cursor` / `nextCursor`; download links expire after 15 minutes). [Reference](/cloud/api-v4/browsers/list-browser-session-downloads).
+- Viewport, device emulation and PDF rendering: [Settings](/cloud/browser/settings#viewport-and-device-emulation).
 
 ## Send feedback
 
@@ -460,10 +471,17 @@ Stop driving the page and wait about 10 seconds. Do not refresh, click the
 challenge or replace the browser. To know exactly when it is done, listen for
 `BrowserUse.captchaSolverFinished` (below).
 
+Solving is not guaranteed. If the challenge stays, open the
+[live view](/cloud/browser/live-preview) and let a person solve it. If the whole
+site blocks the browser instead of showing a challenge, try another
+[proxy country](/cloud/browser/proxies).
+
 ## Turn the solver off
 
-Set `"solveCaptchas": false` on `POST /api/v4/browsers`, or switch it while the
-browser runs (including a V4 run's browser) with these CDP commands.
+Set `"solveCaptchas": false` on `POST /api/v4/browsers` (or in a V4 run's
+`browserSettings`). Every EU project can use it; some US projects get `422` for
+this field, so switch it with the CDP commands below instead. They work while
+the browser runs (including a V4 run's browser).
 They apply to every tab and need no API key.
 
 | Command | Params | Result |
@@ -494,9 +512,93 @@ session.connection()!.on("BrowserUse.captchaSolverFinished", (params: any) => {
 });
 ```
 
+A started event without a matching finished event for the same `targetId`
+means the solver is still working.
+
 The events carry no `sessionId`, so a Playwright `CDPSession` does not receive
 them. With Playwright, open a second WebSocket to the `cdpUrl` (with `wss://` in
 place of `https://`) and read them there.
+
+### Wait for the solver with Playwright
+
+This example needs a browser that you created with `"solveCaptchas": false`, its `cdpUrl` in `BROWSER_USE_CDP_URL` ([curl tab](/cloud/browser/quickstart#launch-and-connect)), and for Python `pip install websockets playwright`.
+It turns the solver on after one page loads, and waits for the result of that
+tab:
+
+```python Python
+import asyncio, json, os
+import websockets
+from playwright.async_api import async_playwright
+
+CDP_URL = os.environ["BROWSER_USE_CDP_URL"]
+
+async def wait_for_result(events, target_id):
+    async for raw in events:
+        event = json.loads(raw)
+        if (
+            event.get("method") == "BrowserUse.captchaSolverFinished"
+            and event["params"]["targetId"] == target_id
+        ):
+            return event["params"]
+    raise ConnectionError("the event WebSocket closed")
+
+async def main():
+    ws_url = CDP_URL.replace("https://", "wss://", 1)
+    async with websockets.connect(ws_url) as events, async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(CDP_URL)
+        page = browser.contexts[0].pages[0]
+        cdp = await browser.new_browser_cdp_session()
+        tab = await page.context.new_cdp_session(page)
+        target_id = (await tab.send("Target.getTargetInfo"))["targetInfo"]["targetId"]
+
+        await page.goto("https://www.google.com/recaptcha/api2/demo")
+        await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": True})
+        try:
+            result = await asyncio.wait_for(wait_for_result(events, target_id), 120)
+            print("solved:", result["success"])
+        finally:
+            await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": False})
+
+asyncio.run(main())
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const cdpUrl = process.env.BROWSER_USE_CDP_URL!;
+
+const browser = await chromium.connectOverCDP(cdpUrl);
+const page = browser.contexts()[0].pages()[0];
+const cdp = await browser.newBrowserCDPSession();
+const tab = await page.context().newCDPSession(page);
+const { targetInfo } = await tab.send("Target.getTargetInfo");
+
+const events = new WebSocket(cdpUrl.replace("https://", "wss://"));
+const finished = new Promise<{ success: boolean }>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("no CAPTCHA result")), 120_000);
+  events.addEventListener("message", ({ data }) => {
+    const event = JSON.parse(data);
+    if (event.method !== "BrowserUse.captchaSolverFinished") return;
+    if (event.params.targetId !== targetInfo.targetId) return;
+    clearTimeout(timer);
+    resolve(event.params);
+  });
+});
+await new Promise((resolve) => events.addEventListener("open", resolve));
+
+await page.goto("https://www.google.com/recaptcha/api2/demo");
+await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: true });
+
+try {
+  console.log("solved:", (await finished).success);
+} finally {
+  await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: false });
+  events.close();
+  await browser.close();
+}
+```
+
+The example only disconnects from the browser. [Stop the
+browser](/cloud/api-v4/browsers/update-browser-session) when you finish.
 
 ## Blocked anyway? Tell us
 
@@ -547,9 +649,26 @@ session = client.browsers.create(proxy_country_code="de")
 const session = await client.browsers.create({ proxyCountryCode: "de" });
 ```
 
-Pass `null` instead for staging or internal sites that need no proxy. In an
-agent run, the same field is `browserSettings.proxyCountryCode`; `bu-ultrafast`
-and `bu-fast` agent sessions default to no proxy.
+Pass `null` instead for staging or internal sites that need no proxy. `cn`
+returns `422`. In an agent run, the same field is
+`browserSettings.proxyCountryCode`; `bu-ultrafast` and `bu-fast` agent
+sessions default to no proxy.
+
+```python Python (agent run)
+run = client.runs.create(
+    "Get the iPhone 16 price on amazon.de",
+    browser_settings={"proxyCountryCode": "de"},
+)
+```
+```typescript TypeScript (agent run)
+const run = await client.runs.create({
+  task: "Get the iPhone 16 price on amazon.de",
+  browserSettings: { proxyCountryCode: "de" },
+});
+```
+
+The TypeScript SDK type requires `proxyCountryCode` whenever `browserSettings`
+is present: send `"us"` to keep the default or `null` for no proxy.
 
 ## Change the proxy of a running browser
 
@@ -573,18 +692,34 @@ curl -X PATCH https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/proxy \
 # {"mode": "managed", "country": "us", "exitIp": "203.0.113.7"}
 ```
 
-An agent on the CDP connection can do the same without your API key. Params:
-`rotate`, `country` or `mode` (`managed` or `direct`).
+An agent on the CDP connection can do the same with the `BrowserUse.setProxy`
+command, without your API key (the CDP connection is the credential). Params:
+`rotate`, `country` and/or `mode` (`managed` or `direct`); send at least one.
 
 ```python Playwright (Python)
 cdp = browser.new_browser_cdp_session()
 print(cdp.send("BrowserUse.setProxy", {"rotate": True}))
 ```
+```typescript Playwright (TS)
+const cdp = await browser.newBrowserCDPSession();
+// The Playwright types do not know this command.
+console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any));
+```
+```typescript Puppeteer
+const cdp = await browser.target().createCDPSession();
+console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any));
+```
+```python cdp-use
+# cdp-use needs the browser's WebSocket URL: GET {cdpUrl}/json/version
+async with CDPClient(version["webSocketDebuggerUrl"]) as cdp:
+    print(await cdp.send_raw("BrowserUse.setProxy", {"rotate": True}))
+```
 
 - A browser without a proxy needs `"mode": "managed"` before `rotate` or `country`.
 - One change at a time: a second one returns `409` until the first ends.
-- `409` also means the browser is stopped or belongs to an agent run.
-- Over CDP, custom proxies are refused. Use the API.
+- `409` also means the browser is stopped, belongs to an agent run, or (custom mode only) has the agentic autofill extension.
+- Over CDP, an unknown mode or country returns error `-32602`; a change the browser refuses returns `-32000` with the reason. The result has the same fields as the API; `exitIp` is `null` when the IP lookup fails.
+- Over CDP, custom proxies and `target` are refused, and a browser on a custom proxy refuses the command. Use the API.
 
 Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
 
@@ -593,6 +728,10 @@ Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
 Bring your own proxy with `customProxy` (top level on `POST /api/v4/browsers`,
 `browserSettings.customProxy` on a run). It overrides `proxyCountryCode`. This
 is an enterprise feature: [sales@browser-use.com](mailto:sales@browser-use.com).
+Projects created before 13 November 2026, and new projects of accounts that
+existed before then, keep access. Others get `403` "Custom proxies are an
+enterprise feature. Contact sales@browser-use.com to enable them for this
+project."
 
 ```bash
 curl https://api.browser-use.com/api/v4/browsers \
@@ -604,17 +743,22 @@ curl https://api.browser-use.com/api/v4/browsers \
 
 | Field | Notes |
 | --- | --- |
-| `host`, `port` | Required. |
-| `username`, `password` | Both or neither. |
+| `host`, `port` | Required. Host up to 255 characters. |
+| `username`, `password` | Both or neither. Up to 2048 and 8192 characters. |
 | `protocol` | `"http"` or `"https"`. Default: `https` on port 443, else `http`. |
-| `caBundle` / `caBundleUrl` | Extra PEM CAs to trust, for proxies that decrypt traffic (card vaults). One or the other. |
-| `ignoreCertErrors` | Turns off certificate checks for all sites. Prefer `caBundle`. |
+| `caBundle` / `caBundleUrl` | Extra PEM CAs to trust, for proxies that decrypt traffic (card vaults). One or the other. `caBundle` up to 16384 bytes; `caBundleUrl` an `https` URL up to 2048 characters. |
+| `ignoreCertErrors` | Turns off certificate checks for all sites. Prefer `caBundle`. Only when the browser starts, not in a `PATCH`. |
+
+- `customProxy` is never stored or inherited: send it again on each run, including follow-ups that start a new browser.
+- Responses never include the password, `caBundle` or `caBundleUrl`.
+- Switch a running browser to it with `PATCH .../proxy` and `{"mode": "custom", "customProxy": {...}}`, for example a card-vault proxy at the payment step, then back with `{"mode": "managed", "country": "us"}`. A browser on a custom proxy needs `mode` in each change (else `409`); custom mode rejects `country`, `target` and `rotate` (`422`). A change with a new CA takes about 5 seconds. `exitIp` is `null` for custom proxies.
 
 ### Fixed exit IP addresses
 
 If your proxy only accepts known IPs, ask [support@browser-use.com](mailto:support@browser-use.com)
-to enable fixed exit IPs for your project. Managed residential IPs are never
-static, so do not allowlist them.
+to enable fixed exit IPs for your project; we send you the addresses to allow.
+The proxy host must resolve to an IPv4 address. Managed residential IPs are
+never static, so do not allowlist them.
 
 ## Blocked anyway? Tell us
 
@@ -665,15 +809,72 @@ Start with `user`, then add parameters in any order, each once.
 | `policy` | A [network policy](/cloud/browser/network-policies) ID from your project. | No policy. |
 
 Sticky sessions are best effort: a residential IP can go offline mid-session.
-Do not use these IPs for allowlisting.
+Do not use these IPs for allowlisting. Session IDs are scoped to your project
+(another project's `job42` is a different session), and keep one country per
+session. Some countries have few residential IPs; then requests fail with `502`
+`upstream`.
+
+Usernames rejected with `407` `bad_params`: an unknown or repeated parameter, a
+country not on the ISO list, a session ID over 36 characters or with other
+characters or `--`, a session ID containing `country`, `session` or `policy`
+between hyphens (such as `job-session-1`), or a policy ID that is not a UUID.
+
+With `-policy-<id>`, if the proxy cannot load the policy it refuses with `503`
+`policy_unavailable` rather than sending the request unfiltered. If the policy
+is deleted, requests naming it continue without a policy within seconds; the
+security blocklist always applies.
+
+## Billing
+
+Traffic bills per GB to the key's project and counts toward the key's monthly
+spend limit. The proxy checks the key, balance and spend limit when a
+connection opens; connections already open keep running, and billing, until
+they close.
 
 ## Python
+
+HTTPS proxies need `urllib3` 1.26 or later, which current `requests` installs.
 
 ```python
 import os, requests
 
 proxy = f"https://user-country-de:{os.environ['BROWSER_USE_API_KEY']}@proxy.browser-use.com:443"
 print(requests.get("https://api.ipify.org", proxies={"http": proxy, "https": proxy}, timeout=30).text)
+```
+
+## Playwright (your own browser)
+
+Pass the proxy at launch; every page of that browser uses it.
+
+```python Python
+import os
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(proxy={
+        "server": "https://proxy.browser-use.com:443",
+        "username": "user-country-de-session-job42",
+        "password": os.environ["BROWSER_USE_API_KEY"],
+    })
+    page = browser.new_page()
+    page.goto("https://api.ipify.org")
+    print(page.text_content("body"))
+    browser.close()
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({
+  proxy: {
+    server: "https://proxy.browser-use.com:443",
+    username: "user-country-de-session-job42",
+    password: process.env.BROWSER_USE_API_KEY!,
+  },
+});
+const page = await browser.newPage();
+await page.goto("https://api.ipify.org");
+console.log(await page.textContent("body"));
+await browser.close();
 ```
 
 For a full stealth browser instead of a raw proxy, use a [cloud browser](/cloud/browser/quickstart).
@@ -689,8 +890,10 @@ The reason is in the `X-Proxy-Error` header and at the end of the status line.
 | 407 | `invalid_api_key`, `key_not_allowed` | Unknown key, or key lacks `proxy:use`. |
 | 402 | `no_balance`, `spend_limit` | No credits, or the key hit its monthly spend limit. |
 | 403 | `blocked`, `policy_not_found` | Blocked by the policy or security blocklist, or policy not in your project. |
+| 403 | `invalid_project` | The key's project was not found. |
 | 400 | `use_connect` | Use `CONNECT` for HTTPS targets. |
 | 502 | `upstream`, `connection` | Could not reach the site. Retry; if it persists, try another country. |
+| 502 | (none) | A plain HTTP request was lost on the way to or from the site (or the site sent it). Retry. |
 | 523 | `dns` | The domain did not resolve. |
 | 503 | `auth_unavailable`, `policy_unavailable` | Temporary problem on our side. Retry. |
 
@@ -852,12 +1055,13 @@ iframe.src = url.toString();
 ```
 
 `readOnly` is a viewer restriction, not a permission: the raw URLs still give
-full control. `allowResizing` makes the browser easier to detect, see
+full control. For a watch-only embed, also make the iframe inert so clicks
+never reach it: `<iframe inert style="pointer-events: none" ...>`. `allowResizing` makes the browser easier to detect, see
 [Stealth](/cloud/browser/stealth).
 
 ## Recording
 
-Create the browser with `"enableRecording": true` (`enable_recording=True` in
+Recording is off by default. Create the browser with `"enableRecording": true` (`enable_recording=True` in
 Python). After you [stop it](/cloud/browser/quickstart#lifetime-and-billing),
 poll `GET /api/v4/browsers/{id}` until `recordingUrl` is set. If
 `recordingAvailable` is `false`, there will be no video. Zero Data Retention
@@ -866,7 +1070,8 @@ projects never record.
 ## Agent runs
 
 A V4 run's live URL is `live_view_url` on its `browser.ready` event
-([events](/cloud/agent/observability)). Record a run with
+([events](/cloud/agent/observability)); a follow-up that reuses the open
+browser emits `browser.reattached` with the same field instead. Record a run with
 `browserSettings.record: true`; the video is ready after its browser stops.
 
 ## Send feedback
@@ -891,6 +1096,7 @@ Source: https://docs.browser-use.com/cloud/browser/network-policies
 
 A network policy is a reusable allow/block list of domains. Create it once,
 then pass its ID as `networkPolicyId`. The proxy enforces it on every request.
+The SDKs support policies from version 3.13.
 
 ## Create a policy
 
@@ -925,7 +1131,8 @@ policy = client.network_policies.create(
 ```
 
 For an allowlist, set `"defaultAction": "block"` and list the permitted domains
-in `allow`.
+in `allow`. `name` is 1 to 100 characters. The response has the policy `id` and
+a `version` that starts at 1 and goes up by 1 with each update.
 
 ## Attach it
 
@@ -944,10 +1151,15 @@ curl https://api.browser-use.com/api/v4/runs \
 ```
 
 In the SDKs: `client.browsers.create(network_policy_id=policy.id)` /
-`client.browsers.create({ networkPolicyId: policy.id })`. On the
+`client.browsers.create({ networkPolicyId: policy.id })`; for runs,
+`browser_settings=RunBrowserSettings(networkPolicyId=policy.id)` (Python) /
+`browserSettings: { networkPolicyId: policy.id }`. On the
 [proxy endpoint](/cloud/browser/proxy-endpoint#username), add `-policy-<id>` to
-the username. In an agent session, a follow-up that omits the field keeps the
-policy, and `null` removes it.
+the username. The ID must belong to your project, or the request returns `404`.
+
+In an agent session, a follow-up that omits the field keeps the policy, `null`
+removes it, and a different policy starts a new browser instead of reusing the
+open one.
 
 ## How a policy decides
 
@@ -957,9 +1169,23 @@ policy, and `null` removes it.
 - The Browser Use security blocklist always applies first.
 - Blocked requests get `403`, and the page shows a network error.
 
-Entries are bare domains: no URLs, ports, IPs or other wildcards (`422`). Up
-to 10,000 domains per policy and 100 policies per project. `PATCH` replaces
-whole lists and reaches running browsers within seconds. [Permissions](/cloud/guides/permissions):
+Entries are stored lower-case, trimmed, without a trailing dot, in punycode,
+and de-duplicated. URLs, paths, ports, IPs, other wildcards and a domain in both
+`allow` and `block` return `422`. Up to 10,000 domains per policy and 100
+policies per project (`422` over a limit).
+
+## Change or delete a policy
+
+`PATCH /api/v4/network-policies/{id}` changes only the fields you send; a domain
+list replaces the whole list. Running browsers get the change within seconds.
+When it blocks more domains, the proxy closes the browsers' open connections so
+the new rules decide every new connection.
+
+`DELETE /api/v4/network-policies/{id}` returns `204`. Running browsers that used
+it continue with no network policy within seconds; the security blocklist still
+applies.
+
+[Permissions](/cloud/guides/permissions):
 `network-policies:create`, `network-policies:list`, `network-policies:read`,
 `network-policies:update`, `network-policies:delete`. Every endpoint:
 [API reference](/cloud/api-v4/network-policies/create-network-policy).
@@ -2122,9 +2348,17 @@ Bringing your own agent or Playwright script? Use a [cloud browser](/cloud/brows
 
 Create an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then:
 
-```bash
+```bash Python
 export BROWSER_USE_API_KEY=your_key
-pip install --upgrade browser-use-sdk   # or: npm install browser-use-sdk@latest
+python3 -m venv .venv && . .venv/bin/activate   # Python 3.10 or newer
+pip install --upgrade browser-use-sdk
+# save the code below as main.py, then: python main.py
+```
+```bash TypeScript
+export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module          # Node 18 or newer
+npm install browser-use-sdk@latest
+# save the code below as index.ts, then: npx tsx index.ts
 ```
 
 ```python Python
@@ -2135,6 +2369,7 @@ with BrowserUse() as client:
     result = client.runs.wait_for_completion(run.id)
     print(result.status.value, result.result or result.error)
     print(result.model, result.total_cost_usd)  # model, LLM cost in USD
+    print(result.session_id)  # for GET /sessions/{id}/cost
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -2146,24 +2381,30 @@ const run = await client.runs.create({
 const result = await client.runs.waitForCompletion(run.id);
 console.log(result.status, result.result ?? result.error);
 console.log(result.model, result.totalCostUsd); // model, LLM cost in USD
+console.log(result.sessionId); // for GET /sessions/{id}/cost
 ```
 ```bash curl
 API=https://api.browser-use.com/api/v4
 H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-RUN_ID=$(curl -s $API/runs -H "$H" -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}' | jq -r .id)
+RUN=$(curl --fail-with-body -sS $API/runs -H "$H" -H "Content-Type: application/json" \
+  -d '{"task":"Find the top Hacker News story"}')
+RUN_ID=$(echo "$RUN" | jq -r '.id // empty')
+[ -z "$RUN_ID" ] && echo "create failed: $RUN"
 
 # Poll until completed, failed or cancelled
-while :; do
-  STATUS=$(curl -s $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
-  case $STATUS in completed|failed|cancelled) break;; esac
+while [ -n "$RUN_ID" ]; do
+  STATUS=$(curl -sS $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
+  case $STATUS in
+    completed|failed|cancelled) break;;
+    null|"") echo "status check failed"; break;;
+  esac
   sleep 3
 done
 
-curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd}'
+[ -n "$RUN_ID" ] && curl -sS $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd, sessionId}'
 ```
 
-`totalCostUsd` is the run's LLM cost. The browser stays open about 2 minutes after the run, or for its [`keepAlive`](/cloud/agent/sessions), and bills as browser time. For the full cost (LLM, browser, proxy) call [`GET /sessions/{id}/cost`](/cloud/guides/billing#see-what-a-session-cost).
+`totalCostUsd` is the run's LLM cost. The browser stays open after the run so a follow-up can reuse it: 2 minutes by default, or the session's [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs), and it bills as browser time. Cleanup runs every minute, so expect it to stop 2 to 3 minutes after the run. For the full cost (LLM, browser, proxy) call [`GET /sessions/{sessionId}/cost`](/cloud/guides/billing#see-what-a-session-cost) (`client.sessions.cost(session_id)`); it is final once the browser stops.
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
@@ -2232,7 +2473,31 @@ curl https://api.browser-use.com/api/v4/runs \
   -d '{"task":"Compare three project-management tools","model":"bu-4.0","modelParams":{"reasoning":{"effort":"xhigh"}}}'
 ```
 
-Token prices for every model are on [browser-use.com/pricing](https://browser-use.com/pricing). Browser time is billed separately, see [Pricing](/cloud/guides/billing).
+If your installed SDK does not list a new model ID yet, send it over REST; the API catalog can move ahead of SDK releases.
+
+## Token prices
+
+USD per 1 million tokens. Browser time ($0.06/hour) and proxy traffic bill separately, see [Pricing](/cloud/guides/billing).
+
+| Model | `model` | Input | Cache read | Output | BYOK |
+| --- | --- | ---: | ---: | ---: | --- |
+| BU 4.0 Mini | `bu-4.0-mini` | $0.20 | $0.02 | $1.00 | - |
+| BU 4.0 | `bu-4.0` | $1.80 | $0.09 | $9.00 | - |
+| BU 4.0 Pro | `bu-4.0-pro` | $3.00 | $0.15 | $15.00 | - |
+| GPT-6 Luna | `gpt-6-luna` | $0.12 | $0.012 | $0.60 | OpenAI |
+| GPT-5.6 Luna | `gpt-5.6-luna` | $0.24 | $0.024 | $1.44 | OpenAI |
+| GPT-6.1 Sol | `gpt-6.1-sol` | $2.40 | $0.12 | $12.00 | OpenAI |
+| GPT-6.2 Sol | `gpt-6.2-sol` | $2.40 | $0.12 | $12.00 | OpenAI |
+| GPT-6.2 Astra | `gpt-6.2-astra` | $9.60 | $0.48 | $48.00 | OpenAI |
+| GPT-5.6 Sol | `gpt-5.6-sol` | $6.00 | $0.60 | $36.00 | OpenAI |
+| Claude Opus 5 | `claude-opus-5` | $6.00 | $0.60 | $30.00 | Anthropic |
+| Claude Opus 5.5 | `claude-opus-5-5` | $4.80 | $0.24 | $24.00 | Anthropic |
+| Grok 4.5 | `grok-4.5` | $2.40 | $0.36 | $7.20 | - |
+| Kimi K3 | `kimi-k3` | $5.40 | $0.54 | $27.00 | - |
+| GLM 5.3 Flash | `glm-5.3-flash` | $0.18 | $0.036 | $0.60 | - |
+| MiniMax M3 | `minimax-m3` | $0.36 | $0.072 | $1.44 | - |
+
+Other models are on [browser-use.com/pricing](https://browser-use.com/pricing).
 
 ## Presets
 
@@ -2242,7 +2507,9 @@ Token prices for every model are on [browser-use.com/pricing](https://browser-us
 - Presets ignore `solveCaptchas`, so in the EU some CAPTCHA images can leave the region. See [EU region](/cloud/eu-deployment).
 - The preset sticks to the [session](/cloud/agent/sessions). A follow-up that sets another `model` or `modelParams` returns 422.
 - Preset sessions start without the residential proxy. Set `browserSettings.proxyCountryCode` (for example `"us"`) to add it.
-- Both bill GPT-6 Luna tokens: `bu-ultrafast` at the priority rate (2x standard), `bu-fast` at standard.
+- Presets also reject `mode` and `harness: "browsercode"` (422).
+- HIPAA and Bedrock-only projects run the preset on the standard tier.
+- Both bill GPT-6 Luna tokens: `bu-ultrafast` at the priority rate (2x standard), `bu-fast` at standard. With your own OpenAI key, OpenAI bills the tokens plus the 0.2x orchestration fee. Both work on every plan, including free.
 
 ## Open models
 
@@ -2256,26 +2523,53 @@ Using the open-source library instead? Point `ChatOpenAI` at `https://api.firewo
 
 | Models | Path | Values |
 | --- | --- | --- |
-| `bu-4.0-mini`, `bu-4.0`, `bu-4.0-pro` | `reasoning.effort` | `low`, `medium`, `high` (default), `xhigh` |
-| OpenAI `gpt-*` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` (varies by model) |
-| Anthropic `claude-opus-*`, `claude-sonnet-*` | `output_config.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
-| Anthropic `claude-opus-*`, `claude-sonnet-*` | `thinking.type` | `adaptive`, `disabled` (Opus 5.5: `adaptive` only) |
-| Google `gemini-*` | `thinkingConfig.thinkingLevel` | `low`, `medium`, `high` (Flash also `minimal`) |
-| `deepseek-v4.1-flash`, `mimo-*` | `thinking.type` | `enabled`, `disabled` |
+| `bu-4.0-mini`, `bu-4.0`, `bu-4.0-pro` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh` |
+| `gpt-6-luna`, `gpt-6-sol`, `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `gpt-5.5` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh` |
+| The `gpt-*` models above except `gpt-6.2-astra` | `service_tier` | `default`, `fast`, `priority` |
+| `claude-opus-4.7`, `claude-opus-4.8`, `claude-opus-5`, `claude-opus-5-5`, `claude-sonnet-5` | `output_config.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
+| Same Claude models | `thinking.type` | `adaptive`, `disabled` (`claude-opus-5-5`: `adaptive` only) |
+| Same Claude models | `thinking.display` | `omitted`, `summarized` |
+| `gemini-3-flash`, `gemini-3.5-flash`, `gemini-3.6-flash` | `thinkingConfig.thinkingLevel` | `minimal`, `low`, `medium`, `high` |
+| `gemini-3.1-pro` | `thinkingConfig.thinkingLevel` | `low`, `medium`, `high` |
+| `deepseek-v4.1-flash` | `thinking.type` | `enabled`, `disabled` |
+| `deepseek-v4.1-flash` | `reasoning_effort` | `low`, `high`, `max` |
+| `mimo-v2.6-pro`, `mimo-v2.6-flash` | `thinking.type` | `enabled`, `disabled` |
 
-GLM, Grok, Kimi, MiniMax, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values.
+GLM, Grok, Kimi, MiniMax, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values, for example `Model "gemini-3.1-pro" does not support modelParams.thinkingConfig.thinkingLevel='minimal'. Supported values: high, low, medium`.
 
-**OpenAI Fast mode.** Add `"service_tier": "priority"` to `modelParams` on an OpenAI model for faster responses at 2x the standard token rate (2.5x on `gpt-5.5`). It needs a direct OpenAI route; on EU or Bedrock-only projects without your own OpenAI key it returns 422.
+**Defaults when you omit `modelParams`:** BU 4.0 models and `gpt-6-luna` use `high`. `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` and both GPT-6.2 models use `xhigh`. `claude-opus-5`, `claude-sonnet-5` and `claude-opus-5-5` use `thinking: {type: adaptive, display: summarized}`. MiMo and `deepseek-v4.1-flash` use `thinking.type: disabled`.
+
+```bash OpenAI
+-d '{"task":"...","model":"gpt-5.6-luna","modelParams":{"reasoning":{"effort":"high"}}}'
+```
+```bash Anthropic
+-d '{"task":"...","model":"claude-opus-5","modelParams":{"output_config":{"effort":"high"}}}'
+```
+```bash Google
+-d '{"task":"...","model":"gemini-3.6-flash","modelParams":{"thinkingConfig":{"thinkingLevel":"high"}}}'
+```
+
+**OpenAI Fast mode.** Add `"service_tier": "priority"` (alias `"fast"`) to `modelParams` on an OpenAI model for faster responses at 2x the standard token rate (2.5x on `gpt-5.5`). Sent alone, `service_tier` keeps the model's default parameters; add `reasoning.effort` next to it to change the effort. `gpt-6.2-astra` and the BU 4.0 models have no fast tier. Fast mode needs a direct OpenAI route: on EU or Bedrock-only projects without your own OpenAI key the run returns `422 Fast mode is unavailable on this project's OpenAI route. Use Standard processing.`
+
+```bash
+-d '{"task":"...","model":"gpt-6-luna","modelParams":{"reasoning":{"effort":"high"},"service_tier":"priority"}}'
+```
+
+V2 and V3 use a provider-neutral `thinkingLevel` instead: see [Thinking levels (V2/V3)](/cloud/legacy/thinking-levels).
 
 ## Availability
 
 - **Free plan:** `bu-4.0`, `bu-4.0-mini`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash`, `gemini-3-flash`, `minimax-m3`, `bu-ultrafast`, `bu-fast`. Other models return 403 until you buy credits.
 - **Zero data retention:** `claude-fable-5`, `deepseek-v4.1-flash` and `mimo-*` return 403.
-- **US only:** `bu-4.0`, `bu-4.0-pro`, `gpt-6.2-sol`, `gpt-6.2-astra`.
+- **US only:** `bu-4.0`, `bu-4.0-pro`, `kimi-k3`, `glm-5.3-flash`, `gpt-6.2-sol`, `gpt-6.2-astra`. US-only Bedrock projects get 422 for the GPT-6.2 models.
+- **Not in the dashboard picker:** `gpt-6.2-astra` and `minimax-m3` are API-only for now.
+- **LLM gateway:** send GPT-6.2 tool calls to `/responses`; `/chat/completions` with tools returns 422.
 
 ## Bring your own key
 
-Add an Anthropic, OpenAI or Google key under **Settings > API Keys > Bring Your Own Key**. V4 uses it automatically for matching models. You pay the provider directly, plus a 0.2x Browser Use orchestration fee.
+BYOK needs purchased credits first, then add an Anthropic, OpenAI or Google API key (a Claude or ChatGPT subscription is not an API key) under **Settings > API Keys > Bring Your Own Key**. V4 uses it automatically for matching models. You pay the provider directly, plus a 0.2x Browser Use orchestration fee.
 
 Problem with a model? [Send feedback](/cloud/guides/feedback), no API key needed.
 
@@ -2348,7 +2642,7 @@ curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, output, error}'
 
 If the agent cannot produce a matching answer, the run fails with `Could not produce output matching outputSchema`.
 
-**Limits:** API-key runs only (dashboard runs return 422). JSON Schema 2020-12 by default. At most 64 KiB, 64 nesting levels and about 4,000 values. `$ref` must point inside the schema.
+**Limits:** API-key runs only (dashboard runs return 422). JSON Schema 2020-12 by default. At most 64 KiB, 64 nesting levels and about 4,000 values (every key's value and every array item counts). `$ref` must point inside the schema (`#/...`). Still validate `run.output` in your app, as the examples do.
 
 ## Judge
 
@@ -2374,7 +2668,31 @@ const run = await client.runs.create({
 });
 ```
 
-Shortly after the run ends, `run.judgement` is set (it is `null` until then):
+The judge looks for these failures and names them in `failure_reason`: the task was impossible or the browser crashed or stalled; a CAPTCHA or anti-bot check blocked the agent; the agent moved to a different website; it did only part of the task but reported success; the answer is wrong per your `context`, the steps or the screenshots; reward hacking; an action the task did not allow (such as submitting a form it was only asked to fill in); it ran out of time.
+
+### Read the verdict
+
+`run.judgement` is set shortly after the run ends and is `null` until then, so `wait_for_completion()` / `waitForCompletion()` can return `judgement: null`. Fetch the run again a few times:
+
+```python Python
+import time
+
+result = client.runs.wait_for_completion(run.id)
+for _ in range(30):  # about 1 minute, do not poll forever
+    if result.judgement is not None or result.status.value == "cancelled":
+        break
+    time.sleep(2)
+    result = client.runs.get(run.id)
+print(result.judgement)
+```
+```typescript TypeScript
+let result = await client.runs.waitForCompletion(run.id);
+for (let i = 0; i < 30 && result.judgement == null && result.status !== "cancelled"; i++) {
+  await new Promise((r) => setTimeout(r, 2_000)); // about 1 minute, do not poll forever
+  result = await client.runs.get(run.id);
+}
+console.log(result.judgement);
+```
 
 ```json
 {
@@ -2385,10 +2703,24 @@ Shortly after the run ends, `run.judgement` is set (it is `null` until then):
 }
 ```
 
-A `completed` status means the agent finished, not that it succeeded. Read `verdict` for that.
+A `completed` status means the agent finished, not that it succeeded. Read `verdict` for that. A `judgement` that stays `null` is unavailable, not a pass or a fail; you can fetch the same run again later.
 
-- The judge's tokens bill to the run. `judge.model` and `judge.modelParams` pick another OpenAI or Google model where enabled; otherwise the default model is used.
-- The judge does not run on [zero data retention](/cloud/zero-data-retention) or Bedrock-only projects, or when a paid project is out of credits; `judgement` stays `null`. In the [EU region](/cloud/eu-deployment), `judge` returns 422.
+### Judge model
+
+The default judge is `gpt-6.1-terra` with reasoning effort `high`. Set `judge.model` to another OpenAI or Google model from the [create run reference](/cloud/api-v4/runs/create-run), and `judge.modelParams` in the same provider-native format as [`modelParams`](/cloud/agent/models#reasoning-effort): omitted or `null` applies effort `high` where supported, `{}` uses provider defaults, and `context` and `service_tier` are not allowed inside it.
+
+```python
+run = client.runs.create(
+    "Return the top five Hacker News story titles and URLs",
+    judge={"model": "gpt-6.1-sol", "modelParams": {"reasoning": {"effort": "high"}}},
+)
+```
+
+Model choice is still rolling out. Until it is on for your project (and on projects whose routing cannot use `gpt-6.1-terra`), `judge: {}` uses `gemini-3-flash` and a non-null `judge.model` or `judge.modelParams` returns 422. `judgement.model` names the model that judged.
+
+- The judge's tokens bill to the run at the judge model's prices.
+- The judge does not run on [zero data retention](/cloud/zero-data-retention) or Bedrock-only projects; `judgement` stays `null`. In the [EU region](/cloud/eu-deployment), `judge` returns 422.
+- When a paid project runs out of credits, the run is not judged on Browser Use keys. If you added your own key for the judge model's provider ([BYOK](/cloud/agent/models#bring-your-own-key)), it is still judged on that key.
 - It is an LLM. Use it to flag runs and measure success rates, not as a security boundary. To restrict where the browser goes, use [network policies](/cloud/browser/network-policies).
 
 Problem with structured output or the judge? [Send feedback](/cloud/guides/feedback), no API key needed.
@@ -2445,7 +2777,12 @@ curl https://api.browser-use.com/api/v4/runs \
   -d '{"task":"Open my dashboard","keepAlive":900}'
 ```
 
-Follow-ups inherit the value; `null` restores 120. Kept time bills as browser time but takes no concurrency slot. Free-plan and zero data retention projects always use 120.
+Follow-ups inherit the value; `null` restores 120. V4 takes seconds, not the V2/V3 boolean: `keepAlive: true` returns 422. Kept time bills as browser time but takes no concurrency slot. Free-plan and zero data retention projects always use 120.
+
+- Idle cleanup runs every minute, so a browser stops 2 to 3 minutes after the last run (or after `keepAlive`).
+- A V4 agent browser never outlives its 4-hour hard limit. In the `browser.released` event, `timeout_at` is that limit, not when the browser will stop.
+- A follow-up that reuses the open browser emits `browser.reattached` instead of `browser.ready`.
+- `browserSettings.networkPolicyId` on a follow-up: omit it to keep the session's policy, `null` removes it, a different policy starts a new browser. See [Network policies](/cloud/browser/network-policies).
 
 ## Human in the loop
 
@@ -2516,13 +2853,13 @@ curl -X POST "https://api.browser-use.com/api/v4/sessions/$SESSION_ID/share" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
-Returns `shareUrl`. Anyone with it sees the session's tasks, results, files and recording, no key needed. Disable it with `PUT /api/v4/sessions/{id}/share` and `{"isActive": false}`. Not available with zero data retention.
+Returns `shareUrl`, `shareToken`, `isActive` and `viewCount`. Anyone with the link sees the session's tasks, results, files and recording, no key needed. Disable it with `PUT /api/v4/sessions/{id}/share` and `{"isActive": false}`; it stops working at once, and enabling it again keeps the same URL. `GET /api/v4/sessions/{id}/share` returns `null` if the session was never shared. Not available with zero data retention.
 
 ## Rename, delete, purge
 
-- **Rename:** `PATCH /api/v4/sessions/{id}` with `{"title": "..."}`.
-- **Delete:** `DELETE /api/v4/sessions/{id}` cancels active work and hides the session. Records are kept for billing.
-- **Purge** (zero data retention projects): `POST /api/v4/sessions/{id}/purge` erases run content, files and recordings. `202` with `Retry-After` means call again later; `204` means done.
+- **Rename:** `PATCH /api/v4/sessions/{id}` with `{"title": "..."}`, up to 255 characters. `null` or a blank title clears it, and the dashboard shows the opening task.
+- **Delete:** `DELETE /api/v4/sessions/{id}` cancels the active run and queued messages, then hides the session; it returns `204`, also when repeated. On `502` or `503` it was not deleted, so retry. Records are kept for billing; delete does not erase data.
+- **Purge** (zero data retention projects): `POST /api/v4/sessions/{id}/purge` erases run content, workspace files, recordings and downloads. `204` means done; `202` with `Retry-After: 60` means active work delays it, so call again. Other projects get `403`. The SDK `sessions.purge` helpers do not report the `202` yet, so use the HTTP call to know when it finished.
 
 See the [sessions API reference](/cloud/api-v4/sessions/get-session).
 
@@ -2536,7 +2873,7 @@ Source: https://docs.browser-use.com/cloud/agent/workspaces
 
 > Give agent runs persistent files in a workspace, download outputs, and save a script once so later runs reuse it instead of re-browsing.
 
-A workspace stores files across V4 runs, even across sessions. Upload inputs, let the agent write outputs, download them after. A session holds the conversation, a workspace holds files, a [profile](/cloud/browser/sticky-identity) holds logins.
+A workspace stores files across V4 runs, even across sessions (V3 workspace IDs are a different namespace and do not work here). Upload inputs, let the agent write outputs, download them after. A session holds the conversation, a workspace holds files, a [profile](/cloud/browser/sticky-identity) holds logins.
 
 ## Upload, run, download
 
@@ -2580,6 +2917,8 @@ Uploads appear under `uploads/` in every run that passes the `workspaceId`. File
 
 Workspace files sync between runs, not live. Finish one writer before starting another run that reads its files.
 
+To point the agent at specific uploads in one run, pass their upload IDs (from `POST /workspaces/{id}/files/upload`, up to 20) as `attachedFileIds`. Workspace uploads do not need this: a run with the `workspaceId` already sees them. An attached file wins over a workspace upload with the same name. IDs that cannot be confirmed come back in `missingFileIds` instead of failing the run.
+
 ## Limits
 
 | Limit | Value |
@@ -2589,7 +2928,7 @@ Workspace files sync between runs, not live. Finish one writer before starting a
 | Agent output under `outputs/`, per file | 500 MiB |
 | Saved per run | 500 files, 500 MiB total |
 
-Files over a limit are not saved; a 413 means a limit was hit. Check usage with `GET /api/v4/workspaces/{id}/size`. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
+The agent runs on a 1 GiB disk, so the upload allowance leaves room for runtime files. Files over a limit are not saved, and an oversized output can fail the run; to keep large results, write them to `outputs/`, compress them or split them across runs. A `413` means a limit was hit: remove files, split them or use a fresh workspace, and do not retry the same upload. Check usage with `GET /api/v4/workspaces/{id}/size` (`usedBytes`, `maxBytes`). A download URL expiring after 60 seconds does not mean the file expires. Archiving a workspace is not deleting its files. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
 
 ## Rerunnable scripts
 
@@ -2809,7 +3148,7 @@ const run = await client.runs.create({
 
 - `allowedDomains` takes bare hostnames (no scheme, port, path or wildcard). A host covers its subdomains. It limits where the secret is typed; it is not a browser allowlist (use [network policies](/cloud/browser/network-policies) for that).
 - Bindings last one run. A follow-up that needs the credential sends it again.
-- Up to 20 bindings per run, 20 domains per binding. Aliases are 1 to 64 lowercase letters, digits, `-` or `_`. Inline values up to about 4 KB.
+- Up to 20 bindings per run, 20 domains per binding. Aliases are 1 to 64 lowercase letters, digits, `-` or `_`. Inline values up to 4,096 bytes after JSON encoding.
 - Once typed, the value is in the page, so treat the browser as holding it.
 
 Credentials in 1Password? Use a [1Password vault or field binding](/cloud/guides/1password).
@@ -2871,13 +3210,63 @@ curl -X POST https://api.browser-use.com/api/v4/runs \
 
 - Credentials are typed only on the item's website and its subdomains. Items without one are skipped (`skippedVaultItems`); if none are left, `422`.
 - `opVaultAllowedDomains` (for example `["amazon.com"]`) sets the hosts for every item instead.
-- Least privilege: bind single fields as [secrets](/cloud/guides/secrets) with source `{"type": "onepassword", "vaultId", "itemId", "fieldId"}`. `fieldId` is `username`, `password` or `one-time-password` (the current TOTP code).
-- Security questions: add a field titled with the question as the site words it, with the answer as its value.
-- Limit 20 bindings per run. Needs one active 1Password integration (set `integrationId` with several, else `409`). Not available with zero data retention.
+- Limit 20 bindings per run. Not available with zero data retention.
+
+### Bind individual fields in a V4 run
+
+For least privilege, bind single fields as [secrets](/cloud/guides/secrets) instead of a whole vault. The server types the value when the agent asks for the alias on an allowed host. Bindings are per run: send them again on follow-ups.
+
+```python Python
+run = client.runs.create(
+    "Log into Jira and create a ticket for the Q4 release",
+    secret_bindings=[{
+        "alias": "jira_password",
+        "source": {"type": "onepassword", "integrationId": "<integration id>",
+                   "vaultId": "<vault id>", "itemId": "<item id>", "fieldId": "password"},
+        "allowedDomains": ["atlassian.net"],
+    }],
+)
+```
+```typescript TypeScript
+const run = await client.runs.create({
+  task: "Log into Jira and create a ticket for the Q4 release",
+  secretBindings: [{
+    alias: "jira_password",
+    source: { type: "onepassword", integrationId: "<integration id>",
+              vaultId: "<vault id>", itemId: "<item id>", fieldId: "password" },
+    allowedDomains: ["atlassian.net"],
+  }],
+});
+```
+
+- `fieldId` is the field's id, not its label: `username`, `password` or `one-time-password` (the current TOTP code).
+- `integrationId` is optional over REST: without it the project's only active 1Password integration is used (`404` if none, `409` if several). The SDK types still require it.
+- `allowedDomains` are bare hostnames; each covers its subdomains.
+
+### Security questions
+
+Add a custom field to the site's Login item, titled with the question as the site words it, with the answer as its value (1Password's **Security Questions** section works too). Only Login items and filled fields are read. The agent sees a key per question:
+
+| API | Key for *What was the name of your first pet?* on item `Chase` |
+|---|---|
+| V4 runs | `chase_what_name_first_pet` (short ASCII alias) |
+| V2 tasks | `chase_what_was_the_name_of_your_first_pet` |
+
+In V4, a question written only in a non-Latin script gets `<item>_answer`; with several such questions on one item, title them in English.
+
+### V2 tasks
+
+```python
+result = await client.run(
+    "Log into Jira and create a ticket for the Q4 release",
+    op_vault_id="your-vault-id",
+    allowed_domains=["*.atlassian.net", "*.okta.com"],  # include SSO domains
+)
+```
 
 ## Personal 1Password
 
-Connect your personal account (Individual or Family) in [Settings > Secrets](https://cloud.browser-use.com/settings?tab=secrets) under **Agentic Autofill: Personal**, turn on **1Password** in the run composer, and click **Open 1Password** to approve each login. The agent never gets the password. Not available with zero data retention.
+Connect your personal account (Individual or Family; Business and Teams accounts cannot connect, 1Password shows no consent screen for them) in [Settings > Secrets](https://cloud.browser-use.com/settings?tab=secrets) under **Agentic Autofill: Personal**, turn on **1Password** in the run composer, and click **Open 1Password** to approve each login. The agent never gets the password. Not available with zero data retention.
 
 ## Your own agent (CDP)
 
@@ -2887,7 +3276,200 @@ Your end users can sign in with their own 1Password through [1Password Agentic A
 2. Upload the [1Password Nightly extension](https://chromewebstore.google.com/detail/1password-nightly-%E2%80%93-passw/gejiddohjgogedgjnonbofjigllpkmbf) as a ZIP ([Extensions](/cloud/browser/extensions)) and create a browser with `"extensionIds": ["<id>"]`. Under Zero Data Retention, use the **ZDR, except profiles and extensions** mode.
 3. Over CDP, attach to `chrome-extension://<extensions[0].runtimeId>/background/background.js`, create an access request, show its `appLink` to the user, poll for approval, check that the tab's origin (scheme, host and port) is the approved website, then `fillCredential`.
 
+Every step, the polling schedule and a complete tested Python example: [1Password over CDP](/cloud/guides/1password-cdp).
+
 Keep your model off the tab until `fillCredential` returns, keep tokens and `appLink` out of its context and logs, and do not record sessions that run fills.
+
+---
+
+# 1Password Agentic Autofill over CDP
+
+Source: https://docs.browser-use.com/cloud/guides/1password-cdp
+
+> Let your end users sign in with their own 1Password on Browser Use cloud browsers you drive over CDP: OAuth connect, access request, approval polling and fillCredential, with a tested Python example.
+
+Use this if you run your own agent on Browser Use browsers (you create the browser and drive it over CDP) and want your end users to sign in with their own 1Password. The 1Password extension runs in the browser, your backend calls it over CDP, the user approves in the 1Password app, and the extension fills and submits the login form. The password never goes through your servers or the Browser Use API. It is in the page only until the fill returns, so keep your model off the page during the fill (see [Rules](#rules)).
+
+1Password Agentic Autofill is a 1Password **partner preview**, so its API can still change. Your end users need a personal 1Password account (Individual or Family, US) with the login in their own vault, and the 1Password desktop app on the Nightly release channel (Settings > Advanced > Release channel). Zero Data Retention projects need the **Zero Data Retention, except profiles and extensions** setting, because full ZDR blocks extensions.
+
+## Before you start
+
+1. **Get OAuth apps enabled by 1Password.** OAuth apps for Agentic Autofill are not enabled by default: until 1Password enables them for your 1Password **Business** account (not Teams), there is no option to create one. Ask your 1Password contact, or contact us and we will introduce you.
+2. **Register your OAuth app.** As an owner or administrator of that Business account, go to **Integrations** > **OAuth Application**. Enter the name and icon your users will see (the icon cannot be added later), your https redirect URL, grant type **Authorization code** and scope **Read credentials**. Store the client ID and secret; the secret is shown once.
+3. **Upload the 1Password extension** once with `POST /api/v4/extensions` (see [Extensions](/cloud/browser/extensions)): a ZIP, with `manifest.json` at its root, of the [1Password Nightly extension](https://chromewebstore.google.com/detail/1password-nightly-%E2%80%93-passw/gejiddohjgogedgjnonbofjigllpkmbf), version 8.12.46.6 or newer (see 1Password's [supported builds](https://www.1password.dev/agentic-autofill/partners/supported-builds)). Keep the returned `id`. In Browser Use browsers the extension gets its own `runtimeId`, so do not use the Chrome Web Store extension id.
+
+## Connect each user once
+
+1. Generate an unpredictable `state` and a PKCE `code_verifier`, and store both with the signed-in user's pending connection. Send the user to `https://my.1password.com/oauth/authorize` (no `/v1`) with `response_type=code`, `client_id`, `redirect_uri` (exactly as registered), `scope=brokered-credentials:request-access brokered-credentials:read`, `state`, `code_challenge` and `code_challenge_method=S256`.
+2. Your redirect URL carries `code` and `state` in the query. Reject a missing, mismatched or already used `state` before you accept anything (see 1Password's [callback contract](https://www.1password.dev/agentic-autofill/partners/connect#handle-the-callback)). On first consent it also carries an `integration_key` in the **fragment** (`#integration_key=...`). Browsers do not send fragments to your server, so read it in the browser, send it to your backend, **store it before you exchange the code**, then clear it from the address bar. It is delivered only once per connection; never overwrite a stored key with an empty value, and only reuse a stored key for the same user and 1Password account.
+3. Exchange the code: `POST https://api.1password.com/v1/oauth/token`, form-encoded `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`, with HTTP Basic auth (client ID and secret, not in the body). The response has `access_token`, `refresh_token` and `expires_in`.
+4. Access tokens last about 15 minutes. Refresh with the same endpoint and auth, form-encoded `grant_type=refresh_token` and `refresh_token`. Refresh tokens rotate, so store the new one every time (serialize refreshes per user). The refresh response never contains the `integration_key`, so keep the stored one.
+
+Store tokens and keys encrypted in your backend. To disconnect a user, call 1Password's [`self:revoke`](https://www.1password.dev/agentic-autofill/partners/disconnect).
+
+## Sign a user in
+
+1. Create a browser with the extension: `POST /api/v4/browsers` with `"extensionIds": ["<extension id>"]`. Read `extensions[0].runtimeId` from the response.
+2. `cdpUrl` is an `https://` URL. Playwright's `connectOverCDP` accepts it directly; for raw CDP, take `webSocketDebuggerUrl` from `{cdpUrl}/json/version`.
+3. Find the target with `type: "service_worker"` and url `chrome-extension://<runtimeId>/background/background.js` (`Target.getTargets`, retry for a few seconds), and attach with `Target.attachToTarget` and `flatten: true`. Stay attached until you are done: the worker can suspend after about 30 seconds without a connection.
+4. Call the extension's API with `Runtime.callFunctionOn` (`awaitPromise: true`, `returnByValue: true`), passing tokens as CDP `arguments`. Every call returns `{success, result}` or `{success: false, error}`; check `success` first.
+5. `api.initialization.v1.whenSettled()` (resolves to `"ready"`), then `api.agenticMode.v1.enable()`.
+6. `api.agenticAutofill.v1.createAccessRequest`. Show the returned `appLink` (`onepassword://...`) as an **Open 1Password** button in your app, to open on the computer where the user's 1Password app is signed in. The prompt closes after 2 minutes.
+7. Start polling `getAccessRequestStatus` when the user opens the link (1Password's [schedule](https://www.1password.dev/agentic-autofill/partners/approval#check-on-a-schedule)): wait 5 seconds, then every 2 seconds, every 5 seconds after 30 seconds, every 10 seconds after a minute, every 20 seconds after 2 minutes, and stop after 3 minutes. If it is still pending, offer an "I approved it" button that checks once more, or create a new request. On `rateLimitExceeded`, wait at least a minute. Stop on `denied`, `expired` or any state you do not know. When it is `resolved`, take the `reference` of the grant whose `entryId` equals the id of the entry you requested (users can skip or add logins, so do not rely on array position).
+8. Open the login page with `chrome.tabs.create` in the worker, wait until `chrome.tabs.get(id).status` is `complete` (abort if it never is), check that the tab's scheme, host and port still match the approved website exactly, then call `fillCredential` with that `reference` as `resourcePath` and the Chrome tab id as `tabId`.
+9. `{"status": "fill_submitted"}` means the form was submitted, not that the sign-in worked. Check the page: the site can reject the credentials or ask for another step. Then hand the browser to your agent.
+10. Stop the browser when the task is done (`PATCH /api/v4/browsers/{id}` with `{"action": "stop"}`); closing CDP alone does not stop it.
+
+A grant stays valid for 30 days, so for repeat sign-ins you can keep the `reference` and fill again without a new approval. Put every login a task needs into one access request.
+
+A complete example (tested against production with a personal 1Password account):
+
+```python
+# pip install websockets
+import asyncio, json, os, sys, time, urllib.parse, urllib.request, webbrowser
+import websockets
+
+API = "https://api.browser-use.com/api/v4"
+BU_KEY = os.environ["BROWSER_USE_API_KEY"]
+EXTENSION_ID = os.environ["OP_EXTENSION_ID"]  # id from POST /api/v4/extensions
+ACCESS_TOKEN = os.environ["OP_ACCESS_TOKEN"]  # fresh token for this end user
+INTEGRATION_KEY = os.environ["OP_INTEGRATION_KEY"]
+LOGIN_URL = "https://example.com/login"
+WEBSITE = "https://example.com"
+
+def same_site(url, website):
+    """True only for the exact scheme, host and port of the approved website."""
+    a, b = urllib.parse.urlsplit(url), urllib.parse.urlsplit(website)
+    port = lambda u: u.port if u.port is not None else {"https": 443, "http": 80}.get(u.scheme)
+    return (not a.username and not a.password and a.scheme == b.scheme
+            and a.hostname == b.hostname and port(a) == port(b))
+
+def api(method, path, body=None):
+    req = urllib.request.Request(API + path, method=method,
+                                 data=json.dumps(body).encode() if body else None,
+                                 headers={"X-Browser-Use-API-Key": BU_KEY, "Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req))
+
+async def main():
+    browser = api("POST", "/browsers", {"extensionIds": [EXTENSION_ID]})
+    try:
+        runtime_id = browser["extensions"][0]["runtimeId"]  # not 1Password's Chrome Web Store id
+        # cdpUrl is https://; raw CDP needs the WebSocket URL from /json/version
+        ws_url = json.load(urllib.request.urlopen(browser["cdpUrl"].rstrip("/") + "/json/version"))["webSocketDebuggerUrl"]
+        async with websockets.connect(ws_url, max_size=None) as ws:
+            n = 0
+
+            async def send(method, params=None, session=None):
+                nonlocal n
+                n += 1
+                await ws.send(json.dumps({"id": n, "method": method, "params": params or {},
+                                          **({"sessionId": session} if session else {})}))
+                while True:
+                    msg = json.loads(await ws.recv())
+                    if msg.get("id") == n:
+                        if "error" in msg:
+                            raise RuntimeError(msg["error"])
+                        return msg["result"]
+
+            # Find and attach to the 1Password service worker. Stay attached while you poll.
+            worker_url = f"chrome-extension://{runtime_id}/background/background.js"
+            for _ in range(30):
+                targets = (await send("Target.getTargets"))["targetInfos"]
+                worker = next((t for t in targets if t["type"] == "service_worker" and t["url"] == worker_url), None)
+                if worker:
+                    break
+                await asyncio.sleep(1)
+            else:
+                sys.exit("1Password service worker not found")
+            session = (await send("Target.attachToTarget", {"targetId": worker["targetId"], "flatten": True}))["sessionId"]
+            this = (await send("Runtime.evaluate", {"expression": "globalThis"}, session))["result"]["objectId"]
+
+            async def call(fn, *args):
+                # Pass tokens as CDP arguments, never inside the script string.
+                r = await send("Runtime.callFunctionOn", {
+                    "objectId": this, "functionDeclaration": fn, "arguments": [{"value": a} for a in args],
+                    "awaitPromise": True, "returnByValue": True}, session)
+                if "exceptionDetails" in r:
+                    raise RuntimeError(r["exceptionDetails"])
+                return r["result"].get("value")
+
+            def ok(response):  # every 1Password call returns {success, result} or {success: false, error}
+                if not response or not response.get("success"):
+                    sys.exit(f"1Password error: {response and response.get('error')}")
+                return response.get("result")
+
+            await call("function() { return this.api.initialization.v1.whenSettled(); }")
+            ok(await call("function() { return this.api.agenticMode.v1.enable(); }"))
+
+            created = ok(await call(
+                "function(accessToken, integrationKey, website) {"
+                "  return this.api.agenticAutofill.v1.createAccessRequest({accessToken, integrationKey, requests: {"
+                "    version: 2, goal: 'Sign in to ' + website,"
+                "    entries: [{type: 'login', parameters: {website}, reason: 'Your assistant needs to sign in'}]}});"
+                "}", ACCESS_TOKEN, INTEGRATION_KEY, WEBSITE))
+            request_id = created["accessRequest"]["id"]
+            entry_id = created["accessRequest"]["entries"][0]["id"]
+            # In your app: show an "Open 1Password" button for created["appLink"] (never log it) and
+            # start polling when the user clicks it. This demo opens it on the machine it runs on.
+            if not webbrowser.open(created["appLink"]):
+                sys.exit("could not open the 1Password link")
+
+            # 1Password's schedule, counted from the moment the user opened the link.
+            started, reference = time.time(), None
+            await asyncio.sleep(5)
+            while time.time() - started < 180:
+                status = await call(
+                    "function(accessToken, integrationKey, accessRequestUUID) {"
+                    "  return this.api.agenticAutofill.v1.getAccessRequestStatus({accessToken, integrationKey, accessRequestUUID});"
+                    "}", ACCESS_TOKEN, INTEGRATION_KEY, request_id)
+                if not status.get("success") and (status.get("error") or {}).get("code") == "rateLimitExceeded":
+                    await asyncio.sleep(60)
+                    continue
+                state = ok(status)["state"]
+                if state == "resolved":
+                    grant = next((g for g in status["result"]["resolved"] if g.get("entryId") == entry_id), None)
+                    reference = grant and grant["reference"]
+                    break
+                if state != "pending":  # denied, expired, or anything unknown: stop
+                    sys.exit(f"access request {state}")
+                elapsed = time.time() - started
+                await asyncio.sleep(2 if elapsed < 30 else 5 if elapsed < 60 else 10 if elapsed < 120 else 20)
+            if not reference:
+                # Offer an "I approved it" button that checks once more, or create a new request.
+                sys.exit("not approved in time")
+
+            # Open the login page as a Chrome tab, wait for it, check the origin, then fill.
+            tab_id = (await call("function(url) { return chrome.tabs.create({url, active: true}); }", LOGIN_URL))["id"]
+            for _ in range(60):
+                tab = await call("function(id) { return chrome.tabs.get(id); }", tab_id)
+                if tab["status"] == "complete":
+                    break
+                await asyncio.sleep(0.5)
+            else:
+                sys.exit("login page did not finish loading")
+            if not same_site(tab["url"], WEBSITE):
+                sys.exit("tab left the approved website")
+            # Your agent must not read this tab until fillCredential returns.
+            result = ok(await call(
+                "function(accessToken, integrationKey, resourcePath, tabId) {"
+                "  return this.api.agenticAutofill.v1.fillCredential({accessToken, integrationKey, resourcePath, tabId});"
+                "}", ACCESS_TOKEN, INTEGRATION_KEY, reference, tab_id))
+            print("fill:", result["status"])  # fill_submitted = form submitted, not proof of sign-in
+            await asyncio.sleep(3)
+            print("page after fill:", (await call("function(id) { return chrome.tabs.get(id); }", tab_id))["url"])
+    finally:
+        api("PATCH", f"/browsers/{browser['id']}", {"action": "stop"})
+
+asyncio.run(main())
+```
+
+## Rules
+
+- **Keep the model off the page while a fill runs.** The values are in the page until `fillCredential` returns. Until then, pause your agent and block DOM reads, screenshots and other CDP commands to that tab, for example with a lock in your orchestrator. Do not install untrusted extensions in the same browser. See 1Password's [fill guidance](https://www.1password.dev/agentic-autofill/partners/fill#keep-the-model-off-the-page-during-a-fill).
+- Keep the extension session, tokens and the `appLink` out of the agent's and model's context and out of your logs. Do not log CDP traffic: it carries the token and key.
+- Do not turn on session recording for browsers that run fills.
+
+For the service-account and dashboard flows, see [1Password](/cloud/guides/1password).
 
 ---
 
@@ -3609,7 +4191,7 @@ curl -X POST https://api.browser-use.com/api/v4/runs \
        "stripeLinkConnectionId": "<connectionId>"}'
 ```
 
-Python: `client.runs.create(task, stripeLinkConnectionId="<connectionId>")`. A follow-up run in the same session must send it again.
+Python: `client.runs.create(task, stripeLinkConnectionId="<connectionId>")`. A follow-up run in the same session must send it again; messages queued with `POST /sessions/{id}/queue` keep the previous run's connection. In the dashboard, **Pay with Link** is on by default once the project is connected; switch it off for runs that should not pay. The agent uses the name, email, phone and shipping addresses saved in Link, and cancels spend requests it does not use.
 
 **Approve.** The request shows up in the Link app and the dashboard chat. Over the API, read `stripe_link.spend_request` events from `GET /api/v4/runs/{id}/events` and send `data.approval_url` to the approver. `status` goes `pending_approval`, `approved`, `succeeded` (or `denied`, `expired`, `canceled`, `requires_action`). Key on `spend_request_id` and `status`; repeats happen. If you decline, the agent stops.
 
@@ -3617,20 +4199,50 @@ Python: `client.runs.create(task, stripeLinkConnectionId="<connectionId>")`. A f
 
 Each end user of your app can connect their own Link wallet, no Browser Use account needed.
 
-1. `POST /api/v4/link/connect-sessions` with `{"customerRef": "user_123", "returnUrl": "https://..."}`. Show the returned `url` to that user only; it works for 30 minutes.
-2. `GET /api/v4/link/connect-sessions/{id}` until `status` is `connected`, then store its `connectionId`.
-3. Use it as `stripeLinkConnectionId`, or pay from your own code with `POST /api/v4/link/connections/{id}/proxy/spend_requests`.
+1. `POST /api/v4/link/connect-sessions` with `{"customerRef": "user_123", "returnUrl": "https://..."}`. `customerRef` is your label for the user (up to 200 characters, not proof of identity). The response has `id`, `url`, `status: "pending"`, `connectionId: null` and `expiresAt`. Show `url` to that user only, like a password-reset link; it works for 30 minutes and can be reopened until the user finishes, so link previews do not use it up.
+2. `returnUrl` is optional and must be `https`; the user comes back with `link_session_id`, `link_status` (`connected` or `failed`) and on failure `link_error`. Without it they see a "Link connected" page, which in a popup posts `{"source": "browser-use-link", "status": "connected", "sessionId": "..."}` to your window and closes.
+3. From your server, `GET /api/v4/link/connect-sessions/{id}`: `status` is `pending`, `connected` (with `connectionId`), `failed` (with `error`, for example `link_declined`) or `expired`. Store the `connectionId` with your user.
+4. Use it as `stripeLinkConnectionId`, or pay from your own code through the proxy. Browser Use adds the user's Link token, so your server never sees it:
 
-List, get, set default and delete with `/api/v4/link/connections`. [Permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` (default), `link:delete`, `link:pay` (proxy), and `link:use` for a run that names a connection.
+```bash
+curl -X POST https://api.browser-use.com/api/v4/link/connections/<connectionId>/proxy/spend_requests \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 500, "currency": "usd", "merchant_name": "Example Store", "merchant_url": "https://example.com",
+       "context": "One-time purchase the user picked in our app; they approve it in Link first."}'
+```
 
-`?include=card` on an approved spend request returns the full card number and CVC. That is PCI data: keep it out of logs, databases and prompts.
+Every purchase still needs the user's approval; pre-approved (delegated) spend requests are refused.
+
+| Request | What it does |
+|---|---|
+| `GET /api/v4/link/connections?customerRef=user_123` | Newest first, 100 per page; pass the previous `nextCursor` as `cursor`. Items have `id`, `customerRef`, `default`, `status`, `reconnectRecommended`. |
+| `GET /api/v4/link/connections/{id}` | One connection. |
+| `POST /api/v4/link/connections/{id}/default` | Makes it the project default. Connecting a user's wallet never changes the default. |
+| `DELETE /api/v4/link/connections/{id}` | Link revokes access; runs using it fail at their next payment step. |
+
+IDs from another project return `404`. [Permissions](/cloud/guides/permissions#wallets-and-stripe-link): `link:read`, `link:create`, `link:update` (default), `link:delete`, `link:pay` (proxy), and `link:use` for a run that names a connection.
+
+`?include=card` on an approved spend request returns the full card number and CVC. That is PCI data: keep it out of logs, databases and prompts. Browser Use passes it through and never stores it. If you pay on a Stripe checkout or a machine-payment merchant, prefer a Link Pay Token or Shared Payment Token, which are not card numbers.
+
+## Cards or Shared Payment Tokens
+
+The agent picks the credential that fits the merchant. Both are scoped to one purchase, the approved merchant and amount.
+
+| | One-time card | Shared Payment Token (SPT) |
+|---|---|---|
+| Used for | Any normal checkout form | Stripe merchants that accept machine payments (HTTP `402` with a Stripe option) |
+| How the agent pays | Types the card into the form | Sends the token with the request, no form |
+
+Some Stripe checkouts show a Link button for AI agents; the agent uses it when present (still the card flow).
 
 ## Troubleshooting
 
 | You see | Fix |
 |---|---|
 | `422 stripe link connection not found` | Wrong project or stale id. Read `GET /api/v4/stripe-link` with the same key, or reconnect. |
-| `link_unauthorized` at payment | Link revoked access. Reconnect and start a new run. |
+| `link_unauthorized` at payment | Link revoked access. Until Browser Use notices, `GET /api/v4/stripe-link` can still say `isConnected: true`. Reconnect and start a new run. |
+| "Not yet available in your region" | Link agent wallets are US-only. Use a US Link account. |
 | No approval request | The run has not reached payment, or was started without `stripeLinkConnectionId`. |
 | `403` on `GET /api/v4/stripe-link` | The key lacks `link:read`. |
 
@@ -3640,7 +4252,7 @@ List, get, set default and delete with `/api/v4/link/connections`. [Permissions]
 
 Source: https://docs.browser-use.com/cloud/tutorials/integrations/agentcard
 
-> Fill AgentCard virtual cards into checkout pages from a Browser Use cloud browser over CDP, without the card number reaching the model.
+> Fill AgentCard virtual cards into checkout pages from a Browser Use cloud browser over CDP, without the card number reaching the model, or pay from a Browser Use project wallet (beta).
 
 [AgentCard Vault](https://agentcard.com/vault?utm_source=browser-use&utm_medium=partner_docs&utm_campaign=integration) lets an agent pay with a user's own card. The agent types a placeholder card, the AgentCard SDK pauses the payment request, and the user approves with a passkey on their device. The real card goes from their device to the payment processor and never reaches the agent, the prompt or the browser.
 
@@ -3740,6 +4352,15 @@ try {
   await bu.browsers.stop(session.id);
 }
 ```
+
+## Project wallet (beta)
+
+Separate from Vault: a project wallet lets the Browser Use hosted agent pay without a user's card. AgentCard issues a single-use virtual card for each purchase, funded from your project's wallet. During the beta, Browser Use funds wallets; [contact support](mailto:support@browser-use.com) to set one up. Each card and each project's monthly wallet spend are capped.
+
+- Only runs started in the [Cloud app](https://cloud.browser-use.com) can spend: pick a wallet in the chat composer. A queued follow-up keeps it while it stays active; an interrupt drops it.
+- API runs cannot pay yet: a run created with an API key is not given the wallet.
+- Not available in the [EU region](/cloud/eu-deployment).
+- API keys need the [permission](/cloud/guides/permissions) `wallets:use` for runs that name a wallet.
 
 ## Send feedback
 
@@ -3876,7 +4497,7 @@ Pay as you go. No subscription, no stealth tier.
 
 | What | Price |
 |---|---|
-| Cloud browser | **$0.06 per browser-hour**, billed per minute (1-minute minimum) |
+| Cloud browser | **$0.06 per browser-hour**, billed per minute (1-minute minimum). Older plans keep their own browser rate. |
 | Residential proxy traffic | **$5/GB** |
 | Proxy off or your own proxy ([enterprise](mailto:sales@browser-use.com)) | $0.20/GB |
 | Stealth and CAPTCHA solving | Included |
@@ -3896,9 +4517,13 @@ curl -s https://api.browser-use.com/api/v2/billing/account \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
-Compare `projectId` with the project selected in the dashboard, and read `totalCreditsBalanceUsd`. A `null` `planInfo` is normal on pay as you go.
+Compare `projectId` with the project selected in the dashboard, and read `totalCreditsBalanceUsd`. A `null` `planInfo` is normal on pay as you go. A payment went through but credits look missing? Check the project first, then send support the project ID, payment time, amount and invoice reference (never card details or keys).
 
-**Auto recharge** buys the recharge amount when the balance falls below the threshold. A $10 threshold with a $50 amount buys $50 at $10. Turning it on below the threshold charges at once.
+**Legacy plans.** Included credits on a legacy monthly plan follow its billing cycle and do not roll over. To cancel a legacy subscription, use **Cancel subscription** below Billing History; access lasts until the period ends. Pay-as-you-go projects have nothing to cancel; to stop automatic purchases, turn off auto recharge.
+
+**BYOK** needs a credit top-up before the dashboard lets you add a key. It takes a provider API key: a Claude or ChatGPT consumer subscription is not one. Keep both accounts funded.
+
+**Auto recharge** buys the recharge amount when the balance falls below the threshold. A $10 threshold with a $50 amount buys $50 at $10. Turning it on below the threshold charges at once. It needs a saved payment method: make one manual purchase first if the setting is missing.
 
 ## A browser bills until it stops
 
@@ -3917,7 +4542,7 @@ It returns `llmCostUsd`, `searchCostUsd`, `browserCostUsd`, `proxyCostUsd`, `pro
 
 ## Out of credits (402)
 
-Creating a run or browser without credit returns `402`. A run that drains the balance mid-way ends `failed` with an error starting `Out of credits. Buy credits:`. Top up and start a new run; the old one does not resume. Projects with auto recharge on are not stopped this way.
+Creating a run or browser without credit returns `402`. A run that drains the balance mid-way ends `failed` with an error starting `Out of credits. Buy credits:`. Top up and start a new run; the old one does not resume. Runs on your own model key (BYOK), free-tier runs and projects with auto recharge on are not stopped this way. With auto recharge on, the stop is skipped even when the recharge fails, so a failed recharge does not top up the balance: check payment history.
 
 ## API key monthly spending caps
 
@@ -3934,9 +4559,9 @@ A key, restricted key or OAuth client can have a monthly USD cap (UTC month), se
 }
 ```
 
-Adding credits does not raise a cap. Caps are soft: work already running can finish above them.
+Adding credits does not raise a cap. Caps are soft: work already running can finish above them. The cap belongs to the credential, so a key rotation keeps the month's count, and every token of an OAuth client shares it. Each refused request writes the audit event `limit.reached` with reason `monthly_spend`.
 
-Concurrency grows with what you have paid: [Concurrency and limits](/cloud/guides/concurrency).
+Concurrency grows with what you have paid, not with the credits left in the wallet: [Concurrency and limits](/cloud/guides/concurrency).
 
 ---
 
@@ -3962,8 +4587,11 @@ Your limit grows with the total you have paid into the project:
 
 Need more? Enterprise runs 10,000+ browsers at once: [sales@browser-use.com](mailto:sales@browser-use.com).
 
-- A higher limit you already have is never lowered.
+- A higher limit you already have is never lowered, including legacy-plan allowances.
+- Tiers follow cumulative payments, not wallet credits: a top-up raises the limit only when your total paid crosses a threshold, so a small first top-up does not grant 50.
 - Refunds and signup credits do not count as payments.
+- Some legacy or externally billed projects follow a different path. Trust `concurrentSessionLimit` below, and ask support with your project ID before buying credits only for concurrency.
+- Stored profiles have their own count limit (`Profile limit reached`). A top-up does not raise it, nor a key's monthly spend cap.
 - All keys in a project share its limit. More keys do not add slots.
 - A standalone browser holds a slot until it stops. A V4 agent session holds one only while a run is queued or running.
 
@@ -3988,7 +4616,9 @@ HTTP requests have their own budget, separate from browser slots. Either can ret
 
 A project with 500 concurrent browsers gets 1,000 status polls and 100 general requests per second. All keys in a project share the budget.
 
-The limiter counts in five-second windows, so `X-RateLimit-Limit: 125` means 125 requests per window (25 per second). A separate per-IP edge limit (about 1,000 requests per second) applies to everyone behind the same public IP.
+The limiter counts in five-second windows, so `X-RateLimit-Limit: 125` means 125 requests per window (25 per second). `X-RateLimit-Remaining` is what is left in the window and `X-RateLimit-Reset` is relative seconds, not a Unix time. A project throttle sends `limit_rps` and `retry_after_seconds` in the body and normally `Retry-After: 5`.
+
+A separate per-IP edge limit applies to everyone behind the same public IP (NAT, proxies): about 1,000 requests per second for general traffic and 2,500 for status reads, measured over 300 seconds. An edge throttle sends `Retry-After: 300` without `limit_rps`, so a five-second retry loop is wrong there.
 
 Need only the final result? Poll status, the cheap bucket:
 
@@ -3999,7 +4629,9 @@ result = client.runs.wait_for_completion(run_id)
 const result = await client.runs.waitForCompletion(runId);
 ```
 
-Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out.
+The SDK wait helpers poll every 2 seconds and give up after 4 hours. Giving up raises locally; it does not cancel the run, so check or cancel it before submitting a replacement.
+
+Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out. For example, 50 runs polled every second is 50 requests per second, over the general budget before any creates; every 5 seconds is about 10. When you back off after a `429`, keep the event cursor and resume from it.
 
 ## Errors
 
@@ -4012,7 +4644,7 @@ Reading events for many runs? Poll each every 5 seconds, not every second, and s
 | `409`, active-run message | The session is busy with a run | Wait, queue the follow-up, or interrupt. See [Sessions](/cloud/agent/sessions). |
 | `402` | Out of credits or a key's spend cap | See [Pricing](/cloud/guides/billing). |
 
-The SDKs retry `429` up to three times and honor a `Retry-After` of up to 10 seconds. Keep your own scheduler for sustained load, and never resubmit a billable run whose first attempt might have gone through.
+The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three times (about 1, 2 and 4 seconds plus jitter). They honor an integer `Retry-After` up to 10 seconds; a longer one raises at once with `retry_after` (Python) / `retryAfter` (TS) set. From 3.12.1, GET requests also retry network failures (refused or reset connections, connect timeouts); other methods never do, because the write may have landed. Keep your own scheduler for sustained load, and never resubmit a billable run whose first attempt might have gone through.
 
 ## Batch pattern
 
@@ -4023,6 +4655,8 @@ The SDKs retry `429` up to three times and honor a `Retry-After` of up to 10 sec
 5. Stop every browser you created when its job ends.
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
+
+Asking support about limits? Send the UTC time window, endpoint, status code, redacted response body and headers, project ID, SDK version, run, session or browser IDs, and your rough request rate. Never send API keys or passwords.
 
 ---
 
@@ -5410,7 +6044,7 @@ a schedule use something that costs money or reaches another service.
 |---|---|
 | `wallets:use` | a run names a wallet |
 | `link:use` | a run names a Stripe Link connection |
-| `integrations:use` | a run uses a connected app or a 1Password secret |
+| `integrations:use` | a run uses a [connected app](/cloud/guides/integrations) or a [1Password](/cloud/guides/1password) secret |
 
 The API checks them when the work starts, not only when you create it. A
 schedule whose credential lost `wallets:use` does not start its next run.
@@ -5959,7 +6593,7 @@ Read the full response body before you retry or add credits.
 |---|---|
 | `401` | Send the key in `X-Browser-Use-API-Key`, not a `Bearer` header (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). Check it is exported in this shell. |
 | `402` | Out of credits, or `api_key_monthly_spend_limit_reached`. A top-up does not raise a key's cap. See [Pricing](/cloud/guides/billing). |
-| `403` `insufficient_scope` (missing required scope / permission) | The key lacks that [permission](/cloud/guides/permissions), such as `runs:create`. Use a key that holds it, or a full-access key. |
+| `403` `insufficient_scope` (missing required scope / permission) | The key lacks that [permission](/cloud/guides/permissions), such as `runs:create`. Use a key that holds it, or a full-access key. A key from before the permission list names the old scope, such as `v4:runs:create` ([details](/cloud/guides/permissions#keys-from-before-the-permission-list)). |
 | `403 Custom proxies are an enterprise feature` | Drop `customProxy` to use our residential proxies, or email [sales@browser-use.com](mailto:sales@browser-use.com). |
 | `404` | The ID belongs to another project or another resource type (session, browser, profile, workspace). |
 | `409` | The session is busy with a run, or a workspace file already exists. Read the detail. |
@@ -5996,6 +6630,26 @@ $0.06 per browser-hour billed per minute, $5/GB residential proxy, stealth and C
 
 Closing CDP or the SDK client does not stop a browser. Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}`. A V4 agent browser stays open about 2 minutes after its last run, or for its `keepAlive` (always 2 minutes on free-tier and Zero Data Retention projects). See [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
+## Why am I charged when I bring my own key or proxy?
+
+With your own model key (BYOK), your provider bills the tokens; Browser Use still charges the 0.2x orchestration fee plus browser and network usage. A custom proxy has its own provider charges and does not remove Browser Use browser and network charges. A Claude or ChatGPT subscription is not a provider API key. See [Pricing](/cloud/guides/billing).
+
+## The dashboard works, but my API integration does not
+
+Check the API key's project, the model, profile, proxy settings and API version. A connected integration in the dashboard does not grant every API run access to it: pass the run-level bindings, for example [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
+
+## A checkout secret is refused
+
+The payment field may be inside a provider's iframe. For `domain_not_allowed`, add that provider's hostname to the binding's `allowedDomains` and send it in a follow-up run. For `target_not_editable`, check field focus and readiness. See [Checkout and payment frames](/cloud/guides/secrets#checkout-and-payment-frames).
+
+## Does a new browser get a new IP or skip CAPTCHAs?
+
+No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). For a new IP in a running browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
+
+## How do I get a V4 judge verdict?
+
+Pass `judge: {}` when you create the run, then fetch the run until `judgement` is set; `waitForCompletion` can return before it lands. Example and model options: [Judge](/cloud/agent/structured-output#judge).
+
 ## Playwright, Puppeteer or Selenium?
 
 Playwright and Puppeteer connect to the browser's `cdpUrl`: [Connect](/cloud/browser/quickstart). Selenium's `debugger_address` only takes a local `host:port`, so use Playwright or Puppeteer for a cloud browser.
@@ -6026,7 +6680,13 @@ Wait for the run to finish, then list the files in its workspace. Download links
 
 ## Still stuck?
 
-Coding agents: send the feedback call above with `kind: bug`. Humans: email [contact@browser-use.com](mailto:contact@browser-use.com) with the project ID, the run, session or browser ID, the time and the full error. Never send API keys or passwords.
+Coding agents: send the feedback call above with `kind: bug`. Humans: email [contact@browser-use.com](mailto:contact@browser-use.com); short questions are welcome. These help us trace it:
+
+- API version and endpoint, project ID, and the run, session, browser or workspace IDs.
+- Time with time zone, SDK version, and the full redacted error response.
+- What you expected and what happened. Billing: the payment reference and project. Files: name, size and the operation that failed.
+
+Never send API keys, passwords, card details, proxy credentials, session cookies, or live CDP or live view URLs. A screenshot alone often lacks the ID we need.
 
 ---
 
@@ -6268,7 +6928,7 @@ console.log(run.result?.output);  // final result after iteration
 | `session_settings` | `SessionSettings` | Proxy, profile, browser config. See [Browser settings](/cloud/browser/settings). |
 | `flash_mode` | `bool` | Faster but less careful navigation. |
 | `thinking` | `bool` | Enable legacy agent thinking behavior. This does not set model reasoning depth. |
-| `thinkingLevel` (REST) | `str` | Provider reasoning depth. REST only. |
+| `thinkingLevel` (REST) | `str` | Provider reasoning depth. REST only. See [Thinking levels (V2/V3)](/cloud/legacy/thinking-levels). |
 | `vision` | `bool \| str` | Enable screenshots for the agent. |
 | `highlight_elements` | `bool` | Highlight interactive elements on the page. |
 | `system_prompt_extension` | `str` | Append custom instructions to the system prompt. |
@@ -6276,6 +6936,91 @@ console.log(run.result?.output);  // final result after iteration
 | `skill_ids` | `list[str]` | Skills the agent can use during the task. |
 | `op_vault_id` | `str` | 1Password vault ID for auto-fill credentials and 2FA. |
 | `metadata` | `dict[str, str]` | Custom metadata attached to the task. |
+
+---
+
+# Thinking levels (V2 and V3)
+
+Source: https://docs.browser-use.com/cloud/legacy/thinking-levels
+
+> Legacy reasoning control for API V2 and V3: the thinkingLevel field, which values each model accepts, follow-up rules, provider mappings and errors. V4 uses modelParams.
+
+Legacy V2 and V3 API. On V4, set reasoning with `modelParams`: see [Reasoning effort](/cloud/agent/models#reasoning-effort).
+
+V2 and V3 take one provider-neutral REST field, `thinkingLevel`: `disabled`, `low`, `medium` or `high`. Browser Use validates it, then maps it to the provider's own control. It is optional and nullable; without it the provider defaults apply.
+
+```bash API V3
+curl -X POST https://api.browser-use.com/api/v3/sessions \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task":"Compare three project-management tools","model":"claude-opus-4.7","thinkingLevel":"high"}'
+```
+```bash API V2
+curl -X POST https://api.browser-use.com/api/v2/tasks \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task":"Compare three project-management tools","llm":"browser-use-2.0","thinkingLevel":"high"}'
+```
+
+## V3
+
+Aliases resolve first: `bu-mini` is `gemini-3-flash`, `bu-max` is `claude-sonnet-5`, `bu-ultra` is `claude-opus-4.6`.
+
+| Models | `disabled` | `low` | `medium` | `high` |
+| --- | :---: | :---: | :---: | :---: |
+| `bu-mini`, `gemini-3-flash`, `gemini-3.5-flash` | Yes | Yes | Yes | Yes |
+| `bu-max`, `bu-ultra`, `claude-sonnet-4.6`, `claude-opus-4.6`, `claude-opus-4.7`, `claude-sonnet-5`, `claude-opus-4.8`, `claude-haiku-4.5` | Yes | Yes | Yes | Yes |
+| `gpt-5.2`, `gpt-5.4-mini`, `gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Yes | Yes | Yes | Yes |
+| `gpt-5-mini` | - | Yes | Yes | Yes |
+| `gemini-3-pro`, `gemini-3.1-pro` | - | Yes | - | Yes |
+| `glm-5.2` | Yes | - | - | Yes |
+| `minimax-m3` | - | - | - | - |
+
+Follow-up tasks on an existing V3 session:
+
+- Omit `thinkingLevel` to keep the session's setting.
+- Send a value to change it for this and later follow-ups.
+- Send `null` to clear it and go back to provider defaults.
+
+The value is validated against the session's model, not the request's default model. For models that need a provider key, set `useOwnKey: true`.
+
+## V2
+
+V2 cannot configure GLM thinking and cannot turn on fixed-budget thinking for older Claude 4/4.5 models (they still accept `disabled`). The separate `thinking` boolean controls legacy agent behavior, not reasoning depth. V2 has no per-request BYOK switch.
+
+| Models | `disabled` | `low` | `medium` | `high` |
+| --- | :---: | :---: | :---: | :---: |
+| `browser-use-llm`, `browser-use-2.0`, `gemini-2.5-flash`, `gemini-3-flash-preview`, `gemini-3.5-flash`, `gemini-flash-latest`, `gemini-flash-lite-latest` | Yes | Yes | Yes | Yes |
+| `gemini-2.5-pro` | - | Yes | Yes | Yes |
+| `gemini-3-pro-preview`, `gemini-3.1-pro-preview` | - | Yes | - | Yes |
+| `o3`, `o4-mini` | - | Yes | Yes | Yes |
+| `gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Yes | Yes | Yes | Yes |
+| `claude-sonnet-5`, `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` | Yes | Yes | Yes | Yes |
+| `claude-sonnet-4-20250514`, `claude-sonnet-4-5-20250929`, `claude-opus-4-5-20251101` | Yes | - | - | - |
+| `gpt-4.1`, `gpt-4.1-mini`, `glm-5.2`, `minimax-m3`, `llama-4-maverick-17b-128e-instruct`, `claude-3-7-sonnet-20250219` | - | - | - | - |
+
+## Provider mappings
+
+| Model family | Mapping |
+| --- | --- |
+| Gemini 3 Flash | `disabled` becomes `minimal`; the rest map directly. |
+| Gemini 3.1 Pro | Only `low` and `high`. Gemini 3 Pro names route here. |
+| Gemini 2.5 | Budgets of 0, 1,024, 4,096 and 8,192 tokens. 2.5 Pro cannot use 0. |
+| Claude 4.6+ and Claude 5 | V3 uses adaptive thinking with that effort; V2 sends the effort without replaying thinking blocks. |
+| Older Claude 4/4.5 | Fixed budgets of 1,024, 4,096 and 8,192 tokens (V3 only). |
+| GPT-5.1+ | `disabled` becomes effort `none`; the rest map directly. |
+| Earlier GPT-5, o3, o4 | `low`, `medium`, `high`; no `disabled`. |
+| GLM | `disabled` off, `high` on (V3 only). |
+
+## Errors
+
+An unsupported model and level pair returns 422. The detail names the backend field in snake_case:
+
+```text
+Model "gemini-3.1-pro" (provider "google") does not support thinking_level="medium". Supported values: low, high
+```
+
+Schemas: [V3 create session](/cloud/api-v3/sessions/create-session), [V2 create task](/cloud/api-v2/tasks/create-task).
 
 ---
 

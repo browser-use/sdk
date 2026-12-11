@@ -7,6 +7,7 @@ icon: "shield-check"
 
 A network policy is a reusable allow/block list of domains. Create it once,
 then pass its ID as `networkPolicyId`. The proxy enforces it on every request.
+The SDKs support policies from version 3.13.
 
 ## Create a policy
 
@@ -43,7 +44,8 @@ policy = client.network_policies.create(
 </CodeGroup>
 
 For an allowlist, set `"defaultAction": "block"` and list the permitted domains
-in `allow`.
+in `allow`. `name` is 1 to 100 characters. The response has the policy `id` and
+a `version` that starts at 1 and goes up by 1 with each update.
 
 ## Attach it
 
@@ -64,10 +66,15 @@ curl https://api.browser-use.com/api/v4/runs \
 </CodeGroup>
 
 In the SDKs: `client.browsers.create(network_policy_id=policy.id)` /
-`client.browsers.create({ networkPolicyId: policy.id })`. On the
+`client.browsers.create({ networkPolicyId: policy.id })`; for runs,
+`browser_settings=RunBrowserSettings(networkPolicyId=policy.id)` (Python) /
+`browserSettings: { networkPolicyId: policy.id }`. On the
 [proxy endpoint](/cloud/browser/proxy-endpoint#username), add `-policy-<id>` to
-the username. In an agent session, a follow-up that omits the field keeps the
-policy, and `null` removes it.
+the username. The ID must belong to your project, or the request returns `404`.
+
+In an agent session, a follow-up that omits the field keeps the policy, `null`
+removes it, and a different policy starts a new browser instead of reusing the
+open one.
 
 ## How a policy decides
 
@@ -77,9 +84,23 @@ policy, and `null` removes it.
 - The Browser Use security blocklist always applies first.
 - Blocked requests get `403`, and the page shows a network error.
 
-Entries are bare domains: no URLs, ports, IPs or other wildcards (`422`). Up
-to 10,000 domains per policy and 100 policies per project. `PATCH` replaces
-whole lists and reaches running browsers within seconds. [Permissions](/cloud/guides/permissions):
+Entries are stored lower-case, trimmed, without a trailing dot, in punycode,
+and de-duplicated. URLs, paths, ports, IPs, other wildcards and a domain in both
+`allow` and `block` return `422`. Up to 10,000 domains per policy and 100
+policies per project (`422` over a limit).
+
+## Change or delete a policy
+
+`PATCH /api/v4/network-policies/{id}` changes only the fields you send; a domain
+list replaces the whole list. Running browsers get the change within seconds.
+When it blocks more domains, the proxy closes the browsers' open connections so
+the new rules decide every new connection.
+
+`DELETE /api/v4/network-policies/{id}` returns `204`. Running browsers that used
+it continue with no network policy within seconds; the security blocklist still
+applies.
+
+[Permissions](/cloud/guides/permissions):
 `network-policies:create`, `network-policies:list`, `network-policies:read`,
 `network-policies:update`, `network-policies:delete`. Every endpoint:
 [API reference](/cloud/api-v4/network-policies/create-network-policy).

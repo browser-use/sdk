@@ -62,7 +62,12 @@ curl https://api.browser-use.com/api/v4/runs \
 ```
 </CodeGroup>
 
-Follow-ups inherit the value; `null` restores 120. Kept time bills as browser time but takes no concurrency slot. Free-plan and zero data retention projects always use 120.
+Follow-ups inherit the value; `null` restores 120. V4 takes seconds, not the V2/V3 boolean: `keepAlive: true` returns 422. Kept time bills as browser time but takes no concurrency slot. Free-plan and zero data retention projects always use 120.
+
+- Idle cleanup runs every minute, so a browser stops 2 to 3 minutes after the last run (or after `keepAlive`).
+- A V4 agent browser never outlives its 4-hour hard limit. In the `browser.released` event, `timeout_at` is that limit, not when the browser will stop.
+- A follow-up that reuses the open browser emits `browser.reattached` instead of `browser.ready`.
+- `browserSettings.networkPolicyId` on a follow-up: omit it to keep the session's policy, `null` removes it, a different policy starts a new browser. See [Network policies](/cloud/browser/network-policies).
 
 ## Human in the loop
 
@@ -137,13 +142,13 @@ curl -X POST "https://api.browser-use.com/api/v4/sessions/$SESSION_ID/share" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
-Returns `shareUrl`. Anyone with it sees the session's tasks, results, files and recording, no key needed. Disable it with `PUT /api/v4/sessions/{id}/share` and `{"isActive": false}`. Not available with zero data retention.
+Returns `shareUrl`, `shareToken`, `isActive` and `viewCount`. Anyone with the link sees the session's tasks, results, files and recording, no key needed. Disable it with `PUT /api/v4/sessions/{id}/share` and `{"isActive": false}`; it stops working at once, and enabling it again keeps the same URL. `GET /api/v4/sessions/{id}/share` returns `null` if the session was never shared. Not available with zero data retention.
 
 ## Rename, delete, purge
 
-- **Rename:** `PATCH /api/v4/sessions/{id}` with `{"title": "..."}`.
-- **Delete:** `DELETE /api/v4/sessions/{id}` cancels active work and hides the session. Records are kept for billing.
-- **Purge** (zero data retention projects): `POST /api/v4/sessions/{id}/purge` erases run content, files and recordings. `202` with `Retry-After` means call again later; `204` means done.
+- **Rename:** `PATCH /api/v4/sessions/{id}` with `{"title": "..."}`, up to 255 characters. `null` or a blank title clears it, and the dashboard shows the opening task.
+- **Delete:** `DELETE /api/v4/sessions/{id}` cancels the active run and queued messages, then hides the session; it returns `204`, also when repeated. On `502` or `503` it was not deleted, so retry. Records are kept for billing; delete does not erase data.
+- **Purge** (zero data retention projects): `POST /api/v4/sessions/{id}/purge` erases run content, workspace files, recordings and downloads. `204` means done; `202` with `Retry-After: 60` means active work delays it, so call again. Other projects get `403`. The SDK `sessions.purge` helpers do not report the `202` yet, so use the HTTP call to know when it finished.
 
 See the [sessions API reference](/cloud/api-v4/sessions/get-session).
 

@@ -2,7 +2,7 @@
 title: "Run a browser agent task with the V4 API"
 sidebarTitle: "Run a task"
 description: "Send a task to POST /api/v4/runs and get the result. The agent drives a stealth cloud browser with proxies and CAPTCHA solving included."
-icon: "rocket"
+icon: "bot"
 ---
 
 Send a task, get the result. The agent drives a stealth cloud browser: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers), #1 on [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites).
@@ -11,10 +11,20 @@ Bringing your own agent or Playwright script? Use a [cloud browser](/cloud/brows
 
 Create an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then:
 
-```bash
+<CodeGroup>
+```bash Python
 export BROWSER_USE_API_KEY=your_key
-pip install --upgrade browser-use-sdk   # or: npm install browser-use-sdk@latest
+python3 -m venv .venv && . .venv/bin/activate   # Python 3.10 or newer
+pip install --upgrade browser-use-sdk
+# save the code below as main.py, then: python main.py
 ```
+```bash TypeScript
+export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module          # Node 18 or newer
+npm install browser-use-sdk@latest
+# save the code below as index.ts, then: npx tsx index.ts
+```
+</CodeGroup>
 
 <CodeGroup>
 ```python Python
@@ -25,6 +35,7 @@ with BrowserUse() as client:
     result = client.runs.wait_for_completion(run.id)
     print(result.status.value, result.result or result.error)
     print(result.model, result.total_cost_usd)  # model, LLM cost in USD
+    print(result.session_id)  # for GET /sessions/{id}/cost
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -36,25 +47,31 @@ const run = await client.runs.create({
 const result = await client.runs.waitForCompletion(run.id);
 console.log(result.status, result.result ?? result.error);
 console.log(result.model, result.totalCostUsd); // model, LLM cost in USD
+console.log(result.sessionId); // for GET /sessions/{id}/cost
 ```
 ```bash curl
 API=https://api.browser-use.com/api/v4
 H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-RUN_ID=$(curl -s $API/runs -H "$H" -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}' | jq -r .id)
+RUN=$(curl --fail-with-body -sS $API/runs -H "$H" -H "Content-Type: application/json" \
+  -d '{"task":"Find the top Hacker News story"}')
+RUN_ID=$(echo "$RUN" | jq -r '.id // empty')
+[ -z "$RUN_ID" ] && echo "create failed: $RUN"
 
 # Poll until completed, failed or cancelled
-while :; do
-  STATUS=$(curl -s $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
-  case $STATUS in completed|failed|cancelled) break;; esac
+while [ -n "$RUN_ID" ]; do
+  STATUS=$(curl -sS $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
+  case $STATUS in
+    completed|failed|cancelled) break;;
+    null|"") echo "status check failed"; break;;
+  esac
   sleep 3
 done
 
-curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd}'
+[ -n "$RUN_ID" ] && curl -sS $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd, sessionId}'
 ```
 </CodeGroup>
 
-`totalCostUsd` is the run's LLM cost. The browser stays open about 2 minutes after the run, or for its [`keepAlive`](/cloud/agent/sessions), and bills as browser time. For the full cost (LLM, browser, proxy) call [`GET /sessions/{id}/cost`](/cloud/guides/billing#see-what-a-session-cost).
+`totalCostUsd` is the run's LLM cost. The browser stays open after the run so a follow-up can reuse it: 2 minutes by default, or the session's [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs), and it bills as browser time. Cleanup runs every minute, so expect it to stop 2 to 3 minutes after the run. For the full cost (LLM, browser, proxy) call [`GET /sessions/{sessionId}/cost`](/cloud/guides/billing#see-what-a-session-cost) (`client.sessions.cost(session_id)`); it is final once the browser stops.
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 

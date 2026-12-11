@@ -15,7 +15,7 @@ Read the full response body before you retry or add credits.
 |---|---|
 | `401` | Send the key in `X-Browser-Use-API-Key`, not a `Bearer` header (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). Check it is exported in this shell. |
 | `402` | Out of credits, or `api_key_monthly_spend_limit_reached`. A top-up does not raise a key's cap. See [Pricing](/cloud/guides/billing). |
-| `403` `insufficient_scope` (missing required scope / permission) | The key lacks that [permission](/cloud/guides/permissions), such as `runs:create`. Use a key that holds it, or a full-access key. |
+| `403` `insufficient_scope` (missing required scope / permission) | The key lacks that [permission](/cloud/guides/permissions), such as `runs:create`. Use a key that holds it, or a full-access key. A key from before the permission list names the old scope, such as `v4:runs:create` ([details](/cloud/guides/permissions#keys-from-before-the-permission-list)). |
 | `403 Custom proxies are an enterprise feature` | Drop `customProxy` to use our residential proxies, or email [sales@browser-use.com](mailto:sales@browser-use.com). |
 | `404` | The ID belongs to another project or another resource type (session, browser, profile, workspace). |
 | `409` | The session is busy with a run, or a workspace file already exists. Read the detail. |
@@ -54,6 +54,26 @@ No user data or keys in the message. [More](/cloud/guides/feedback)
 
 Closing CDP or the SDK client does not stop a browser. Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}`. A V4 agent browser stays open about 2 minutes after its last run, or for its `keepAlive` (always 2 minutes on free-tier and Zero Data Retention projects). See [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
+## Why am I charged when I bring my own key or proxy?
+
+With your own model key (BYOK), your provider bills the tokens; Browser Use still charges the 0.2x orchestration fee plus browser and network usage. A custom proxy has its own provider charges and does not remove Browser Use browser and network charges. A Claude or ChatGPT subscription is not a provider API key. See [Pricing](/cloud/guides/billing).
+
+## The dashboard works, but my API integration does not
+
+Check the API key's project, the model, profile, proxy settings and API version. A connected integration in the dashboard does not grant every API run access to it: pass the run-level bindings, for example [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
+
+## A checkout secret is refused
+
+The payment field may be inside a provider's iframe. For `domain_not_allowed`, add that provider's hostname to the binding's `allowedDomains` and send it in a follow-up run. For `target_not_editable`, check field focus and readiness. See [Checkout and payment frames](/cloud/guides/secrets#checkout-and-payment-frames).
+
+## Does a new browser get a new IP or skip CAPTCHAs?
+
+No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). For a new IP in a running browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
+
+## How do I get a V4 judge verdict?
+
+Pass `judge: {}` when you create the run, then fetch the run until `judgement` is set; `waitForCompletion` can return before it lands. Example and model options: [Judge](/cloud/agent/structured-output#judge).
+
 ## Playwright, Puppeteer or Selenium?
 
 Playwright and Puppeteer connect to the browser's `cdpUrl`: [Connect](/cloud/browser/quickstart). Selenium's `debugger_address` only takes a local `host:port`, so use Playwright or Puppeteer for a cloud browser.
@@ -84,4 +104,10 @@ Wait for the run to finish, then list the files in its workspace. Download links
 
 ## Still stuck?
 
-Coding agents: send the feedback call above with `kind: bug`. Humans: email [contact@browser-use.com](mailto:contact@browser-use.com) with the project ID, the run, session or browser ID, the time and the full error. Never send API keys or passwords.
+Coding agents: send the feedback call above with `kind: bug`. Humans: email [contact@browser-use.com](mailto:contact@browser-use.com); short questions are welcome. These help us trace it:
+
+- API version and endpoint, project ID, and the run, session, browser or workspace IDs.
+- Time with time zone, SDK version, and the full redacted error response.
+- What you expected and what happened. Billing: the payment reference and project. Files: name, size and the operation that failed.
+
+Never send API keys, passwords, card details, proxy credentials, session cookies, or live CDP or live view URLs. A screenshot alone often lacks the ID we need.

@@ -39,9 +39,28 @@ const session = await client.browsers.create({ proxyCountryCode: "de" });
 ```
 </CodeGroup>
 
-Pass `null` instead for staging or internal sites that need no proxy. In an
-agent run, the same field is `browserSettings.proxyCountryCode`; `bu-ultrafast`
-and `bu-fast` agent sessions default to no proxy.
+Pass `null` instead for staging or internal sites that need no proxy. `cn`
+returns `422`. In an agent run, the same field is
+`browserSettings.proxyCountryCode`; `bu-ultrafast` and `bu-fast` agent
+sessions default to no proxy.
+
+<CodeGroup>
+```python Python (agent run)
+run = client.runs.create(
+    "Get the iPhone 16 price on amazon.de",
+    browser_settings={"proxyCountryCode": "de"},
+)
+```
+```typescript TypeScript (agent run)
+const run = await client.runs.create({
+  task: "Get the iPhone 16 price on amazon.de",
+  browserSettings: { proxyCountryCode: "de" },
+});
+```
+</CodeGroup>
+
+The TypeScript SDK type requires `proxyCountryCode` whenever `browserSettings`
+is present: send `"us"` to keep the default or `null` for no proxy.
 
 ## Change the proxy of a running browser
 
@@ -65,18 +84,36 @@ curl -X PATCH https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/proxy \
 # {"mode": "managed", "country": "us", "exitIp": "203.0.113.7"}
 ```
 
-An agent on the CDP connection can do the same without your API key. Params:
-`rotate`, `country` or `mode` (`managed` or `direct`).
+An agent on the CDP connection can do the same with the `BrowserUse.setProxy`
+command, without your API key (the CDP connection is the credential). Params:
+`rotate`, `country` and/or `mode` (`managed` or `direct`); send at least one.
 
+<CodeGroup>
 ```python Playwright (Python)
 cdp = browser.new_browser_cdp_session()
 print(cdp.send("BrowserUse.setProxy", {"rotate": True}))
 ```
+```typescript Playwright (TS)
+const cdp = await browser.newBrowserCDPSession();
+// The Playwright types do not know this command.
+console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any));
+```
+```typescript Puppeteer
+const cdp = await browser.target().createCDPSession();
+console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any));
+```
+```python cdp-use
+# cdp-use needs the browser's WebSocket URL: GET {cdpUrl}/json/version
+async with CDPClient(version["webSocketDebuggerUrl"]) as cdp:
+    print(await cdp.send_raw("BrowserUse.setProxy", {"rotate": True}))
+```
+</CodeGroup>
 
 - A browser without a proxy needs `"mode": "managed"` before `rotate` or `country`.
 - One change at a time: a second one returns `409` until the first ends.
-- `409` also means the browser is stopped or belongs to an agent run.
-- Over CDP, custom proxies are refused. Use the API.
+- `409` also means the browser is stopped, belongs to an agent run, or (custom mode only) has the agentic autofill extension.
+- Over CDP, an unknown mode or country returns error `-32602`; a change the browser refuses returns `-32000` with the reason. The result has the same fields as the API; `exitIp` is `null` when the IP lookup fails.
+- Over CDP, custom proxies and `target` are refused, and a browser on a custom proxy refuses the command. Use the API.
 
 Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
 
@@ -85,6 +122,10 @@ Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
 Bring your own proxy with `customProxy` (top level on `POST /api/v4/browsers`,
 `browserSettings.customProxy` on a run). It overrides `proxyCountryCode`. This
 is an enterprise feature: [sales@browser-use.com](mailto:sales@browser-use.com).
+Projects created before 13 November 2026, and new projects of accounts that
+existed before then, keep access. Others get `403` "Custom proxies are an
+enterprise feature. Contact sales@browser-use.com to enable them for this
+project."
 
 ```bash
 curl https://api.browser-use.com/api/v4/browsers \
@@ -96,17 +137,22 @@ curl https://api.browser-use.com/api/v4/browsers \
 
 | Field | Notes |
 | --- | --- |
-| `host`, `port` | Required. |
-| `username`, `password` | Both or neither. |
+| `host`, `port` | Required. Host up to 255 characters. |
+| `username`, `password` | Both or neither. Up to 2048 and 8192 characters. |
 | `protocol` | `"http"` or `"https"`. Default: `https` on port 443, else `http`. |
-| `caBundle` / `caBundleUrl` | Extra PEM CAs to trust, for proxies that decrypt traffic (card vaults). One or the other. |
-| `ignoreCertErrors` | Turns off certificate checks for all sites. Prefer `caBundle`. |
+| `caBundle` / `caBundleUrl` | Extra PEM CAs to trust, for proxies that decrypt traffic (card vaults). One or the other. `caBundle` up to 16384 bytes; `caBundleUrl` an `https` URL up to 2048 characters. |
+| `ignoreCertErrors` | Turns off certificate checks for all sites. Prefer `caBundle`. Only when the browser starts, not in a `PATCH`. |
+
+- `customProxy` is never stored or inherited: send it again on each run, including follow-ups that start a new browser.
+- Responses never include the password, `caBundle` or `caBundleUrl`.
+- Switch a running browser to it with `PATCH .../proxy` and `{"mode": "custom", "customProxy": {...}}`, for example a card-vault proxy at the payment step, then back with `{"mode": "managed", "country": "us"}`. A browser on a custom proxy needs `mode` in each change (else `409`); custom mode rejects `country`, `target` and `rotate` (`422`). A change with a new CA takes about 5 seconds. `exitIp` is `null` for custom proxies.
 
 ### Fixed exit IP addresses
 
 If your proxy only accepts known IPs, ask [support@browser-use.com](mailto:support@browser-use.com)
-to enable fixed exit IPs for your project. Managed residential IPs are never
-static, so do not allowlist them.
+to enable fixed exit IPs for your project; we send you the addresses to allow.
+The proxy host must resolve to an IPv4 address. Managed residential IPs are
+never static, so do not allowlist them.
 
 ## Blocked anyway? Tell us
 

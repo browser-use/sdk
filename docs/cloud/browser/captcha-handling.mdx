@@ -20,10 +20,17 @@ Stop driving the page and wait about 10 seconds. Do not refresh, click the
 challenge or replace the browser. To know exactly when it is done, listen for
 `BrowserUse.captchaSolverFinished` (below).
 
+Solving is not guaranteed. If the challenge stays, open the
+[live view](/cloud/browser/live-preview) and let a person solve it. If the whole
+site blocks the browser instead of showing a challenge, try another
+[proxy country](/cloud/browser/proxies).
+
 ## Turn the solver off
 
-Set `"solveCaptchas": false` on `POST /api/v4/browsers`, or switch it while the
-browser runs (including a V4 run's browser) with these CDP commands.
+Set `"solveCaptchas": false` on `POST /api/v4/browsers` (or in a V4 run's
+`browserSettings`). Every EU project can use it; some US projects get `422` for
+this field, so switch it with the CDP commands below instead. They work while
+the browser runs (including a V4 run's browser).
 They apply to every tab and need no API key.
 
 | Command | Params | Result |
@@ -54,9 +61,96 @@ session.connection()!.on("BrowserUse.captchaSolverFinished", (params: any) => {
 });
 ```
 
+A started event without a matching finished event for the same `targetId`
+means the solver is still working.
+
 The events carry no `sessionId`, so a Playwright `CDPSession` does not receive
 them. With Playwright, open a second WebSocket to the `cdpUrl` (with `wss://` in
 place of `https://`) and read them there.
+
+### Wait for the solver with Playwright
+
+This example needs a browser that you created with `"solveCaptchas": false`, its `cdpUrl` in `BROWSER_USE_CDP_URL` ([curl tab](/cloud/browser/quickstart#launch-and-connect)), and for Python `pip install websockets playwright`.
+It turns the solver on after one page loads, and waits for the result of that
+tab:
+
+<CodeGroup>
+```python Python
+import asyncio, json, os
+import websockets
+from playwright.async_api import async_playwright
+
+CDP_URL = os.environ["BROWSER_USE_CDP_URL"]
+
+async def wait_for_result(events, target_id):
+    async for raw in events:
+        event = json.loads(raw)
+        if (
+            event.get("method") == "BrowserUse.captchaSolverFinished"
+            and event["params"]["targetId"] == target_id
+        ):
+            return event["params"]
+    raise ConnectionError("the event WebSocket closed")
+
+async def main():
+    ws_url = CDP_URL.replace("https://", "wss://", 1)
+    async with websockets.connect(ws_url) as events, async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(CDP_URL)
+        page = browser.contexts[0].pages[0]
+        cdp = await browser.new_browser_cdp_session()
+        tab = await page.context.new_cdp_session(page)
+        target_id = (await tab.send("Target.getTargetInfo"))["targetInfo"]["targetId"]
+
+        await page.goto("https://www.google.com/recaptcha/api2/demo")
+        await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": True})
+        try:
+            result = await asyncio.wait_for(wait_for_result(events, target_id), 120)
+            print("solved:", result["success"])
+        finally:
+            await cdp.send("BrowserUse.setCaptchaSolverEnabled", {"enabled": False})
+
+asyncio.run(main())
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const cdpUrl = process.env.BROWSER_USE_CDP_URL!;
+
+const browser = await chromium.connectOverCDP(cdpUrl);
+const page = browser.contexts()[0].pages()[0];
+const cdp = await browser.newBrowserCDPSession();
+const tab = await page.context().newCDPSession(page);
+const { targetInfo } = await tab.send("Target.getTargetInfo");
+
+const events = new WebSocket(cdpUrl.replace("https://", "wss://"));
+const finished = new Promise<{ success: boolean }>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("no CAPTCHA result")), 120_000);
+  events.addEventListener("message", ({ data }) => {
+    const event = JSON.parse(data);
+    if (event.method !== "BrowserUse.captchaSolverFinished") return;
+    if (event.params.targetId !== targetInfo.targetId) return;
+    clearTimeout(timer);
+    resolve(event.params);
+  });
+});
+await new Promise((resolve) => events.addEventListener("open", resolve));
+
+await page.goto("https://www.google.com/recaptcha/api2/demo");
+await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: true });
+
+try {
+  console.log("solved:", (await finished).success);
+} finally {
+  await cdp.send("BrowserUse.setCaptchaSolverEnabled" as any, { enabled: false });
+  events.close();
+  await browser.close();
+}
+```
+</CodeGroup>
+
+The example only disconnects from the browser. [Stop the
+browser](/cloud/api-v4/browsers/update-browser-session) when you finish.
+
 
 ## Blocked anyway? Tell us
 

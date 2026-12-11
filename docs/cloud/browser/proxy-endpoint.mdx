@@ -34,9 +34,31 @@ Start with `user`, then add parameters in any order, each once.
 | `policy` | A [network policy](/cloud/browser/network-policies) ID from your project. | No policy. |
 
 Sticky sessions are best effort: a residential IP can go offline mid-session.
-Do not use these IPs for allowlisting.
+Do not use these IPs for allowlisting. Session IDs are scoped to your project
+(another project's `job42` is a different session), and keep one country per
+session. Some countries have few residential IPs; then requests fail with `502`
+`upstream`.
+
+Usernames rejected with `407` `bad_params`: an unknown or repeated parameter, a
+country not on the ISO list, a session ID over 36 characters or with other
+characters or `--`, a session ID containing `country`, `session` or `policy`
+between hyphens (such as `job-session-1`), or a policy ID that is not a UUID.
+
+With `-policy-<id>`, if the proxy cannot load the policy it refuses with `503`
+`policy_unavailable` rather than sending the request unfiltered. If the policy
+is deleted, requests naming it continue without a policy within seconds; the
+security blocklist always applies.
+
+## Billing
+
+Traffic bills per GB to the key's project and counts toward the key's monthly
+spend limit. The proxy checks the key, balance and spend limit when a
+connection opens; connections already open keep running, and billing, until
+they close.
 
 ## Python
+
+HTTPS proxies need `urllib3` 1.26 or later, which current `requests` installs.
 
 ```python
 import os, requests
@@ -44,6 +66,43 @@ import os, requests
 proxy = f"https://user-country-de:{os.environ['BROWSER_USE_API_KEY']}@proxy.browser-use.com:443"
 print(requests.get("https://api.ipify.org", proxies={"http": proxy, "https": proxy}, timeout=30).text)
 ```
+
+## Playwright (your own browser)
+
+Pass the proxy at launch; every page of that browser uses it.
+
+<CodeGroup>
+```python Python
+import os
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(proxy={
+        "server": "https://proxy.browser-use.com:443",
+        "username": "user-country-de-session-job42",
+        "password": os.environ["BROWSER_USE_API_KEY"],
+    })
+    page = browser.new_page()
+    page.goto("https://api.ipify.org")
+    print(page.text_content("body"))
+    browser.close()
+```
+```typescript TypeScript
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({
+  proxy: {
+    server: "https://proxy.browser-use.com:443",
+    username: "user-country-de-session-job42",
+    password: process.env.BROWSER_USE_API_KEY!,
+  },
+});
+const page = await browser.newPage();
+await page.goto("https://api.ipify.org");
+console.log(await page.textContent("body"));
+await browser.close();
+```
+</CodeGroup>
 
 For a full stealth browser instead of a raw proxy, use a [cloud browser](/cloud/browser/quickstart).
 
@@ -58,8 +117,10 @@ The reason is in the `X-Proxy-Error` header and at the end of the status line.
 | 407 | `invalid_api_key`, `key_not_allowed` | Unknown key, or key lacks `proxy:use`. |
 | 402 | `no_balance`, `spend_limit` | No credits, or the key hit its monthly spend limit. |
 | 403 | `blocked`, `policy_not_found` | Blocked by the policy or security blocklist, or policy not in your project. |
+| 403 | `invalid_project` | The key's project was not found. |
 | 400 | `use_connect` | Use `CONNECT` for HTTPS targets. |
 | 502 | `upstream`, `connection` | Could not reach the site. Retry; if it persists, try another country. |
+| 502 | (none) | A plain HTTP request was lost on the way to or from the site (or the site sent it). Retry. |
 | 523 | `dns` | The domain did not resolve. |
 | 503 | `auth_unavailable`, `policy_unavailable` | Temporary problem on our side. Retry. |
 

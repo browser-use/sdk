@@ -5,18 +5,9 @@ description: "Launch a stealth cloud browser in one curl, connect Playwright ove
 icon: "rocket"
 ---
 
-import StealthProof from '/snippets/stealth-proof.mdx';
+import StealthLine from '/snippets/stealth-line.mdx';
 
-<StealthProof />
-
-<picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-light-mobile.svg" />
-  <img src="/cloud/images/quickstart-two-paths-light.svg" alt="Your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl, or sends a task to POST /api/v4/runs and the V4 agent drives the cloud browser and returns the result." noZoom />
-</picture>
-<picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-dark-mobile.svg" />
-  <img src="/cloud/images/quickstart-two-paths-dark.svg" alt="Your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl, or sends a task to POST /api/v4/runs and the V4 agent drives the cloud browser and returns the result." noZoom />
-</picture>
+<StealthLine />
 
 ## Launch a browser
 
@@ -26,25 +17,40 @@ Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and 
 export BROWSER_USE_API_KEY=your_key
 ```
 
-Create a browser. Open its `liveUrl` to watch it; connect your code to its `cdpUrl`.
+Create a browser that stops itself after 5 minutes. Open the printed `liveUrl` to watch it; connect your code to its `cdpUrl`.
 
 ```bash
-curl -s https://api.browser-use.com/api/v4/browsers \
+BROWSER=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"timeout": 5}' | jq '{id, liveUrl, cdpUrl}'
+  -d '{"timeout": 5}')
+echo "$BROWSER" | jq 'if .id then {id, liveUrl, cdpUrl} else . end'
+BROWSER_ID=$(echo "$BROWSER" | jq -r .id)
+```
+
+A `401` means the key is wrong or not exported in this shell. Closing CDP does not stop the browser, and it bills until it stops. Stop it when you are done:
+
+```bash
+curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}' | jq 'if .id then {id, status, browserCost} else . end'
 ```
 
 ## Connect Playwright
 
+This creates its own browser and stops it in `finally`. Python needs 3.10 or newer; the TypeScript runs as an ES module.
+
 <CodeGroup>
 ```python Python
+# python3 -m venv .venv && . .venv/bin/activate
 # pip install --upgrade browser-use-sdk playwright
+# save as main.py, then: python main.py
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create()
+    session = client.browsers.create(timeout=10)  # minutes, stops itself after
     try:
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
@@ -56,12 +62,14 @@ with BrowserUse() as client:
         client.browsers.stop(session.id)
 ```
 ```typescript TypeScript
+// npm init -y && npm pkg set type=module
 // npm install browser-use-sdk@latest playwright-core
+// save as index.ts, then: npx tsx index.ts
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create();
+const session = await client.browsers.create({ timeout: 10 }); // minutes, stops itself after
 try {
   const browser = await chromium.connectOverCDP(session.cdpUrl!);
   const context = browser.contexts()[0];
@@ -75,16 +83,16 @@ try {
 ```
 </CodeGroup>
 
-Closing CDP does not stop the browser, and it bills until it stops. Stop it yourself:
-
-```bash
-curl -s -X PATCH https://api.browser-use.com/api/v4/browsers/BROWSER_ID \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
-```
-
 ## Pick a path
+
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-light-mobile.svg" />
+  <img src="/cloud/images/quickstart-two-paths-light.svg" alt="Your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl, or sends a task to POST /api/v4/runs and the V4 agent drives the cloud browser and returns the result." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-dark-mobile.svg" />
+  <img src="/cloud/images/quickstart-two-paths-dark.svg" alt="Your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl, or sends a task to POST /api/v4/runs and the V4 agent drives the cloud browser and returns the result." noZoom />
+</picture>
 
 | Path | What you do | Start |
 |---|---|---|

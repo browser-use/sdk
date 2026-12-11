@@ -21,8 +21,11 @@ Your limit grows with the total you have paid into the project:
 
 Need more? Enterprise runs 10,000+ browsers at once: [sales@browser-use.com](mailto:sales@browser-use.com).
 
-- A higher limit you already have is never lowered.
+- A higher limit you already have is never lowered, including legacy-plan allowances.
+- Tiers follow cumulative payments, not wallet credits: a top-up raises the limit only when your total paid crosses a threshold, so a small first top-up does not grant 50.
 - Refunds and signup credits do not count as payments.
+- Some legacy or externally billed projects follow a different path. Trust `concurrentSessionLimit` below, and ask support with your project ID before buying credits only for concurrency.
+- Stored profiles have their own count limit (`Profile limit reached`). A top-up does not raise it, nor a key's monthly spend cap.
 - All keys in a project share its limit. More keys do not add slots.
 - A standalone browser holds a slot until it stops. A V4 agent session holds one only while a run is queued or running.
 
@@ -56,7 +59,9 @@ HTTP requests have their own budget, separate from browser slots. Either can ret
 
 A project with 500 concurrent browsers gets 1,000 status polls and 100 general requests per second. All keys in a project share the budget.
 
-The limiter counts in five-second windows, so `X-RateLimit-Limit: 125` means 125 requests per window (25 per second). A separate per-IP edge limit (about 1,000 requests per second) applies to everyone behind the same public IP.
+The limiter counts in five-second windows, so `X-RateLimit-Limit: 125` means 125 requests per window (25 per second). `X-RateLimit-Remaining` is what is left in the window and `X-RateLimit-Reset` is relative seconds, not a Unix time. A project throttle sends `limit_rps` and `retry_after_seconds` in the body and normally `Retry-After: 5`.
+
+A separate per-IP edge limit applies to everyone behind the same public IP (NAT, proxies): about 1,000 requests per second for general traffic and 2,500 for status reads, measured over 300 seconds. An edge throttle sends `Retry-After: 300` without `limit_rps`, so a five-second retry loop is wrong there.
 
 Need only the final result? Poll status, the cheap bucket:
 
@@ -69,7 +74,9 @@ const result = await client.runs.waitForCompletion(runId);
 ```
 </CodeGroup>
 
-Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out.
+The SDK wait helpers poll every 2 seconds and give up after 4 hours. Giving up raises locally; it does not cancel the run, so check or cancel it before submitting a replacement.
+
+Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out. For example, 50 runs polled every second is 50 requests per second, over the general budget before any creates; every 5 seconds is about 10. When you back off after a `429`, keep the event cursor and resume from it.
 
 ## Errors
 
@@ -82,7 +89,7 @@ Reading events for many runs? Poll each every 5 seconds, not every second, and s
 | `409`, active-run message | The session is busy with a run | Wait, queue the follow-up, or interrupt. See [Sessions](/cloud/agent/sessions). |
 | `402` | Out of credits or a key's spend cap | See [Pricing](/cloud/guides/billing). |
 
-The SDKs retry `429` up to three times and honor a `Retry-After` of up to 10 seconds. Keep your own scheduler for sustained load, and never resubmit a billable run whose first attempt might have gone through.
+The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three times (about 1, 2 and 4 seconds plus jitter). They honor an integer `Retry-After` up to 10 seconds; a longer one raises at once with `retry_after` (Python) / `retryAfter` (TS) set. From 3.12.1, GET requests also retry network failures (refused or reset connections, connect timeouts); other methods never do, because the write may have landed. Keep your own scheduler for sustained load, and never resubmit a billable run whose first attempt might have gone through.
 
 ## Batch pattern
 
@@ -93,3 +100,5 @@ The SDKs retry `429` up to three times and honor a `Retry-After` of up to 10 sec
 5. Stop every browser you created when its job ends.
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
+
+Asking support about limits? Send the UTC time window, endpoint, status code, redacted response body and headers, project ID, SDK version, run, session or browser IDs, and your rough request rate. Never send API keys or passwords.

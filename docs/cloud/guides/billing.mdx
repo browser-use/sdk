@@ -9,7 +9,7 @@ Pay as you go. No subscription, no stealth tier.
 
 | What | Price |
 |---|---|
-| Cloud browser | **\$0.06 per browser-hour**, billed per minute (1-minute minimum) |
+| Cloud browser | **\$0.06 per browser-hour**, billed per minute (1-minute minimum). Older plans keep their own browser rate. |
 | Residential proxy traffic | **\$5/GB** |
 | Proxy off or your own proxy ([enterprise](mailto:sales@browser-use.com)) | \$0.20/GB |
 | Stealth and CAPTCHA solving | Included |
@@ -29,9 +29,13 @@ curl -s https://api.browser-use.com/api/v2/billing/account \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
-Compare `projectId` with the project selected in the dashboard, and read `totalCreditsBalanceUsd`. A `null` `planInfo` is normal on pay as you go.
+Compare `projectId` with the project selected in the dashboard, and read `totalCreditsBalanceUsd`. A `null` `planInfo` is normal on pay as you go. A payment went through but credits look missing? Check the project first, then send support the project ID, payment time, amount and invoice reference (never card details or keys).
 
-**Auto recharge** buys the recharge amount when the balance falls below the threshold. A \$10 threshold with a \$50 amount buys \$50 at \$10. Turning it on below the threshold charges at once.
+**Legacy plans.** Included credits on a legacy monthly plan follow its billing cycle and do not roll over. To cancel a legacy subscription, use **Cancel subscription** below Billing History; access lasts until the period ends. Pay-as-you-go projects have nothing to cancel; to stop automatic purchases, turn off auto recharge.
+
+**BYOK** needs a credit top-up before the dashboard lets you add a key. It takes a provider API key: a Claude or ChatGPT consumer subscription is not one. Keep both accounts funded.
+
+**Auto recharge** buys the recharge amount when the balance falls below the threshold. A \$10 threshold with a \$50 amount buys \$50 at \$10. Turning it on below the threshold charges at once. It needs a saved payment method: make one manual purchase first if the setting is missing.
 
 ## A browser bills until it stops
 
@@ -59,7 +63,7 @@ It returns `llmCostUsd`, `searchCostUsd`, `browserCostUsd`, `proxyCostUsd`, `pro
 
 ## Out of credits (402)
 
-Creating a run or browser without credit returns `402`. A run that drains the balance mid-way ends `failed` with an error starting `Out of credits. Buy credits:`. Top up and start a new run; the old one does not resume. Projects with auto recharge on are not stopped this way.
+Creating a run or browser without credit returns `402`. A run that drains the balance mid-way ends `failed` with an error starting `Out of credits. Buy credits:`. Top up and start a new run; the old one does not resume. Runs on your own model key (BYOK), free-tier runs and projects with auto recharge on are not stopped this way. With auto recharge on, the stop is skipped even when the recharge fails, so a failed recharge does not top up the balance: check payment history.
 
 ## API key monthly spending caps
 
@@ -76,6 +80,6 @@ A key, restricted key or OAuth client can have a monthly USD cap (UTC month), se
 }
 ```
 
-Adding credits does not raise a cap. Caps are soft: work already running can finish above them.
+Adding credits does not raise a cap. Caps are soft: work already running can finish above them. The cap belongs to the credential, so a key rotation keeps the month's count, and every token of an OAuth client shares it. Each refused request writes the audit event `limit.reached` with reason `monthly_spend`.
 
-Concurrency grows with what you have paid: [Concurrency and limits](/cloud/guides/concurrency).
+Concurrency grows with what you have paid, not with the credits left in the wallet: [Concurrency and limits](/cloud/guides/concurrency).
