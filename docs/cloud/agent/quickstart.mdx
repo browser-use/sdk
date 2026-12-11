@@ -23,7 +23,8 @@ from browser_use_sdk.v4 import BrowserUse
 with BrowserUse() as client:
     run = client.runs.create("Find the top Hacker News story")
     result = client.runs.wait_for_completion(run.id)
-    print(result.result)
+    print(result.status.value, result.result or result.error)
+    print(result.model, result.total_cost_usd)  # model, LLM cost in USD
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -33,15 +34,27 @@ const run = await client.runs.create({
   task: "Find the top Hacker News story",
 });
 const result = await client.runs.waitForCompletion(run.id);
-console.log(result.result);
+console.log(result.status, result.result ?? result.error);
+console.log(result.model, result.totalCostUsd); // model, LLM cost in USD
 ```
 ```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}'
+API=https://api.browser-use.com/api/v4
+H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+RUN_ID=$(curl -s $API/runs -H "$H" -H "Content-Type: application/json" \
+  -d '{"task":"Find the top Hacker News story"}' | jq -r .id)
+
+# Poll until completed, failed or cancelled
+while :; do
+  STATUS=$(curl -s $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
+  case $STATUS in completed|failed|cancelled) break;; esac
+  sleep 3
+done
+
+curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd}'
 ```
 </CodeGroup>
+
+`totalCostUsd` is the run's LLM cost. The browser stays open about 2 minutes after the run, or for its [`keepAlive`](/cloud/agent/sessions), and bills as browser time. For the full cost (LLM, browser, proxy) call [`GET /sessions/{id}/cost`](/cloud/guides/billing#see-what-a-session-cost).
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 

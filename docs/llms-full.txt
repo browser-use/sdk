@@ -141,18 +141,18 @@ To drive it from code, connect Playwright or Puppeteer to its `cdpUrl`: [Connect
 ## What is inside
 
 - **Hardened Chromium fork.** Stealth is on by default, with no setting to turn on.
-- **A realistic fingerprint per browser.** A [profile](/cloud/browser/sticky-identity) keeps the same fingerprint and exit IP across browsers.
-- **Residential proxies by country**, on by default. See [Proxies](/cloud/browser/proxies).
+- **A realistic fingerprint per browser.** A [profile](/cloud/browser/sticky-identity) keeps the same fingerprint across browsers, and usually the same exit IP with the same `proxyCountryCode`.
+- **Residential proxies by country**, on by default (V4 runs on `bu-ultrafast` and `bu-fast` start without one). See [Proxies](/cloud/browser/proxies).
 - **CAPTCHA solving**, on by default. See [CAPTCHA solving](/cloud/browser/captcha-handling).
 - **No stealth tier or upsell.** Every browser gets all of it at $0.06 per browser-hour.
 
 ## Trust
 
-SOC 2 Type II and a free, self-serve HIPAA BAA. See [Security](/cloud/security-compliance).
+SOC 2 Type II and a free, self-serve HIPAA BAA (US region). See [Security](/cloud/security-compliance).
 
 ## Window resizing
 
-The window size is fixed by default, because resizing is detectable. Set `allowResizing: true` when you create a browser (or `browserSettings.allowResizing` on a V4 run) to let your code resize it over CDP.
+The window size is fixed by default, because resizing is detectable. Set `allowResizing: true` when you create a browser (or `browserSettings.allowResizing` on a V4 run that starts a new browser) to let your code resize it over CDP.
 
 ## Blocked anyway? Tell us
 
@@ -188,10 +188,11 @@ Every page is also plain Markdown: add `.md` to its URL. [llms-full.txt](https:/
 Building on Browser Use Cloud:
 - Read https://docs.browser-use.com/llms.txt and the linked .md pages. Use API V4 only.
 - Browser: POST https://api.browser-use.com/api/v4/browsers, then connect Playwright,
-  Puppeteer or browser-use to the returned cdpUrl over CDP.
+  Puppeteer or browser-use to the returned cdpUrl over CDP. Restricted keys and OAuth
+  clients get cdpUrl null: POST /browsers/{id}/access-tokens, then use its token and cdpBaseUrl.
 - Agent: POST https://api.browser-use.com/api/v4/runs with {"task": "..."}.
 - Auth: API key: header X-Browser-Use-API-Key: $BROWSER_USE_API_KEY (no Bearer prefix)
-  (OAuth clients: Authorization: Bearer <access token>; a 401 with invalid_token means it expired, get a new one).
+  (OAuth clients: Authorization: Bearer <access token>; a 401 with invalid_token: get a new token; invalid_client then means the client or its key ended).
 - Always stop browsers: PATCH /api/v4/browsers/{id} {"action":"stop"}.
   Closing CDP does not stop a browser, and it bills until it stops.
 - When the integration runs or fails, send one report (no key needed, no user data or keys).
@@ -461,8 +462,8 @@ challenge or replace the browser. To know exactly when it is done, listen for
 
 ## Turn the solver off
 
-Set `"solveCaptchas": false` on `POST /api/v4/browsers` (or in a run's
-`browserSettings`), or switch it while the browser runs with these CDP commands.
+Set `"solveCaptchas": false` on `POST /api/v4/browsers`, or switch it while the
+browser runs (including a V4 run's browser) with these CDP commands.
 They apply to every tab and need no API key.
 
 | Command | Params | Result |
@@ -519,7 +520,8 @@ Source: https://docs.browser-use.com/cloud/browser/proxies
 
 Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 Every browser goes out through a US residential proxy by default, so sites see
-a real local user, not a datacenter.
+a real local user, not a datacenter. V4 runs on `bu-ultrafast` and `bu-fast`
+start without a proxy unless you set `browserSettings.proxyCountryCode`.
 
 | | |
 | --- | --- |
@@ -758,7 +760,7 @@ The first browser on a new profile picks a realistic fingerprint (user agent,
 `navigator` hardware, screen, GPU and WebGL, media devices) and saves it. Every
 later browser loads it. You cannot read or set it.
 
-Browsers on the same profile and the same `proxyCountryCode` share one residential
+Browsers on the same profile and the same managed `proxyCountryCode` share one residential
 proxy session, so they usually get the same exit IP, also when they run in
 parallel. Timezone and language follow the exit IP and country.
 
@@ -777,7 +779,7 @@ curl -fsSL https://browser-use.com/profile.sh | sh
 ```
 
 Pick the accounts to sync, then use the returned profile ID. Re-sync when a
-site's login expires. Running browsers keep their old state, so start a new one.
+site's login expires or asks you to verify again. Running browsers keep their old state, so start a new one.
 
 ## Two-factor logins
 
@@ -822,7 +824,7 @@ Source: https://docs.browser-use.com/cloud/browser/live-preview
 
 > Embed a cloud browser's liveUrl in an iframe, make it read-only, and record the session to video. Works for browsers and agent runs.
 
-Every browser returns a `liveUrl` when you create it. Open it to watch and
+Every browser returns a `liveUrl` when you create it (a restricted key asks for a [live link](/cloud/guides/restricted-api-keys#live-view) instead). Open it to watch and
 control the browser, or embed it in your app.
 
 ```html
@@ -840,7 +842,7 @@ Add query parameters to the `liveUrl`:
 | --- | --- |
 | `readOnly=true` | Blocks page input and browser controls. People can only watch. |
 | `ui=false` | Hides tabs and toolbar. Does not block input. |
-| `fit=1` | Resizes the remote browser to the embed, for a phone-width view. Needs `allowResizing: true` at create time. |
+| `fit=1` | Resizes the remote browser to the embed, for a phone-width view. Needs `allowResizing: true` at create time (`browserSettings.allowResizing` on a V4 run). |
 
 ```javascript
 const url = new URL(liveUrl);
@@ -1085,7 +1087,7 @@ A normal [secret binding](/cloud/guides/secrets) keeps the value out of the task
 
 ## Try it
 
-Start a browser with an inline secret. The example logs in to a public test site (user `tomsmith`, password `SuperSecretPassword!`) that posts its form to `/authenticate`:
+Start a browser with an inline secret for a public test site's login (user `tomsmith`, password `SuperSecretPassword!`), which posts its form to `/authenticate`. The example prints the token, then stops the browser:
 
 ```bash
 BROWSER=$(curl -s https://api.browser-use.com/api/v4/browsers \
@@ -1457,7 +1459,7 @@ second = run(
         ),
     }
 )
-print(second["status"], second["result"])
+print(second["status"], second["result"] or second["error"])
 ```
 ```typescript TypeScript
 const SITE = "the-internet.herokuapp.com";
@@ -1534,7 +1536,7 @@ const second = await run({
     "and the secret with the alias `password` into the password field. " +
     "Click Login. Answer with the message that the page shows.",
 });
-console.log(second.status, second.result);
+console.log(second.status, second.result ?? second.error);
 ```
 
 ```text
@@ -1621,7 +1623,7 @@ while True:
     if result["status"] in ("completed", "failed", "cancelled"):
         break
     time.sleep(5)
-print(result["status"], result["result"])
+print(result["status"], result["result"] or result["error"])
 ```
 ```typescript TypeScript
 const SITE = "the-internet.herokuapp.com";
@@ -1669,7 +1671,7 @@ while (!["completed", "failed", "cancelled"].includes(result.status)) {
   await new Promise((resolve) => setTimeout(resolve, 5000));
   result = await api("GET", `/runs/${created.id}`);
 }
-console.log(result.status, result.result);
+console.log(result.status, result.result ?? result.error);
 ```
 
 ```text
@@ -2131,7 +2133,8 @@ from browser_use_sdk.v4 import BrowserUse
 with BrowserUse() as client:
     run = client.runs.create("Find the top Hacker News story")
     result = client.runs.wait_for_completion(run.id)
-    print(result.result)
+    print(result.status.value, result.result or result.error)
+    print(result.model, result.total_cost_usd)  # model, LLM cost in USD
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -2141,14 +2144,26 @@ const run = await client.runs.create({
   task: "Find the top Hacker News story",
 });
 const result = await client.runs.waitForCompletion(run.id);
-console.log(result.result);
+console.log(result.status, result.result ?? result.error);
+console.log(result.model, result.totalCostUsd); // model, LLM cost in USD
 ```
 ```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}'
+API=https://api.browser-use.com/api/v4
+H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+RUN_ID=$(curl -s $API/runs -H "$H" -H "Content-Type: application/json" \
+  -d '{"task":"Find the top Hacker News story"}' | jq -r .id)
+
+# Poll until completed, failed or cancelled
+while :; do
+  STATUS=$(curl -s $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
+  case $STATUS in completed|failed|cancelled) break;; esac
+  sleep 3
+done
+
+curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd}'
 ```
+
+`totalCostUsd` is the run's LLM cost. The browser stays open about 2 minutes after the run, or for its [`keepAlive`](/cloud/agent/sessions), and bills as browser time. For the full cost (LLM, browser, proxy) call [`GET /sessions/{id}/cost`](/cloud/guides/billing#see-what-a-session-cost).
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
@@ -2174,7 +2189,7 @@ Source: https://docs.browser-use.com/cloud/agent/models
 
 > Pick the model for a V4 agent run: the default, fast presets, open models like Kimi and GLM, and reasoning effort via modelParams.
 
-Omit `model` to use your project's default. New US projects default to **BU 4.0** with `high` reasoning; older US projects and EU projects use GPT-6 Luna (`gpt-6-luna`, high). Set `model` to pin one.
+Omit `model` to use your project's default. New US projects default to **BU 4.0** with `high` reasoning; older US projects and EU projects use GPT-6 Luna (`gpt-6-luna`, high); Bedrock-only projects keep their own default. Set `model` to pin one.
 
 ## Recommended
 
@@ -2188,7 +2203,7 @@ Omit `model` to use your project's default. New US projects default to **BU 4.0*
 | Kimi K3 | `kimi-k3` | Open model, vision and long context. |
 | GLM 5.3 Flash | `glm-5.3-flash` | Open model, low cost per step. |
 
-BU 4.0 and BU 4.0 Pro are US-only. BU 4.0 model IDs are pinned, with no silent upgrades; they always run on Browser Use's route, never on your own provider keys. The full accepted list (OpenAI, Anthropic, Google, xAI and more) is in the [create run reference](/cloud/api-v4/runs/create-run).
+BU 4.0, BU 4.0 Pro, Kimi K3 and GLM 5.3 Flash are US-only. BU 4.0 model IDs are pinned, with no silent upgrades; they always run on Browser Use's route, never on your own provider keys. The full accepted list (OpenAI, Anthropic, Google, xAI and more) is in the [create run reference](/cloud/api-v4/runs/create-run).
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -2224,6 +2239,7 @@ Token prices for every model are on [browser-use.com/pricing](https://browser-us
 `bu-ultrafast` runs GPT-6 Luna with low reasoning on OpenAI's priority tier. `bu-fast` uses medium reasoning on the standard tier.
 
 - Presets take no `modelParams` (422).
+- Presets ignore `solveCaptchas`, so in the EU some CAPTCHA images can leave the region. See [EU region](/cloud/eu-deployment).
 - The preset sticks to the [session](/cloud/agent/sessions). A follow-up that sets another `model` or `modelParams` returns 422.
 - Preset sessions start without the residential proxy. Set `browserSettings.proxyCountryCode` (for example `"us"`) to add it.
 - Both bill GPT-6 Luna tokens: `bu-ultrafast` at the priority rate (2x standard), `bu-fast` at standard.
@@ -2312,15 +2328,22 @@ if (result.status !== "completed") throw new Error(result.error ?? result.status
 const story = Story.parse(result.output);
 ```
 ```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
+API=https://api.browser-use.com/api/v4
+H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+RUN_ID=$(curl -s $API/runs -H "$H" -H "Content-Type: application/json" \
   -d '{"task":"Find the top Hacker News story and its points.",
        "outputSchema":{"type":"object",
          "properties":{"title":{"type":"string"},"points":{"type":"integer"}},
-         "required":["title","points"]}}'
+         "required":["title","points"]}}' | jq -r .id)
 
-# Poll GET /api/v4/runs/$RUN_ID until status is completed, failed or cancelled.
+while :; do
+  STATUS=$(curl -s $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
+  case $STATUS in completed|failed|cancelled) break;; esac
+  sleep 3
+done
+
+# completed: read output; failed or cancelled: read error
+curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, output, error}'
 ```
 
 If the agent cannot produce a matching answer, the run fails with `Could not produce output matching outputSchema`.
@@ -2589,7 +2612,8 @@ later = client.runs.create(
     "output looks wrong, fix the script from the live page and run it again.",
     workspace_id=workspace.id,
 )
-print(client.runs.wait_for_completion(later.id).result)
+done = client.runs.wait_for_completion(later.id)
+print(done.result or done.error)
 ```
 ```typescript TypeScript
 const workspace = await client.workspaces.create({ name: "live-hn-data" });
@@ -2610,7 +2634,8 @@ const later = await client.runs.create({
     "output looks wrong, fix the script from the live page and run it again.",
   workspaceId: workspace.id,
 });
-console.log((await client.runs.waitForCompletion(later.id)).result);
+const done = await client.runs.waitForCompletion(later.id);
+console.log(done.result ?? done.error);
 ```
 
 Tell the agent never to hard-code results in the script, so every rerun returns live data.
@@ -2669,7 +2694,7 @@ Events cover the run lifecycle, model calls, browser, tools, artifacts and compl
 
 `browser.released` `status` is `kept_alive` (still open for follow-ups, see [keepAlive](/cloud/agent/sessions#keep-the-browser-open-between-runs)), `already_stopped`, `no_browser` or `browser_not_found`.
 
-`browser_session_id` is a [cloud browser](/cloud/browser/quickstart) ID. `GET /api/v4/browsers/{id}` returns its `cdpUrl`, so you can attach your own CDP client, for example to [capture network events](/cloud/agent/network-capture).
+`browser_session_id` is a [cloud browser](/cloud/browser/quickstart) ID. `GET /api/v4/browsers/{id}` returns its `cdpUrl` (restricted credentials use a [ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser)), so you can attach your own CDP client, for example to [capture network events](/cloud/agent/network-capture).
 
 Problem with events? [Send feedback](/cloud/guides/feedback), no API key needed.
 
@@ -2688,9 +2713,11 @@ Run events describe what the agent did, not the browser's HTTP traffic. To log r
 Watch the run's events for `browser.ready` or `browser.reattached` and read `data.browser_session_id` (see [Events](/cloud/agent/observability#browser-events)). Or list a session's browsers with `GET /api/v4/browsers?agentSessionId=SESSION_ID`. Then get its CDP URL:
 
 ```bash
-export BROWSER_CDP_URL="$(curl -fsS \
+BROWSER_SESSION_ID=browser_session_id_from_above
+BROWSER_CDP_URL="$(curl -fsS \
   "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq -r '.cdpUrl')"
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq -er '.cdpUrl')" \
+  && export BROWSER_CDP_URL
 ```
 
 For a [standalone browser](/cloud/browser/quickstart), use `cdpUrl` from the create response.
@@ -2815,8 +2842,8 @@ Three ways to log in with 1Password:
 | | Who runs the agent | Who sees the password |
 |---|---|---|
 | **[Service account](#service-account)** | Browser Use (API or dashboard), shared vault | Typed by our server |
-| **[Personal 1Password](#personal-1password)** | Browser Use (dashboard runs), your account | Nobody: 1Password fills after you approve |
-| **[Your own agent (CDP)](#your-own-agent-cdp)** | You, on our cloud browsers, your users' accounts | Nobody: 1Password fills after the user approves |
+| **[Personal 1Password](#personal-1password)** | Browser Use (dashboard runs), your account | Not the model: 1Password fills after you approve |
+| **[Your own agent (CDP)](#your-own-agent-cdp)** | You, on our cloud browsers, your users' accounts | Not the model: 1Password fills after the user approves |
 
 ## Service account
 
@@ -2857,8 +2884,8 @@ Connect your personal account (Individual or Family) in [Settings > Secrets](htt
 Your end users can sign in with their own 1Password through [1Password Agentic Autofill](https://www.1password.dev/agentic-autofill/partners/connect). It is a 1Password partner preview (personal account, desktop app on Nightly, OAuth apps enabled for your Business account); contact us for an intro.
 
 1. Connect each user once with a 1Password OAuth app ([partner guide](https://www.1password.dev/agentic-autofill/partners/connect)).
-2. Upload the [1Password Nightly extension](https://chromewebstore.google.com/detail/1password-nightly-%E2%80%93-passw/gejiddohjgogedgjnonbofjigllpkmbf) as a ZIP ([Extensions](/cloud/browser/extensions)) and create a browser with `"extensionIds": ["<id>"]`.
-3. Over CDP, attach to `chrome-extension://<extensions[0].runtimeId>/background/background.js`, create an access request, show its `appLink` to the user, poll for approval, then `fillCredential`.
+2. Upload the [1Password Nightly extension](https://chromewebstore.google.com/detail/1password-nightly-%E2%80%93-passw/gejiddohjgogedgjnonbofjigllpkmbf) as a ZIP ([Extensions](/cloud/browser/extensions)) and create a browser with `"extensionIds": ["<id>"]`. Under Zero Data Retention, use the **ZDR, except profiles and extensions** mode.
+3. Over CDP, attach to `chrome-extension://<extensions[0].runtimeId>/background/background.js`, create an access request, show its `appLink` to the user, poll for approval, check that the tab's origin (scheme, host and port) is the approved website, then `fillCredential`.
 
 Keep your model off the tab until `fillCredential` returns, keep tokens and `appLink` out of its context and logs, and do not record sessions that run fills.
 
@@ -2959,6 +2986,100 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 ```
 
 `kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)
+
+---
+
+# MCP Server
+
+Source: https://docs.browser-use.com/cloud/guides/mcp-server
+
+> Legacy Browser Use MCP server for Claude Code, Claude Desktop, Cursor and Windsurf. Runs V3 agent sessions. For a cloud browser, use Playwright MCP.
+
+Creates V3 sessions. For a cloud browser in any MCP client use [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp).
+
+```
+https://api.browser-use.com/v3/mcp
+```
+
+Authenticate with `Authorization: Bearer YOUR_API_KEY` ([get a key](https://cloud.browser-use.com/settings?tab=api-keys&new=1)). `x-browser-use-api-key` also works. Do not commit the key.
+
+## Claude Code
+
+```bash
+claude mcp add -t http -H "Authorization: Bearer YOUR_API_KEY" browser-use https://api.browser-use.com/v3/mcp
+```
+
+## Claude Desktop
+
+Add to `claude_desktop_config.json`:
+
+This bridge needs Node.js. The header argument has no spaces because Claude Desktop on Windows does not escape them.
+
+```json
+{
+  "mcpServers": {
+    "browser-use": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://api.browser-use.com/v3/mcp",
+        "--header",
+        "Authorization:${BROWSER_USE_AUTH_HEADER}"
+      ],
+      "env": {
+        "BROWSER_USE_AUTH_HEADER": "Bearer YOUR_API_KEY"
+      }
+    }
+  }
+}
+```
+
+## Cursor
+
+Add to `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "browser-use": {
+      "url": "https://api.browser-use.com/v3/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_API_KEY"
+      }
+    }
+  }
+}
+```
+
+## Windsurf
+
+Add to `~/.codeium/windsurf/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "browser-use": {
+      "serverUrl": "https://api.browser-use.com/v3/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_API_KEY"
+      }
+    }
+  }
+}
+```
+
+## Tools
+
+| Tool | Description |
+|------|-------------|
+| `run_session` | Create a V3 session and run a task. Supports `keep_alive`, `model` (e.g. `claude-sonnet-5`, `gemini-3-flash`, `claude-opus-4.8`; `tools/list` returns the full list), `output_schema`, `profile_id`, `workspace_id`, and `proxy_country` (default `us`; `null` disables). |
+| `get_session` | Poll session status and output. Returns status, step count, cost breakdown, and live URL. |
+| `send_task` | Send a follow-up task to an idle keep-alive session. |
+| `stop_session` | Stop a session. `strategy: "task"` stops only the task, `"session"` destroys the sandbox. |
+| `get_session_messages` | Get the agent's messages: browser actions, reasoning and results. |
+| `list_sessions` | List recent sessions with status and cost. |
+| `list_browser_profiles` | List browser profiles for authenticated tasks. |
 
 ---
 
@@ -3119,7 +3240,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/claude-managed
 
 The [Claude Managed Agents](https://platform.claude.com/docs/en/managed-agents) sandbox only ships a bare headless Chromium: no stealth, no proxies, no CAPTCHA solving, so protected sites block it. Install the `browser-use` CLI in the environment and the agent drives a Browser Use stealth cloud browser instead, with live view and recording. Your API key stays in a credential vault; the model never sees it.
 Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
-Create the vault, environment and agent in the [Claude Console](https://platform.claude.com/docs/en/managed-agents/onboarding), or save the YAML blocks below and run [`ant apply`](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/apply) on each. Save the IDs as `ENVIRONMENT_ID`, `VAULT_ID` and `AGENT_ID`.
+Create the vault in the [Claude Console](https://platform.claude.com/docs/en/managed-agents/onboarding). Create the environment and agent there too, or save their YAML blocks below and run [`ant apply`](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/apply) on each. Save the IDs as `ENVIRONMENT_ID`, `VAULT_ID` and `AGENT_ID`.
 
 ## 1. Environment
 
@@ -3442,7 +3563,7 @@ Seeing only the old task actions? Update the package and add a new Browser Use n
 
 No community nodes on your instance? Call the [V4 API](/cloud/api-v4-overview) directly. This works in Make, Zapier and Pipedream too.
 
-1. Create a **Header Auth** credential: Name `X-Browser-Use-API-Key`, Value your key (no `Bearer`).
+1. Create a **Header Auth** credential: Name `X-Browser-Use-API-Key`, Value your key (no `Bearer`). Select it on all three requests below.
 2. **Create run:** `POST https://api.browser-use.com/api/v4/runs` with body `{"task": "Find the top 3 trending repos on GitHub today"}`. It returns `id`.
 3. **Poll:** `GET https://api.browser-use.com/api/v4/runs/{{ $('Create run').item.json.id }}/status` with a **Wait** (5 to 10 seconds) and an **If** node until `status` is `completed`, `failed` or `cancelled`.
 4. **Result:** `GET https://api.browser-use.com/api/v4/runs/{{ $('Create run').item.json.id }}`. A `completed` run has `result` (and `output` if you sent an `outputSchema`); otherwise read `error`.
@@ -3589,19 +3710,28 @@ Keep this Node process connected through shopping and approval. Attachment cover
 With the open-source library (`pip install browser-use`), pass `session.cdpUrl` to Python as `BROWSER_USE_CDP_URL`:
 
 ```python
-import os
-from browser_use import Agent, Browser
+import asyncio, os
+from browser_use import Agent, Browser, ChatBrowserUse
 
-browser = Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"], keep_alive=True)
-agent = Agent(task=task, llm=llm, browser=browser)  # task holds only placeholder card data
-await agent.run()
+# The task holds only placeholder card data
+task = (
+    "In the attached tab, check out with card 4242 4242 4242 4242, "
+    "exp 12/34, CVC 123. Click Pay once, then wait for approval."
+)
+
+async def main():
+    browser = Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"], keep_alive=True)
+    agent = Agent(task=task, llm=ChatBrowserUse(), browser=browser)
+    await agent.run()
+
+asyncio.run(main())
 ```
 
 Give the agent a [Stripe test card](https://docs.stripe.com/testing) as the placeholder, and tell it to use the attached tab, click Pay once and wait for approval. For hosted agent runs, see [AgentCard's Browser Use guide](https://docs.agentcard.com/vault/integrations/agent-browsers/browser-use).
 
 ## Confirm and stop
 
-Approval does not prove the order exists. Check the merchant's confirmation and follow AgentCard's [reconciliation guide](https://docs.agentcard.com/vault/completing-a-purchase) before any retry. Then stop the browser; closing the CDP connection alone does not stop billing:
+Approval does not prove the order exists. Check the merchant's confirmation and follow AgentCard's [reconciliation guide](https://docs.agentcard.com/vault/completing-a-purchase) before any retry. Once nothing is pending, stop the browser; closing the CDP connection alone does not stop billing:
 
 ```ts
 try {
@@ -3719,7 +3849,7 @@ The browser's `customProxy` still uses the Evervault password. Username format: 
 
 ## Good to know
 
-- API responses never return the proxy password or CA settings. `exitIp` is `null` while on Evervault.
+- Browser Use API responses never return the proxy password or CA settings. `exitIp` is `null` while on Evervault.
 - EU accounts use `https://api.eu.browser-use.com/api/v4` and Evervault's EU host ([EU region](/cloud/eu-deployment)).
 
 ## Send feedback
@@ -3748,10 +3878,10 @@ Pay as you go. No subscription, no stealth tier.
 |---|---|
 | Cloud browser | **$0.06 per browser-hour**, billed per minute (1-minute minimum) |
 | Residential proxy traffic | **$5/GB** |
-| Proxy off or your own proxy | $0.20/GB |
+| Proxy off or your own proxy ([enterprise](mailto:sales@browser-use.com)) | $0.20/GB |
 | Stealth and CAPTCHA solving | Included |
 | Agent runs (V4) | Model tokens at the rates on [browser-use.com/pricing](https://browser-use.com/pricing) |
-| Bring your own model key (BYOK) | Your provider bills tokens; we charge 0.2× that token cost for orchestration |
+| Bring your own model key (BYOK) | Your provider bills tokens; we charge 0.2× that token cost for orchestration, plus browser and proxy at the rates above |
 
 Current rates for every model: [browser-use.com/pricing](https://browser-use.com/pricing).
 
@@ -3783,7 +3913,7 @@ curl -s "https://api.browser-use.com/api/v4/sessions/$SESSION_ID/cost" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
-It returns `llmCostUsd`, `searchCostUsd`, `browserCostUsd`, `proxyCostUsd`, `proxyUsedMb` and `totalCostUsd` as six-decimal strings. LLM charges settle up to about 90 seconds after a run ends. See the [session cost reference](/cloud/api-v4/sessions/get-session-cost).
+It returns `llmCostUsd`, `searchCostUsd`, `browserCostUsd`, `proxyCostUsd`, `proxyUsedMb` and `totalCostUsd` as six-decimal strings: recorded usage, before promotions and credits. LLM charges settle up to about 90 seconds after a run ends. See the [session cost reference](/cloud/api-v4/sessions/get-session-cost).
 
 ## Out of credits (402)
 
@@ -3892,7 +4022,7 @@ The SDKs retry `429` up to three times and honor a `Retry-After` of up to 10 sec
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
 
-Browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
+Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
 ---
 
@@ -4010,7 +4140,7 @@ Browser Use Cloud is SOC 2 Type II audited. The HIPAA BAA, zero data retention a
 - **SOC 2 Type II.** Audited by Accorp Partners for July 17 to October 17, 2025. Report on request from [support@browser-use.com](mailto:support@browser-use.com).
 - **HIPAA BAA.** A project owner signs it in [Settings > Privacy & compliance](https://cloud.browser-use.com/settings?tab=privacy). It is countersigned automatically and takes effect at once. US region only. [HIPAA BAA](/cloud/hipaa)
 - **Zero data retention.** One setting per project, covering US and EU session data. [Zero data retention](/cloud/zero-data-retention)
-- **Isolated browser per session.** Each session gets its own stealth browser and proxy exit. Follow-up runs in the same session reuse it; a new session starts clean.
+- **Isolated browser per session.** Each session gets its own stealth browser and proxy exit. Follow-up runs in the same session reuse it while it is open; a new session starts clean.
 - **Regions.** US at `https://api.browser-use.com/api/v4`, EU (Frankfurt) at `https://api.eu.browser-use.com/api/v4` with its own API key. [EU region](/cloud/eu-deployment)
 - **DPA.** Part of the Terms of Service, nothing to sign. Covers GDPR and UK GDPR, with EU Standard Contractual Clauses. [DPA](https://browser-use.com/legal/dpa)
 - **API keys and permissions.** Limit a key to the [permissions](/cloud/guides/permissions) it needs. [API keys](/cloud/guides/api-keys)
@@ -4054,7 +4184,7 @@ HIPAA is US only. The [EU region](/cloud/eu-deployment) refuses the BAA, and a H
 
 Source: https://docs.browser-use.com/cloud/zero-data-retention
 
-> Turn on zero data retention so Browser Use stores no task data, screenshots or recordings. Setup, cleanup window and what is unavailable.
+> Turn on zero data retention so Browser Use deletes task data, screenshots and recordings after each session. Setup, cleanup window and what is unavailable.
 
 Zero data retention (ZDR) deletes your project's session data automatically. A project owner turns it on in a minute, free on every plan, and it covers US and EU data for that project, past sessions included.
 
@@ -4102,7 +4232,7 @@ Blocked features return `403` with a `detail` that says how to fix it:
 Browser Use cleanup does not control model providers. For OpenAI:
 
 - The Cloud project uses Private Retention with Private Safety Processing, which replaced OpenAI's standard ZDR for it.
-- OpenAI keeps encrypted safety records and destroys their keys after 30 days. Human review is possible where the law requires it.
+- OpenAI keeps encrypted safety records and destroys their keys after 30 days, which does not guarantee every copy is gone. Human review is possible where the law requires it.
 - EU image inputs lack enhanced ZDR approval, so OpenAI can keep flagged images for review, possibly outside Europe.
 - In the EU, send only text to OpenAI models when this matters. `store=false` does not stop safety logging.
 
@@ -4129,6 +4259,10 @@ Browser Use Cloud runs stealth browsers and V4 agents in Frankfurt, Germany. Sam
 ## Switch to the EU
 
 Create a key in the EU dashboard's **API Keys** section, then point every call at the EU host. Everything else in these docs works unchanged.
+
+```bash
+export BROWSER_USE_API_KEY=your_eu_key
+```
 
 ```bash curl
 curl https://api.eu.browser-use.com/api/v4/browsers \
@@ -4161,13 +4295,13 @@ Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and
 
 - **Account and billing data** stays in the US.
 - **AWS audit metadata** (CloudTrail: object paths, source IPs, identifiers, no file bodies) reaches the US. Keep personal data out of filenames.
-- **CAPTCHA images.** For hCaptcha, AWS WAF, Temu, GeeTest click, text and Arkose challenges, the solver sends a crop of the challenge, with no page URL or account ID, through OpenRouter to a provider outside the EU. Cloudflare, DataDome, PerimeterX, Akamai, reCAPTCHA grids and GeeTest slides are solved in Frankfurt. To keep every image in the EU, set `"solveCaptchas": false` on the browser or in a V4 run's `browserSettings`. `bu-ultrafast` and `bu-fast` ignore this setting.
+- **CAPTCHA images.** For hCaptcha, AWS WAF, Temu, GeeTest click, text and Arkose challenges, the solver sends a crop of the challenge, with no page URL or account ID, through OpenRouter to a provider outside the EU. Cloudflare, DataDome, PerimeterX, Akamai, reCAPTCHA grids and GeeTest slides are solved in Frankfurt. To keep every image in the EU, set `"solveCaptchas": false` on the browser, or turn the solver off over CDP on a run's browser ([how](/cloud/browser/captcha-handling#turn-the-solver-off)). `bu-ultrafast` and `bu-fast` ignore this setting.
 - **Your destinations.** Websites, your own client and any custom proxy or BYOK model provider follow their own locations. The dashboard runs on Vercel's global edge.
 
 ## Differences from the US region
 
 - Agents are V4 only. Legacy agent endpoints return an error and never fall back to the US.
-- OpenAI models only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
+- OpenAI models and BU 4.0 Mini only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
 - Managed proxies default to Germany (`de`). Pick another country or `null`. When the agent changes its proxy mid-run, it can only pick EU member states.
 - No [proxy endpoint](/cloud/browser/proxy-endpoint), no browser response caching.
 - Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password and secret bindings, judge and hosted web search.
@@ -5831,7 +5965,7 @@ Read the full response body before you retry or add credits.
 | `409` | The session is busy with a run, or a workspace file already exists. Read the detail. |
 | `413` | The file or workspace is over its limit. See [Workspaces](/cloud/agent/workspaces). |
 | `422` | The body does not match that endpoint. Browser fields and V4 run `browserSettings` use different names. |
-| `429` | Request rate or browser slots. See [Concurrency and limits](/cloud/guides/concurrency). |
+| `429` | Request rate, browser slots, or a full session message queue. See [Concurrency and limits](/cloud/guides/concurrency). |
 | `503 Could not verify API key right now` | Temporary. Retry; your key is fine. |
 
 ## Is it really stealth?
@@ -5860,7 +5994,7 @@ $0.06 per browser-hour billed per minute, $5/GB residential proxy, stealth and C
 
 ## My browser is idle but still billing
 
-Closing CDP or the SDK client does not stop a browser. Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}`. A V4 agent browser stays open about 2 minutes after its last run, or for its `keepAlive`. See [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
+Closing CDP or the SDK client does not stop a browser. Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}`. A V4 agent browser stays open about 2 minutes after its last run, or for its `keepAlive` (always 2 minutes on free-tier and Zero Data Retention projects). See [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
 ## Playwright, Puppeteer or Selenium?
 
@@ -5904,7 +6038,7 @@ Source: https://docs.browser-use.com/cloud/legacy/migrate-v2-to-v4
 
 V4 is the current API. A V2 **task** becomes a V4 **run**. Same API key; the base URL changes from `/api/v2` to `/api/v4`.
 
-In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conversation: every run creates one unless you pass `sessionId`, and it starts the browser for you. There is no `POST /sessions`; browser options go in the run's `browserSettings`. To control a browser yourself, use [`POST /browsers`](/cloud/browser/quickstart), as in V2.
+In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conversation: every run creates one unless you pass `sessionId`, and it starts the browser for you (follow-ups reuse it while it is open; `browserSettings` apply when a new browser starts). There is no `POST /sessions`; browser options go in the run's `browserSettings`. To control a browser yourself, use [`POST /browsers`](/cloud/browser/quickstart), as in V2.
 
 ## Endpoints
 
@@ -5971,7 +6105,7 @@ from browser_use_sdk.v4 import BrowserUse
 client = BrowserUse()
 run = client.runs.create("Find the top Hacker News story")
 run = client.runs.wait_for_completion(run.id)
-print(run.status.value, run.result)
+print(run.status.value, run.result or run.error)
 ```
 ```typescript TypeScript
 // V2: (await new BrowserUse().run("...")).output
@@ -5980,7 +6114,7 @@ import { BrowserUse } from "browser-use-sdk/v4";
 const client = new BrowserUse();
 const run = await client.runs.create({ task: "Find the top Hacker News story" });
 const done = await client.runs.waitForCompletion(run.id);
-console.log(done.status, done.result);
+console.log(done.status, done.result ?? done.error);
 ```
 
 Next: [Run a task](/cloud/agent/quickstart).
@@ -6162,14 +6296,14 @@ result = await client.skills.execute(skill_id, parameters={"X": 10})
 
 skills = await client.marketplace.list()
 my_skill = await client.marketplace.clone(skill_id)
-result = await client.marketplace.execute(skill_id, parameters={...})
+result = await client.marketplace.execute(skill_id, parameters={"X": 10})
 ```
 ```typescript TypeScript
 const result = await client.skills.execute(skillId, { parameters: { X: 10 } });
 
 const skills = await client.marketplace.list();
 const mySkill = await client.marketplace.clone(skillId);
-const result2 = await client.marketplace.execute(skillId, { parameters: { ... } });
+const result2 = await client.marketplace.execute(skillId, { parameters: { X: 10 } });
 ```
 
 ---
@@ -6367,7 +6501,7 @@ A task that runs out of credit mid-run stops with `INSUFFICIENT_CREDITS`; it doe
 ## Top up, balance, agent wallets
 
 - **Top up an API-key account:** pass `api_key=` and `base_url="https://x402.api.browser-use.com/api/v3"`; the credit goes to that key's project. Spend it with a normal client.
-- **Balance:** `get_wallet_balance(private_key)` (TypeScript `getWalletBalance`) from the v3 SDK. It signs a message and moves no funds; `404` if the wallet never paid.
+- **Balance:** `get_wallet_balance(private_key)` (TypeScript `getWalletBalance`) from the v3 SDK. It signs a message and moves no funds; `404` if the wallet never paid. For an API-key project, use `client.billing.account()` on a normal v3 client.
 - **Agent wallets:** [AgentCash](https://agentcash.dev) (local, MCP tools for Claude Code, Codex, Cursor) or [Coinbase Agentic Wallet](https://docs.cdp.coinbase.com/agentic-wallet/welcome) (`npx awal x402 pay https://x402.api.browser-use.com/api/v3/sessions -X POST -d '{"task": "..."}'`). Poll the session on the x402 host until `stopped`.
 
 ## Raw HTTP
@@ -6387,100 +6521,6 @@ Wallets hold real money. Anyone with the private key can drain it.
 
 ---
 
-# MCP Server
-
-Source: https://docs.browser-use.com/cloud/guides/mcp-server
-
-> Legacy Browser Use MCP server for Claude Code, Claude Desktop, Cursor and Windsurf. Runs V3 agent sessions. For a cloud browser, use Playwright MCP.
-
-Creates V3 sessions. For a cloud browser in any MCP client use [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp).
-
-```
-https://api.browser-use.com/v3/mcp
-```
-
-Authenticate with `Authorization: Bearer YOUR_API_KEY` ([get a key](https://cloud.browser-use.com/settings?tab=api-keys&new=1)). `x-browser-use-api-key` also works. Do not commit the key.
-
-## Claude Code
-
-```bash
-claude mcp add -t http -H "Authorization: Bearer YOUR_API_KEY" browser-use https://api.browser-use.com/v3/mcp
-```
-
-## Claude Desktop
-
-Add to `claude_desktop_config.json`:
-
-This bridge needs Node.js. The header argument has no spaces because Claude Desktop on Windows does not escape them.
-
-```json
-{
-  "mcpServers": {
-    "browser-use": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://api.browser-use.com/v3/mcp",
-        "--header",
-        "Authorization:${BROWSER_USE_AUTH_HEADER}"
-      ],
-      "env": {
-        "BROWSER_USE_AUTH_HEADER": "Bearer YOUR_API_KEY"
-      }
-    }
-  }
-}
-```
-
-## Cursor
-
-Add to `.cursor/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "browser-use": {
-      "url": "https://api.browser-use.com/v3/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_API_KEY"
-      }
-    }
-  }
-}
-```
-
-## Windsurf
-
-Add to `~/.codeium/windsurf/mcp_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "browser-use": {
-      "serverUrl": "https://api.browser-use.com/v3/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_API_KEY"
-      }
-    }
-  }
-}
-```
-
-## Tools
-
-| Tool | Description |
-|------|-------------|
-| `run_session` | Create a V3 session and run a task. Supports `keep_alive`, `model` (e.g. `claude-sonnet-5`, `gemini-3-flash`, `claude-opus-4.8`; `tools/list` returns the full list), `output_schema`, `profile_id`, `workspace_id`, and `proxy_country` (default `us`; `null` disables). |
-| `get_session` | Poll session status and output. Returns status, step count, cost breakdown, and live URL. |
-| `send_task` | Send a follow-up task to an idle keep-alive session. |
-| `stop_session` | Stop a session. `strategy: "task"` stops only the task, `"session"` destroys the sandbox. |
-| `get_session_messages` | Get the agent's messages: browser actions, reasoning and results. |
-| `list_sessions` | List recent sessions with status and cost. |
-| `list_browser_profiles` | List browser profiles for authenticated tasks. |
-
----
-
 # Browser Use API V4 reference
 
 Source: https://docs.browser-use.com/cloud/api-v4-overview
@@ -6490,13 +6530,13 @@ Source: https://docs.browser-use.com/cloud/api-v4-overview
 V4 is the current Browser Use Cloud API: stealth cloud browsers over CDP, and hosted agent runs.
 
 ```
-https://api.browser-use.com/api/v4          # EU: https://api.eu.browser-use.com/api/v4
+https://api.browser-use.com/api/v4          # EU: https://api.eu.browser-use.com/api/v4 (EU key)
 X-Browser-Use-API-Key: bu_your_key_here      # no Bearer prefix
 ```
 
 Get a key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/settings?tab=api-keys&new=1).
 
-- **Browsers:** `POST /browsers` returns `id` and `cdpUrl`; connect Playwright or Puppeteer, then `PATCH /browsers/{id}` with `{"action":"stop"}`. Closing CDP does not stop billing. [Connect](/cloud/browser/quickstart)
+- **Browsers:** `POST /browsers` returns `id` and `cdpUrl` (restricted keys and OAuth clients get a [ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead); connect Playwright or Puppeteer, then `PATCH /browsers/{id}` with `{"action":"stop"}`. Closing CDP does not stop billing. [Connect](/cloud/browser/quickstart)
 - **Agent runs:** `POST /runs`, poll `GET /runs/{id}/status`, then `GET /runs/{id}`. [Run a task](/cloud/agent/quickstart)
 - **SDKs:** `pip install browser-use-sdk` or `npm install browser-use-sdk`, then import `browser_use_sdk.v4` or `browser-use-sdk/v4`.
 
@@ -8230,6 +8270,8 @@ Any other MCP client: add this to its config (Claude Desktop, Cursor, ...):
 ```
 
 For cloud browsers, sign in with the `browser_login` tool, or add `"env": {"BROWSER_USE_API_KEY": "bu_..."}` next to `"args"`. A client launched from a desktop app may not inherit your shell's exports; set the key in its config if needed. The stored key from `browser-use login` works too. Keep the exact `==1.0.9` pin: browser-use moves fast, and a new release can break your setup.
+
+No local install? The [hosted MCP server](/cloud/guides/mcp-server) runs Browser Use Cloud agent sessions (API V3) over HTTP at `https://api.browser-use.com/v3/mcp`. For a cloud browser driven by Playwright MCP, see [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp).
 
 ## Tools
 

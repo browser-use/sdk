@@ -11,9 +11,11 @@ Run events describe what the agent did, not the browser's HTTP traffic. To log r
 Watch the run's events for `browser.ready` or `browser.reattached` and read `data.browser_session_id` (see [Events](/cloud/agent/observability#browser-events)). Or list a session's browsers with `GET /api/v4/browsers?agentSessionId=SESSION_ID`. Then get its CDP URL:
 
 ```bash
-export BROWSER_CDP_URL="$(curl -fsS \
+BROWSER_SESSION_ID=browser_session_id_from_above
+BROWSER_CDP_URL="$(curl -fsS \
   "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq -r '.cdpUrl')"
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" | jq -er '.cdpUrl')" \
+  && export BROWSER_CDP_URL
 ```
 
 For a [standalone browser](/cloud/browser/quickstart), use `cdpUrl` from the create response.

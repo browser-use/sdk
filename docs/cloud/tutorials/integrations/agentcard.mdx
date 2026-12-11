@@ -73,19 +73,30 @@ Keep this Node process connected through shopping and approval. Attachment cover
 With the open-source library (`pip install browser-use`), pass `session.cdpUrl` to Python as `BROWSER_USE_CDP_URL`:
 
 ```python
-import os
-from browser_use import Agent, Browser
+import asyncio, os
+from browser_use import Agent, Browser, ChatBrowserUse
 
-browser = Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"], keep_alive=True)
-agent = Agent(task=task, llm=llm, browser=browser)  # task holds only placeholder card data
-await agent.run()
+# The task holds only placeholder card data
+task = (
+    "In the attached tab, check out with card 4242 4242 4242 4242, "
+    "exp 12/34, CVC 123. Click Pay once, then wait for approval."
+)
+
+
+async def main():
+    browser = Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"], keep_alive=True)
+    agent = Agent(task=task, llm=ChatBrowserUse(), browser=browser)
+    await agent.run()
+
+
+asyncio.run(main())
 ```
 
 Give the agent a [Stripe test card](https://docs.stripe.com/testing) as the placeholder, and tell it to use the attached tab, click Pay once and wait for approval. For hosted agent runs, see [AgentCard's Browser Use guide](https://docs.agentcard.com/vault/integrations/agent-browsers/browser-use).
 
 ## Confirm and stop
 
-Approval does not prove the order exists. Check the merchant's confirmation and follow AgentCard's [reconciliation guide](https://docs.agentcard.com/vault/completing-a-purchase) before any retry. Then stop the browser; closing the CDP connection alone does not stop billing:
+Approval does not prove the order exists. Check the merchant's confirmation and follow AgentCard's [reconciliation guide](https://docs.agentcard.com/vault/completing-a-purchase) before any retry. Once nothing is pending, stop the browser; closing the CDP connection alone does not stop billing:
 
 ```ts
 try {

@@ -7,7 +7,7 @@ icon: "arrow-right-left"
 
 V4 is the current API. A V2 **task** becomes a V4 **run**. Same API key; the base URL changes from `/api/v2` to `/api/v4`.
 
-In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conversation: every run creates one unless you pass `sessionId`, and it starts the browser for you. There is no `POST /sessions`; browser options go in the run's `browserSettings`. To control a browser yourself, use [`POST /browsers`](/cloud/browser/quickstart), as in V2.
+In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conversation: every run creates one unless you pass `sessionId`, and it starts the browser for you (follow-ups reuse it while it is open; `browserSettings` apply when a new browser starts). There is no `POST /sessions`; browser options go in the run's `browserSettings`. To control a browser yourself, use [`POST /browsers`](/cloud/browser/quickstart), as in V2.
 
 ## Endpoints
 
@@ -75,7 +75,7 @@ from browser_use_sdk.v4 import BrowserUse
 client = BrowserUse()
 run = client.runs.create("Find the top Hacker News story")
 run = client.runs.wait_for_completion(run.id)
-print(run.status.value, run.result)
+print(run.status.value, run.result or run.error)
 ```
 ```typescript TypeScript
 // V2: (await new BrowserUse().run("...")).output
@@ -84,7 +84,7 @@ import { BrowserUse } from "browser-use-sdk/v4";
 const client = new BrowserUse();
 const run = await client.runs.create({ task: "Find the top Hacker News story" });
 const done = await client.runs.waitForCompletion(run.id);
-console.log(done.status, done.result);
+console.log(done.status, done.result ?? done.error);
 ```
 </CodeGroup>
 

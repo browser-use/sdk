@@ -47,15 +47,22 @@ if (result.status !== "completed") throw new Error(result.error ?? result.status
 const story = Story.parse(result.output);
 ```
 ```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
+API=https://api.browser-use.com/api/v4
+H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+RUN_ID=$(curl -s $API/runs -H "$H" -H "Content-Type: application/json" \
   -d '{"task":"Find the top Hacker News story and its points.",
        "outputSchema":{"type":"object",
          "properties":{"title":{"type":"string"},"points":{"type":"integer"}},
-         "required":["title","points"]}}'
+         "required":["title","points"]}}' | jq -r .id)
 
-# Poll GET /api/v4/runs/$RUN_ID until status is completed, failed or cancelled.
+while :; do
+  STATUS=$(curl -s $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
+  case $STATUS in completed|failed|cancelled) break;; esac
+  sleep 3
+done
+
+# completed: read output; failed or cancelled: read error
+curl -s $API/runs/$RUN_ID -H "$H" | jq '{status, output, error}'
 ```
 </CodeGroup>
 
