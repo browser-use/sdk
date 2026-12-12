@@ -6,8 +6,11 @@ icon: "rocket"
 ---
 
 import StealthLine from '/snippets/stealth-line.mdx';
+import RunAgent from '/snippets/run-agent.mdx';
 
 <StealthLine />
+
+Want the agent to drive? [Run a task and see the result, model and session cost](#run-browser-use-agents). For MCP, choose the [local server](/open-source/mcp) or [hosted V3 server](/cloud/guides/mcp-server).
 
 ## Launch a browser
 
@@ -25,13 +28,13 @@ BROWSER=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers 
   -H "Content-Type: application/json" \
   -d '{"timeout": 5}')
 echo "$BROWSER" | jq 'if .id then {id, liveUrl, cdpUrl} else . end'
-BROWSER_ID=$(echo "$BROWSER" | jq -r .id)
+BROWSER_ID=$(printf '%s' "$BROWSER" | jq -r '.id // empty')
 ```
 
 A `401` means the key is wrong or not exported in this shell. Closing CDP does not stop the browser, and it bills until it stops. Stop it when you are done:
 
 ```bash
-curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID" \
+curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/${BROWSER_ID:?Create a browser first}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}' | jq 'if .id then {id, status, browserCost} else . end'
@@ -82,6 +85,12 @@ try {
 }
 ```
 </CodeGroup>
+
+## Run Browser Use Agents
+
+Send a task instead of writing Playwright code. This starts a separate browser.
+
+<RunAgent />
 
 ## Pick a path
 

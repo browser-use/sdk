@@ -9,69 +9,9 @@ Send a task, get the result. The agent drives a stealth cloud browser: [97.6% on
 
 Bringing your own agent or Playwright script? Use a [cloud browser](/cloud/browser/quickstart) directly.
 
-Create an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then:
+import RunAgent from '/snippets/run-agent.mdx';
 
-<CodeGroup>
-```bash Python
-export BROWSER_USE_API_KEY=your_key
-python3 -m venv .venv && . .venv/bin/activate   # Python 3.10 or newer
-pip install --upgrade browser-use-sdk
-# save the code below as main.py, then: python main.py
-```
-```bash TypeScript
-export BROWSER_USE_API_KEY=your_key
-npm init -y && npm pkg set type=module          # Node 18 or newer
-npm install browser-use-sdk@latest
-# save the code below as index.ts, then: npx tsx index.ts
-```
-</CodeGroup>
-
-<CodeGroup>
-```python Python
-from browser_use_sdk.v4 import BrowserUse
-
-with BrowserUse() as client:
-    run = client.runs.create("Find the top Hacker News story")
-    result = client.runs.wait_for_completion(run.id)
-    print(result.status.value, result.result or result.error)
-    print(result.model, result.total_cost_usd)  # model, LLM cost in USD
-    print(result.session_id)  # for GET /sessions/{id}/cost
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
-
-const client = new BrowserUse();
-const run = await client.runs.create({
-  task: "Find the top Hacker News story",
-});
-const result = await client.runs.waitForCompletion(run.id);
-console.log(result.status, result.result ?? result.error);
-console.log(result.model, result.totalCostUsd); // model, LLM cost in USD
-console.log(result.sessionId); // for GET /sessions/{id}/cost
-```
-```bash curl
-API=https://api.browser-use.com/api/v4
-H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-RUN=$(curl --fail-with-body -sS $API/runs -H "$H" -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}')
-RUN_ID=$(echo "$RUN" | jq -r '.id // empty')
-[ -z "$RUN_ID" ] && echo "create failed: $RUN"
-
-# Poll until completed, failed or cancelled
-while [ -n "$RUN_ID" ]; do
-  STATUS=$(curl -sS $API/runs/$RUN_ID/status -H "$H" | jq -r .status)
-  case $STATUS in
-    completed|failed|cancelled) break;;
-    null|"") echo "status check failed"; break;;
-  esac
-  sleep 3
-done
-
-[ -n "$RUN_ID" ] && curl -sS $API/runs/$RUN_ID -H "$H" | jq '{status, result, error, model, totalCostUsd, sessionId}'
-```
-</CodeGroup>
-
-`totalCostUsd` is the run's LLM cost. The browser stays open after the run so a follow-up can reuse it: 2 minutes by default, or the session's [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs), and it bills as browser time. Cleanup runs every minute, so expect it to stop 2 to 3 minutes after the run. For the full cost (LLM, browser, proxy) call [`GET /sessions/{sessionId}/cost`](/cloud/guides/billing#see-what-a-session-cost) (`client.sessions.cost(session_id)`); it is final once the browser stops.
+<RunAgent />
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
