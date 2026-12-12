@@ -54,6 +54,27 @@ Use the browser's existing context (`browser.contexts[0]`). A new context does
 not get the profile's cookies. For an [agent run](/cloud/agent/quickstart), pass
 `browserSettings.profileId` instead.
 
+### Start an agent with a saved login
+
+Use a profile from the same project. With a V4 client and the profile ID, start a new session:
+
+<CodeGroup>
+```python Python
+run = client.runs.create(
+    "Check whether the account page shows me as signed in. Do not change anything.",
+    browser_settings={"profileId": profile_id},
+)
+```
+```typescript TypeScript
+const run = await client.runs.create({
+  task: "Check whether the account page shows me as signed in. Do not change anything.",
+  browserSettings: { profileId },
+});
+```
+</CodeGroup>
+
+Include the URL of your own account page in the task. To verify persistence, finish signing in, stop the first browser, then open the same site in a new browser with the same profile. An expired session still requires a fresh login.
+
 ## Same fingerprint and exit IP
 
 The first browser on a new profile picks a realistic fingerprint (user agent,
@@ -87,6 +108,8 @@ site's login expires or asks you to verify again. Running browsers keep their ol
   while the site's cookies are valid.
 - **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
   then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
+
+For a fresh challenge, have the agent stop at the login page. Open the private live view yourself, complete the site's prompt, then send a follow-up using the **same** `sessionId` before the browser expires. If it expired, start a new browser and verify the account again. [Python and TypeScript handoff](/cloud/agent/sessions#human-in-the-loop).
 
 Never put passwords or TOTP secrets in a prompt. Use [Secrets](/cloud/guides/secrets).
 

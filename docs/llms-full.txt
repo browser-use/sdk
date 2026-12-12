@@ -14,23 +14,35 @@ Every page of https://docs.browser-use.com in navigation order, Cloud first. Ind
 
 Source: https://docs.browser-use.com/cloud/quickstart
 
-> Connect Playwright to hosted Chrome, open example.com and print the page title.
+> Read the title of example.com with Playwright, without installing Chrome locally.
 
-Set a full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your terminal:
+## 1. Set up
 
-```bash
+Replace `your_key` with a full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1). Run in an empty folder.
+
+```bash Python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -U browser-use-sdk playwright
+export BROWSER_USE_API_KEY=your_key
+```
+```bash TypeScript
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk playwright-core tsx
 export BROWSER_USE_API_KEY=your_key
 ```
 
+## 2. Run the script
+
+Save as `main.py` (Python 3.10+) or `index.ts` (Node 18+).
+
 ```python Python
-# python3 -m venv .venv && . .venv/bin/activate
-# pip install --upgrade browser-use-sdk playwright
-# save as main.py, then: python main.py
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(timeout=10)  # minutes, stops itself after
+    session = client.browsers.create(timeout=10)
     try:
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
@@ -42,14 +54,11 @@ with BrowserUse() as client:
         client.browsers.stop(session.id)
 ```
 ```typescript TypeScript
-// npm init -y && npm pkg set type=module
-// npm install browser-use-sdk@latest playwright-core
-// save as index.ts, then: npx tsx index.ts
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ timeout: 10 }); // minutes, stops itself after
+const session = await client.browsers.create({ timeout: 10 });
 try {
   const browser = await chromium.connectOverCDP(session.cdpUrl!);
   const context = browser.contexts()[0];
@@ -62,7 +71,20 @@ try {
 }
 ```
 
-You should see **Example Domain**. The `finally` block stops the browser even if navigation fails. Closing the CDP connection alone leaves it running and billing until the timeout.
+```bash Python
+python main.py
+```
+```bash TypeScript
+npx tsx index.ts
+```
+
+Expected output:
+
+```text
+Example Domain
+```
+
+The `finally` block stops the browser even if navigation fails. Closing CDP alone leaves it running and billing until the 10-minute timeout.
 
 Using a restricted key? [Get a one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of using `cdpUrl`. A `401` means the key is invalid or missing from this shell.
 
@@ -303,6 +325,10 @@ Other errors: [FAQ](/cloud/faq#errors).
 - Billed per minute (1 minute minimum) at your account rate, $0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
 - Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
 
+## Viewport and device emulation
+
+Set `browserScreenWidth` and `browserScreenHeight` when you create the browser. To change the viewport later with Playwright or Puppeteer, enable `allowResizing` at creation. Otherwise CDP can report success without changing the screen. [See the affected commands](/cloud/browser/settings#viewport-and-device-emulation).
+
 ## More
 
 - Every create option: [Settings](/cloud/browser/settings). Watch or record it: [Live view](/cloud/browser/live-preview).
@@ -361,6 +387,16 @@ iframe.src = url.toString();
 full control. For a watch-only embed, also make the iframe inert so clicks
 never reach it: `<iframe inert style="pointer-events: none" ...>`. `allowResizing` makes the browser easier to detect, see
 [Stealth](/cloud/browser/stealth).
+
+## Fit the browser to a phone
+
+Create the browser with `allowResizing: true`. Give the iframe the phone's width and height, then set `fit=1` on the existing live URL. Keep any other query parameters intact.
+
+```javascript
+const viewer = new URL(liveUrl);
+viewer.searchParams.set("fit", "1");
+iframe.src = viewer.toString();
+```
 
 ## Recording
 
@@ -435,6 +471,25 @@ Use the browser's existing context (`browser.contexts[0]`). A new context does
 not get the profile's cookies. For an [agent run](/cloud/agent/quickstart), pass
 `browserSettings.profileId` instead.
 
+### Start an agent with a saved login
+
+Use a profile from the same project. With a V4 client and the profile ID, start a new session:
+
+```python Python
+run = client.runs.create(
+    "Check whether the account page shows me as signed in. Do not change anything.",
+    browser_settings={"profileId": profile_id},
+)
+```
+```typescript TypeScript
+const run = await client.runs.create({
+  task: "Check whether the account page shows me as signed in. Do not change anything.",
+  browserSettings: { profileId },
+});
+```
+
+Include the URL of your own account page in the task. To verify persistence, finish signing in, stop the first browser, then open the same site in a new browser with the same profile. An expired session still requires a fresh login.
+
 ## Same fingerprint and exit IP
 
 The first browser on a new profile picks a realistic fingerprint (user agent,
@@ -468,6 +523,8 @@ site's login expires or asks you to verify again. Running browsers keep their ol
 while the site's cookies are valid.
 - **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
 then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
+
+For a fresh challenge, have the agent stop at the login page. Open the private live view yourself, complete the site's prompt, then send a follow-up using the **same** `sessionId` before the browser expires. If it expired, start a new browser and verify the account again. [Python and TypeScript handoff](/cloud/agent/sessions#human-in-the-loop).
 
 Never put passwords or TOTP secrets in a prompt. Use [Secrets](/cloud/guides/secrets).
 
@@ -923,6 +980,8 @@ Usernames rejected with `407` `bad_params`: an unknown or repeated parameter, a
 country not on the ISO list, a session ID over 36 characters or with other
 characters or `--`, a session ID containing `country`, `session` or `policy`
 between hyphens (such as `job-session-1`), or a policy ID that is not a UUID.
+
+## Network policies
 
 With `-policy-<id>`, if the proxy cannot load the policy it refuses with `503`
 `policy_unavailable` rather than sending the request unfiltered. If the policy
@@ -2443,6 +2502,8 @@ Omit `model` to use your project's default. New US projects default to **BU 4.0*
 | Kimi K3 | `kimi-k3` | Open model, vision and long context. |
 | GLM 5.3 Flash | `glm-5.3-flash` | Open model, low cost per step. |
 
+### BU 4.0 models
+
 BU 4.0, BU 4.0 Pro, Kimi K3 and GLM 5.3 Flash are US-only. BU 4.0 model IDs are pinned, with no silent upgrades; they always run on Browser Use's route, never on your own provider keys. The full accepted list (OpenAI, Anthropic, Google, xAI and more) is in the [create run reference](/cloud/api-v4/runs/create-run).
 
 ```python Python
@@ -2550,7 +2611,9 @@ GLM, Grok, Kimi, MiniMax, Claude Fable 5 and the presets take no `modelParams`. 
 -d '{"task":"...","model":"gemini-3.6-flash","modelParams":{"thinkingConfig":{"thinkingLevel":"high"}}}'
 ```
 
-**OpenAI Fast mode.** Add `"service_tier": "priority"` (alias `"fast"`) to `modelParams` on an OpenAI model for faster responses at 2x the standard token rate (2.5x on `gpt-5.5`). Sent alone, `service_tier` keeps the model's default parameters; add `reasoning.effort` next to it to change the effort. `gpt-6.2-astra` and the BU 4.0 models have no fast tier. Fast mode needs a direct OpenAI route: on EU or Bedrock-only projects without your own OpenAI key the run returns `422 Fast mode is unavailable on this project's OpenAI route. Use Standard processing.`
+### OpenAI Fast mode
+
+Add `"service_tier": "priority"` (alias `"fast"`) to `modelParams` on an OpenAI model for faster responses at 2x the standard token rate (2.5x on `gpt-5.5`). Sent alone, `service_tier` keeps the model's default parameters; add `reasoning.effort` next to it to change the effort. `gpt-6.2-astra` and the BU 4.0 models have no fast tier. Fast mode needs a direct OpenAI route: on EU or Bedrock-only projects without your own OpenAI key the run returns `422 Fast mode is unavailable on this project's OpenAI route. Use Standard processing.`
 
 ```bash
 -d '{"task":"...","model":"gpt-6-luna","modelParams":{"reasoning":{"effort":"high"},"service_tier":"priority"}}'
@@ -3091,6 +3154,31 @@ asyncio.run(main())
 ```
 
 The example keeps only hosts, not paths, query strings, headers or bodies. Review the file before sharing it.
+
+## Match transfers and failures to a page
+
+For byte counts, attach a CDP session to each page **before** navigating. Call this helper once per page from the async example, with a unique page label and the same `log` function. Keep the session attached until the transfers finish.
+
+```python
+async def observe(page, label, log):
+    connection = await page.context.new_cdp_session(page)
+
+    def record(event, data, **fields):
+        log({"page": label, "requestId": data["requestId"], "event": event, **fields})
+
+    connection.on("Network.requestWillBeSent", lambda data: record(
+        "start", data, method=data["request"]["method"]))
+    connection.on("Network.responseReceived", lambda data: record(
+        "response", data, status=data["response"]["status"]))
+    connection.on("Network.loadingFinished", lambda data: record(
+        "finish", data, bytes=data["encodedDataLength"]))
+    connection.on("Network.loadingFailed", lambda data: record(
+        "failed", data, canceled=data.get("canceled", False)))
+    await connection.send("Network.enable")
+    return connection
+```
+
+Join events by `(page, requestId)` and keep them in order: redirects can reuse an ID. `encodedDataLength` measures received bytes, not decoded body size. An HTTP 404 can finish normally; a transport failure emits `loadingFailed`. Page sessions do not cover separate worker and service worker targets. This JSONL is not a HAR. `Network.getResponseBody` can fail after eviction or navigation and may expose private data; the example never requests bodies.
 
 ## Good to know
 
@@ -4630,6 +4718,8 @@ const result = await client.runs.waitForCompletion(runId);
 
 The SDK wait helpers poll every 2 seconds and give up after 4 hours. Giving up raises locally; it does not cancel the run, so check or cancel it before submitting a replacement.
 
+### When you need events
+
 Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out. For example, 50 runs polled every second is 50 requests per second, over the general budget before any creates; every 5 seconds is about 10. When you back off after a `429`, keep the event cursor and resume from it.
 
 ## Errors
@@ -4652,6 +4742,8 @@ The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three time
 3. Store each job's run, session and browser IDs.
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
+
+### Keep track of browser lifetime
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
@@ -4939,7 +5031,9 @@ Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and
 - No [proxy endpoint](/cloud/browser/proxy-endpoint), no browser response caching.
 - Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password and secret bindings, judge and hosted web search.
 
-[Zero data retention](/cloud/zero-data-retention) covers EU data when turned on in the US dashboard. Choosing the EU does not turn it on. Model-provider retention is on the same page.
+## Retention and HIPAA
+
+HIPAA is not available in the EU region. [Zero data retention](/cloud/zero-data-retention) covers EU data when turned on in the US dashboard. Choosing the EU does not turn it on. Model-provider retention is on the same page.
 
 ## Errors
 
@@ -6138,6 +6232,41 @@ Send `Authorization: Bearer <access_token>` to API v4. Get a new token before `e
 
 **Read the audit log.** `GET /audit-events?limit=100` with the `audit:read` permission returns the calls, refusals and browser connections, in write order. Repeated refusals from one network and repeated polls of one row are grouped: the first one plus a count. Follow `hasMore` and `nextCursor`; a page can be empty before the end. Owners also see it in Settings > **Audit log**. The EU API does not serve it yet; use the EU dashboard.
 
+### Test the full connection
+
+Use a test client from step 2 with `browsers:create`, `browsers:connect` and `browsers:stop`. This US example exchanges a signed proof for a token through the SDK, gets a single-use ticket, checks a page title and stops the browser even on failure. It uses billable browser time.
+
+```bash
+pip install 'browser-use-sdk[oauth]>=3.14' playwright
+export BROWSER_USE_CLIENT_ID=boc_replace_me
+```
+
+```python oauth_browser.py
+import os
+from pathlib import Path
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+from playwright.sync_api import sync_playwright
+
+credentials = OAuthClientCredentials(
+    client_id=os.environ["BROWSER_USE_CLIENT_ID"],
+    private_key=Path("oauth-private-key.pem").read_text(),
+)
+with BrowserUse(auth=credentials) as client:
+    session = client.browsers.create(timeout=5)
+    try:
+        ticket = client.browsers.connect(session.id)
+        with sync_playwright() as playwright:
+            chrome = playwright.chromium.connect_over_cdp(ticket.url, headers=ticket.headers)
+            page = chrome.contexts[0].new_page()
+            page.goto("https://example.com")
+            assert page.title() == "Example Domain"
+            print(page.title())
+    finally:
+        client.browsers.stop(session.id)
+```
+
+Run `python oauth_browser.py` beside the key file. Expect `Example Domain`, a stopped browser in the dashboard and a connection in the audit log. Never log ticket headers. For an EU client, use the [EU issuer and API base](/cloud/guides/oauth-client-credentials).
+
 ## Revoke
 
 On the **OAuth clients** tab, open the client's menu and select **Revoke the client**. Within a few seconds, token requests get `401` "The client was revoked.", its access tokens stop working and its open browser connections close ([it can take longer](/cloud/guides/credential-security#how-fast-a-change-takes-effect)). A revoked client cannot come back; the audit log keeps its events. **Edit restrictions** in the same menu changes permissions and IP ranges.
@@ -6636,6 +6765,10 @@ With your own model key (BYOK), your provider bills the tokens; Browser Use stil
 ## The dashboard works, but my API integration does not
 
 Check the API key's project, the model, profile, proxy settings and API version. A connected integration in the dashboard does not grant every API run access to it: pass the run-level bindings, for example [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
+
+## Restricted API keys
+
+If browser creation succeeds but `cdpUrl` is missing, request a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser). For a `403`, check the key's permissions and resource access in the project that owns the browser. A new connection needs a fresh ticket.
 
 ## A checkout secret is refused
 
@@ -7326,6 +7459,44 @@ A task that runs out of credit mid-run stops with `INSUFFICIENT_CREDITS`; it doe
 ## Raw HTTP
 
 `https://x402.api.browser-use.com` serves every `/api/v2/*` and `/api/v3/*` route, not `/api/v4/*`. Use any [x402 client library](https://github.com/coinbase/x402#all-available-reference-sdks) to answer the `402` challenge.
+
+## Advanced: bring your own x402 client
+
+These examples configure a signer without sending a payment. They limit each payment to one USDC (1,000,000 atomic units), not the sum of retries or requests. Keep the signing key on the server. Use the V3 dependencies above.
+
+```python Python
+import os
+
+from x402 import max_amount, x402Client
+from x402.mechanisms.evm import EthAccountSigner
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+from eth_account import Account
+from browser_use_sdk.v3 import AsyncBrowserUse
+
+key = os.environ["BROWSER_USE_X402_PRIVATE_KEY"]
+x402 = x402Client()
+register_exact_evm_client(
+    x402,
+    EthAccountSigner(Account.from_key(key)),
+    policies=[max_amount(1_000_000)],
+)
+client = AsyncBrowserUse(x402=x402)
+```
+
+```typescript TypeScript
+import { x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm";
+import { privateKeyToAccount } from "viem/accounts";
+import { BrowserUse } from "browser-use-sdk/v3";
+
+const key = process.env.BROWSER_USE_X402_PRIVATE_KEY! as `0x${string}`;
+const x402 = new x402Client();
+x402.register("eip155:8453", new ExactEvmScheme(privateKeyToAccount(key)));
+x402.registerPolicy((_version, requirements) =>
+  requirements.filter(({ amount }) => BigInt(amount) <= 1_000_000n),
+);
+const client = new BrowserUse({ x402 });
+```
 
 ## Troubleshooting
 

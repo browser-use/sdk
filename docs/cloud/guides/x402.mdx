@@ -65,6 +65,46 @@ A task that runs out of credit mid-run stops with `INSUFFICIENT_CREDITS`; it doe
 
 `https://x402.api.browser-use.com` serves every `/api/v2/*` and `/api/v3/*` route, not `/api/v4/*`. Use any [x402 client library](https://github.com/coinbase/x402#all-available-reference-sdks) to answer the `402` challenge.
 
+## Advanced: bring your own x402 client
+
+These examples configure a signer without sending a payment. They limit each payment to one USDC (1,000,000 atomic units), not the sum of retries or requests. Keep the signing key on the server. Use the V3 dependencies above.
+
+<CodeGroup>
+```python Python
+import os
+
+from x402 import max_amount, x402Client
+from x402.mechanisms.evm import EthAccountSigner
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+from eth_account import Account
+from browser_use_sdk.v3 import AsyncBrowserUse
+
+key = os.environ["BROWSER_USE_X402_PRIVATE_KEY"]
+x402 = x402Client()
+register_exact_evm_client(
+    x402,
+    EthAccountSigner(Account.from_key(key)),
+    policies=[max_amount(1_000_000)],
+)
+client = AsyncBrowserUse(x402=x402)
+```
+
+```typescript TypeScript
+import { x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm";
+import { privateKeyToAccount } from "viem/accounts";
+import { BrowserUse } from "browser-use-sdk/v3";
+
+const key = process.env.BROWSER_USE_X402_PRIVATE_KEY! as `0x${string}`;
+const x402 = new x402Client();
+x402.register("eip155:8453", new ExactEvmScheme(privateKeyToAccount(key)));
+x402.registerPolicy((_version, requirements) =>
+  requirements.filter(({ amount }) => BigInt(amount) <= 1_000_000n),
+);
+const client = new BrowserUse({ x402 });
+```
+</CodeGroup>
+
 ## Troubleshooting
 
 - **402 never settles:** the wallet has no USDC on Base mainnet (`eip155:8453`, not Sepolia), or your HTTP client is not x402-aware.

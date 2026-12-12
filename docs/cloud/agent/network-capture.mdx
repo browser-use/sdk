@@ -56,6 +56,31 @@ asyncio.run(main())
 
 The example keeps only hosts, not paths, query strings, headers or bodies. Review the file before sharing it.
 
+## Match transfers and failures to a page
+
+For byte counts, attach a CDP session to each page **before** navigating. Call this helper once per page from the async example, with a unique page label and the same `log` function. Keep the session attached until the transfers finish.
+
+```python
+async def observe(page, label, log):
+    connection = await page.context.new_cdp_session(page)
+
+    def record(event, data, **fields):
+        log({"page": label, "requestId": data["requestId"], "event": event, **fields})
+
+    connection.on("Network.requestWillBeSent", lambda data: record(
+        "start", data, method=data["request"]["method"]))
+    connection.on("Network.responseReceived", lambda data: record(
+        "response", data, status=data["response"]["status"]))
+    connection.on("Network.loadingFinished", lambda data: record(
+        "finish", data, bytes=data["encodedDataLength"]))
+    connection.on("Network.loadingFailed", lambda data: record(
+        "failed", data, canceled=data.get("canceled", False)))
+    await connection.send("Network.enable")
+    return connection
+```
+
+Join events by `(page, requestId)` and keep them in order: redirects can reuse an ID. `encodedDataLength` measures received bytes, not decoded body size. An HTTP 404 can finish normally; a transport failure emits `loadingFailed`. Page sessions do not cover separate worker and service worker targets. This JSONL is not a HAR. `Network.getResponseBody` can fail after eviction or navigation and may expose private data; the example never requests bodies.
+
 ## Good to know
 
 - Capture starts when you attach. Earlier traffic is not recorded, so attach before the activity you care about.

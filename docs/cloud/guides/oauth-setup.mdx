@@ -93,6 +93,8 @@ python oauth_proof.py boc_... | sed 's/^/client_assertion=/' \
 { "access_token": "eyJ...", "token_type": "Bearer", "expires_in": 900, "scope": "browsers:list browsers:create browsers:stop browsers:connect audit:read" }
 ```
 
+<span id="4-how-the-calls-work" />
+
 ## 4. Call the API
 
 Send `Authorization: Bearer <access_token>` to API v4. Get a new token before `expires_in` ends; there is no refresh token. OAuth clients work on API v4 only, and a client sees only the browsers it started.
@@ -100,6 +102,41 @@ Send `Authorization: Bearer <access_token>` to API v4. Get a new token before `e
 **Connect to a browser.** For an OAuth client, `POST /browsers` returns no `cdpUrl`. Ask for a one-connection ticket with `POST /browsers/{id}/access-tokens` and body `{}` (or `{"allowedCidrs": ["<your public range>"]}` to pin it to one of your public ranges). The response has `token` and `cdpBaseUrl`. Open `cdpBaseUrl` as a WebSocket (`wss://` instead of `https://`) with header `Authorization: Bearer <token>` within 60 seconds. Each new connection needs a new ticket. Stop the browser with `PATCH /browsers/{id}` and `{"action":"stop"}`.
 
 **Read the audit log.** `GET /audit-events?limit=100` with the `audit:read` permission returns the calls, refusals and browser connections, in write order. Repeated refusals from one network and repeated polls of one row are grouped: the first one plus a count. Follow `hasMore` and `nextCursor`; a page can be empty before the end. Owners also see it in Settings > **Audit log**. The EU API does not serve it yet; use the EU dashboard.
+
+### Test the full connection
+
+Use a test client from step 2 with `browsers:create`, `browsers:connect` and `browsers:stop`. This US example exchanges a signed proof for a token through the SDK, gets a single-use ticket, checks a page title and stops the browser even on failure. It uses billable browser time.
+
+```bash
+pip install 'browser-use-sdk[oauth]>=3.14' playwright
+export BROWSER_USE_CLIENT_ID=boc_replace_me
+```
+
+```python oauth_browser.py
+import os
+from pathlib import Path
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+from playwright.sync_api import sync_playwright
+
+credentials = OAuthClientCredentials(
+    client_id=os.environ["BROWSER_USE_CLIENT_ID"],
+    private_key=Path("oauth-private-key.pem").read_text(),
+)
+with BrowserUse(auth=credentials) as client:
+    session = client.browsers.create(timeout=5)
+    try:
+        ticket = client.browsers.connect(session.id)
+        with sync_playwright() as playwright:
+            chrome = playwright.chromium.connect_over_cdp(ticket.url, headers=ticket.headers)
+            page = chrome.contexts[0].new_page()
+            page.goto("https://example.com")
+            assert page.title() == "Example Domain"
+            print(page.title())
+    finally:
+        client.browsers.stop(session.id)
+```
+
+Run `python oauth_browser.py` beside the key file. Expect `Example Domain`, a stopped browser in the dashboard and a connection in the audit log. Never log ticket headers. For an EU client, use the [EU issuer and API base](/cloud/guides/oauth-client-credentials).
 
 ## Revoke
 

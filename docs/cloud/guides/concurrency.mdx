@@ -38,6 +38,8 @@ curl -s https://api.browser-use.com/api/v2/billing/account \
 
 Read `concurrentSessionLimit` and `activeSessionCount`. Ignore `rateLimit`: it is an old name for the concurrency limit, not a request rate.
 
+<span id="budget-http-requests-separately" />
+
 ## Request rate limits
 
 HTTP requests have their own budget, separate from browser slots. Either can return `429` while the other has room.
@@ -76,7 +78,11 @@ const result = await client.runs.waitForCompletion(runId);
 
 The SDK wait helpers poll every 2 seconds and give up after 4 hours. Giving up raises locally; it does not cancel the run, so check or cancel it before submitting a replacement.
 
+### When you need events
+
 Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out. For example, 50 runs polled every second is 50 requests per second, over the general budget before any creates; every 5 seconds is about 10. When you back off after a `429`, keep the event cursor and resume from it.
+
+<span id="diagnose-errors-before-retrying" />
 
 ## Errors
 
@@ -98,6 +104,8 @@ The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three time
 3. Store each job's run, session and browser IDs.
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
+
+### Keep track of browser lifetime
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 

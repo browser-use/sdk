@@ -1,30 +1,44 @@
 ---
 title: "Launch a cloud browser"
 sidebarTitle: "Quickstart"
-description: "Connect Playwright to hosted Chrome, open example.com and print the page title."
+description: "Read the title of example.com with Playwright, without installing Chrome locally."
 icon: "rocket"
 ---
 
 import RunAgent from '/snippets/run-agent.mdx';
 
-<img src="/cloud/images/launch-browser.svg" alt="Your Playwright code connects over CDP to Chrome running on Browser Use, which loads example.com." className="w-full dark:invert" noZoom />
+<img src="/cloud/images/launch-browser.svg" alt="Your code creates a browser through the API, receives its CDP URL, drives hosted Chrome with Playwright, then asks the API to stop the browser." className="w-full dark:invert" noZoom />
 
-Set a full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your terminal:
+## 1. Set up
 
-```bash
+Replace `your_key` with a full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1). Run in an empty folder.
+
+<CodeGroup>
+```bash Python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -U browser-use-sdk playwright
 export BROWSER_USE_API_KEY=your_key
 ```
+```bash TypeScript
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk playwright-core tsx
+export BROWSER_USE_API_KEY=your_key
+```
+</CodeGroup>
+
+## 2. Run the script
+
+Save as `main.py` (Python 3.10+) or `index.ts` (Node 18+).
 
 <CodeGroup>
 ```python Python
-# python3 -m venv .venv && . .venv/bin/activate
-# pip install --upgrade browser-use-sdk playwright
-# save as main.py, then: python main.py
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(timeout=10)  # minutes, stops itself after
+    session = client.browsers.create(timeout=10)
     try:
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
@@ -36,14 +50,11 @@ with BrowserUse() as client:
         client.browsers.stop(session.id)
 ```
 ```typescript TypeScript
-// npm init -y && npm pkg set type=module
-// npm install browser-use-sdk@latest playwright-core
-// save as index.ts, then: npx tsx index.ts
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ timeout: 10 }); // minutes, stops itself after
+const session = await client.browsers.create({ timeout: 10 });
 try {
   const browser = await chromium.connectOverCDP(session.cdpUrl!);
   const context = browser.contexts()[0];
@@ -57,7 +68,22 @@ try {
 ```
 </CodeGroup>
 
-You should see **Example Domain**. The `finally` block stops the browser even if navigation fails. Closing the CDP connection alone leaves it running and billing until the timeout.
+<CodeGroup>
+```bash Python
+python main.py
+```
+```bash TypeScript
+npx tsx index.ts
+```
+</CodeGroup>
+
+Expected output:
+
+```text
+Example Domain
+```
+
+The `finally` block stops the browser even if navigation fails. Closing CDP alone leaves it running and billing until the 10-minute timeout.
 
 Using a restricted key? [Get a one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of using `cdpUrl`. A `401` means the key is invalid or missing from this shell.
 
