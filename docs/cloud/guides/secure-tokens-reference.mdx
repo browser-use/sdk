@@ -197,13 +197,12 @@ The column "With `path`" applies when the request path matches the rule.
   no path.
 - When all rules of a secret for a host have a `path` and the request path
   matches none of them, the relay refuses a request that holds the token in
-  its body, its URL, or a header. The browser gets `403` with the header
-  `X-Proxy-Error: secure_tokens_path_not_allowed`. A token in `Cookie` or
-  `Referer` passes without a swap.
+  its body, its URL, or a header. The request
+  [fails in the browser](#a-request-that-the-relay-refuses). A token in
+  `Cookie` or `Referer` passes without a swap.
 - A header cannot hold a value with a character outside ASCII. The relay
-  refuses a request with the token of such a value in a header: `403` with
-  `X-Proxy-Error: secure_tokens_header_not_supported`. In `Cookie`, the token
-  passes without a swap. `Referer` follows the rules of a URL.
+  refuses a request with the token of such a value in a header. In `Cookie`,
+  the token passes without a swap. `Referer` follows the rules of a URL.
 - A request to a host that no rule names does not go through the relay. That
   host gets the token.
 - The relay swaps in a body of the types `application/json` (and `+json`),
@@ -217,8 +216,7 @@ The column "With `path`" applies when the request path matches the rule.
 - One request can have at most 16 swaps.
 - The relay permits no swap in a `TRACE` request.
 - After the `ttl` of a secret, the relay refuses a request with its token
-  in the body, the URL, or a header: `403` with
-  `X-Proxy-Error: secure_tokens_token_expired`. A token in `Cookie`, in
+  in the body, the URL, or a header. A token in `Cookie`, in
   `Referer`, or in a compressed body passes without a swap.
 
 Results on a test browser with a rule for `httpbingo.org`, which returns its
@@ -228,7 +226,7 @@ request in the answer:
 - `GET /anything`, token in the header `X-Api-Key`, with the rule `{"host": "httpbingo.org"}`: the site got the value.
 - `GET /anything?key=<token>`, with the rule `{"host": "httpbingo.org"}`: the site got the token.
 - `GET /anything/login?key=<token>`, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got the value.
-- `POST /anything/other`, token in a JSON body, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got nothing, because the relay answered `403`.
+- `POST /anything/other`, token in a JSON body, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got nothing, because the relay refused the request.
 - `POST https://postman-echo.com/post`, token in a JSON body, with the rule `{"host": "httpbingo.org"}`: the site got the token.
 
 ## Value rules
@@ -333,13 +331,30 @@ Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
 The secure page shows its own short texts to the person, for example
 `This link is not valid.` for a link that is used, expired, or unknown.
 
-Errors in the browser, on a request to a rule host:
+### A request that the relay refuses
 
-- `403` with `X-Proxy-Error: secure_tokens_path_not_allowed`: no rule of the secret allows this path.
-- `403` with `X-Proxy-Error: secure_tokens_token_expired`: the `ttl` of the secret ended, or the browser no longer holds the secret.
-- `403` with `X-Proxy-Error: secure_tokens_too_many_tokens`: the request holds more than 16 tokens.
-- `403` with `X-Proxy-Error: secure_tokens_header_not_supported`: a header holds the token of a value with a character outside ASCII.
-- A refusal with `secure_tokens_content_type_not_supported` or `secure_tokens_body_too_large`: the body with the token has a type that the relay does not read, or it is above 64 KiB. The request fails in the browser.
+The relay gives the browser no answer of its own. The request fails with a
+network error, as when the site resets the connection, so a page cannot tell
+that a relay refused it.
+
+| In the browser | What you see |
+| --- | --- |
+| `fetch` | It rejects with `TypeError: Failed to fetch`. |
+| `XMLHttpRequest` | The status is `0`, and the `error` event fires. |
+| Navigation | The error page `ERR_HTTP2_PROTOCOL_ERROR` or `ERR_EMPTY_RESPONSE`. |
+| WebSocket | The `error` event, then `close` with the code `1006`. |
+
+The error does not name the reason. The relay refuses a request to a rule
+host for one of these reasons:
+
+- No rule of the secret allows this path.
+- The `ttl` of the secret ended, or the browser no longer holds the secret.
+- The request holds more than 16 tokens.
+- A header holds the token of a value with a character outside ASCII.
+- The body with the token has a type that the relay does not read, or it is
+  above 64 KiB.
+- The request is not valid HTTP, or its body with a token did not arrive in
+  10 seconds.
 
 ## Permissions of a restricted key
 
