@@ -21,7 +21,7 @@ Want the agent to drive? [Run a task and see the result, model and session cost]
 
 ## Launch a browser
 
-Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and export it:
+These browser examples use a full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1). Restricted credentials need a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of `cdpUrl`. Install `jq` before running the curl commands.
 
 ```bash
 export BROWSER_USE_API_KEY=your_key
@@ -30,21 +30,22 @@ export BROWSER_USE_API_KEY=your_key
 Create a browser that stops itself after 5 minutes. Open the printed `liveUrl` to watch it; connect your code to its `cdpUrl`.
 
 ```bash
-BROWSER=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+unset BROWSER_ID
+command -v jq >/dev/null && BROWSER=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"timeout": 5}')
-echo "$BROWSER" | jq 'if .id then {id, liveUrl, cdpUrl} else . end'
-BROWSER_ID=$(printf '%s' "$BROWSER" | jq -r '.id // empty')
+  -d '{"timeout": 5}') &&
+  BROWSER_ID=$(printf '%s' "$BROWSER" | jq -er '.id // empty') &&
+  printf '%s' "$BROWSER" | jq '{id, liveUrl, cdpUrl}'
 ```
 
 A `401` means the key is wrong or not exported in this shell. Closing CDP does not stop the browser, and it bills until it stops. Stop it when you are done:
 
 ```bash
-curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/${BROWSER_ID:?Create a browser first}" \
+STOPPED=$(curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4/browsers/${BROWSER_ID:?Create a browser first}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"action":"stop"}' | jq 'if .id then {id, status, browserCost} else . end'
+  -d '{"action":"stop"}') && printf '%s' "$STOPPED" | jq '{id, status, browserCost}'
 ```
 
 ## Connect Playwright
@@ -118,7 +119,7 @@ from browser_use_sdk.v4 import BrowserUse
 with BrowserUse() as client:
     run = client.runs.create("Find the top Hacker News story")
     result = client.runs.wait_for_completion(run.id)
-    print(result.status.value, result.result or result.error)
+    print(result.status.value, result.result if result.result is not None else result.error)
     print(result.model, result.session_id)
     cost = client.sessions.cost(result.session_id)
     print(cost.model_dump_json(by_alias=True))
@@ -138,6 +139,7 @@ console.log(await client.sessions.cost(result.sessionId));
 ```bash curl
 (
 set -e
+command -v jq >/dev/null
 API=https://api.browser-use.com/api/v4
 H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 RUN=$(curl --fail-with-body -sS $API/runs -H "$H" -H "Content-Type: application/json" \
@@ -2445,7 +2447,7 @@ from browser_use_sdk.v4 import BrowserUse
 with BrowserUse() as client:
     run = client.runs.create("Find the top Hacker News story")
     result = client.runs.wait_for_completion(run.id)
-    print(result.status.value, result.result or result.error)
+    print(result.status.value, result.result if result.result is not None else result.error)
     print(result.model, result.session_id)
     cost = client.sessions.cost(result.session_id)
     print(cost.model_dump_json(by_alias=True))
@@ -2465,6 +2467,7 @@ console.log(await client.sessions.cost(result.sessionId));
 ```bash curl
 (
 set -e
+command -v jq >/dev/null
 API=https://api.browser-use.com/api/v4
 H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 RUN=$(curl --fail-with-body -sS $API/runs -H "$H" -H "Content-Type: application/json" \
