@@ -1,0 +1,85 @@
+---
+title: "Secure tokens: log in without exposing the secret"
+sidebarTitle: "Secure tokens"
+description: "The browser and the agent only see a dummy token. The real password or API key is swapped in on the network, so it never lands in the page, screenshots or the model."
+icon: "lock-keyhole"
+---
+
+<Note>
+Private beta. Browser Use turns the feature on for each project on request.
+Not in the SDKs or the public API spec yet; call the REST API directly.
+Outside the beta, `POST /api/v4/browsers` ignores the fields
+below and returns no `secrets`.
+</Note>
+
+You send a secret, you get back a **token**: a dummy value with the same shape.
+Your code or the agent types the token. On the way out, a relay on the Browser Use
+proxy path swaps the token for the real value, and only in requests to the hosts
+you allow. The page, its scripts, CDP, screenshots, recordings and the model
+only ever see the token.
+
+## Log in with a token
+
+The example logs in to a public test site (user `tomsmith`, password
+`SuperSecretPassword!`). The site posts its login form to `/authenticate`.
+
+```bash
+curl -s https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "timeout": 15,
+    "secretBindings": [
+      {
+        "alias": "password",
+        "category": "token",
+        "source": {"type": "inline", "value": "SuperSecretPassword!"},
+        "swapRules": [{"host": "the-internet.herokuapp.com", "path": "/authenticate"}]
+      }
+    ]
+  }' | jq '{id, cdpUrl, secrets}'
+```
+
+The answer holds the token, never the value:
+
+```json
+{
+  "id": "…",
+  "cdpUrl": "wss://…",
+  "secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]
+}
+```
+
+Type the token like a normal password:
+
+```python
+token = "UgzlcJunbvcEpwqfjzh!"  # secrets[0].token from the answer above
+page.goto("https://the-internet.herokuapp.com/login")
+page.fill("#username", "tomsmith")
+page.fill("#password", token)  # the site receives SuperSecretPassword!
+page.click("button[type=submit]")
+```
+
+- `category`: `token` (passwords, API keys), `username` or `email`. The token
+  keeps the shape of the value, so form checks still pass.
+- `swapRules` or `allowedDomains`: where the relay may swap. Any other host
+  gets the token as plain text. Add a `path` to pin the swap to the login
+  endpoint.
+- `ttl` (optional): token life in seconds, 60 to 14400.
+
+Your code should not hold the value either? Send a person a
+[secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link) to type it, or use
+secure tokens in an [agent run](/cloud/guides/secure-tokens-quickstart#agent-run-with-a-secure-link).
+
+## Limits
+
+- Needs the Browser Use proxy: not with `customProxy` or `externalBrowser`.
+- Up to 20 secrets and 32 swap hosts per browser. Secrets end when the
+  browser stops, at most 4 hours.
+- Not for Zero Data Retention projects or the [EU deployment](/cloud/eu-deployment).
+- Cards are not open yet.
+- A site that echoes its request back in the response shows the value. Use
+  exact hosts and a `path`.
+
+Full model, fields and errors: [Secure Tokens overview](/cloud/guides/secure-tokens)
+and [reference](/cloud/guides/secure-tokens-reference).
