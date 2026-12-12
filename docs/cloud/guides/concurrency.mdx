@@ -1,12 +1,48 @@
 ---
-title: Concurrency and limits
-description: "Preserved legacy allowances, spend tiers, browser lifetime, polling budgets, queues, and retry guidance."
+title: "Concurrency and rate limits for cloud browsers"
+sidebarTitle: "Concurrency and limits"
+description: "How many cloud browsers you can run at once, request rate limits, what 429 means and a short batch pattern that stays inside them."
 icon: "gauge"
 ---
 
-**50 parallel browsers:** a \$100 one-time top-up (non-expiring credits, no subscription) unlocks 50 concurrent sessions at \$0.06 per browser-hour, so 50 browsers for one hour cost \$3 plus traffic. New projects start at 10 concurrent at \$0; \$1,000 total paid unlocks 250 and \$25,000 unlocks 1,000; enterprise runs 10k+. See [How usage tiers work](#how-usage-tiers-work).
+New projects run 10 browsers at once. A \$100 one-time top-up unlocks 50, so 50 browsers for an hour cost \$3 plus traffic. No subscription, and credits never expire.
 
-Browser Use has separate limits for simultaneous browser work and API request frequency. A project can have available browser capacity and still receive a rate-limit response if it sends too many HTTP requests.
+## Concurrent browsers
+
+Your limit grows with the total you have paid into the project:
+
+| Total paid | Concurrent browsers |
+|---:|---:|
+| \$0 | 10 |
+| \$100 | 50 |
+| \$1,000 | 250 |
+| \$5,000 | 500 |
+| \$25,000 | 1,000 |
+
+Need more? Enterprise runs 10,000+ browsers at once: [sales@browser-use.com](mailto:sales@browser-use.com).
+
+- A higher limit you already have is never lowered, including legacy-plan allowances.
+- Tiers follow cumulative payments, not wallet credits: a top-up raises the limit only when your total paid crosses a threshold, so a small first top-up does not grant 50.
+- Refunds and signup credits do not count as payments.
+- Some legacy or externally billed projects follow a different path. Trust `concurrentSessionLimit` below, and ask support with your project ID before buying credits only for concurrency.
+- Stored profiles have their own count limit (`Profile limit reached`). A top-up does not raise it, nor a key's monthly spend cap.
+- All keys in a project share its limit. More keys do not add slots.
+- A standalone browser holds a slot until it stops. A V4 agent session holds one only while a run is queued or running.
+
+Check your limit and usage:
+
+```bash
+curl -s https://api.browser-use.com/api/v2/billing/account \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+Read `concurrentSessionLimit` and `activeSessionCount`. Ignore `rateLimit`: it is an old name for the concurrency limit, not a request rate.
+
+<span id="budget-http-requests-separately" />
+
+## Request rate limits
+
+HTTP requests have their own budget, separate from browser slots. Either can return `429` while the other has room.
 
 <picture className="block dark:hidden">
   <source media="(max-width: 600px)" srcSet="/cloud/images/concurrency-two-limits-light-mobile.svg" />
@@ -17,247 +53,60 @@ Browser Use has separate limits for simultaneous browser work and API request fr
   <img src="/cloud/images/concurrency-two-limits-dark.svg" alt="Your app passes two separate limits: browser slots, set by concurrentSessionLimit, and a request budget, reported as limit_rps. Either can return 429 while the other has room." noZoom />
 </picture>
 
-For reliable batch processing, use a bounded worker pool, track the browsers your application owns, and budget polling requests across the project.
-
-## Key facts
-
-- Concurrency in one line: new projects get 10 concurrent browsers at \$0; a \$100 one-time top-up (non-expiring credits, no subscription) unlocks 50 concurrent, so 50 browsers for one hour cost \$3 plus traffic; \$1,000 / \$5,000 / \$25,000 total paid unlocks 250 / 500 / 1,000; enterprise runs 10k+ browsers (sales@browser-use.com). Details below and at https://docs.browser-use.com/cloud/guides/concurrency.md.
-- Cloud concurrency and HTTP request rate are separate. Read GET /api/v2/billing/account for the key’s projectId, concurrentSessionLimit, activeSessionCount, and credit balance, including when using V4. Keys in one project share capacity and credits; rateLimit is a legacy concurrency alias, not requests per second.
-- Keep the highest applicable existing, legacy-plan, and spend-tier concurrency grant. Current spend tiers are 10 / 50 / 250 / 500 / 1000 at \$0 / \$100 / \$1000 / \$5000 / \$25000 in qualifying project payments. Legacy or externally billed projects can follow different billing paths; trust the account limit. See https://docs.browser-use.com/cloud/guides/concurrency.md.
-- HTTP rate limits have two layers. Standard edge WAF ceilings increased on September 9, 2026 to 1000 RPS per public source IP for general traffic and 2500 RPS per IP for selected status reads, evaluated over 300 seconds. The separate per-project application budgets: general traffic (including V4 events and full run reads) defaults to max(25, 2 times stored concurrency) capped at 100 RPS; selected status reads default to max(25, 2 times stored concurrency) with no cap. The two are counted independently. Project overrides and account-specific edge rules can differ. All keys in a project share its budgets; callers sharing a public IP share edge capacity. See https://docs.browser-use.com/cloud/guides/concurrency.md.
-- The project limiter uses five-second windows: X-RateLimit-Limit=125 means 125 requests per window (25 RPS), not 125 RPS. Project throttles include limit_rps and retry_after_seconds; an edge throttle can instead return Retry-After: 300 without limit_rps. Honor the returned Retry-After. Use bounded workers, stagger polls, and drain hasMore event pages after terminal status. A busy V4 session returns 409; its queue holds 20 pending messages and is not a project-wide batch queue.
-
-## Standalone browser lifetime and billing
-
-These apply to browsers you create with `POST /api/v4/browsers`. A V4 agent run's browser is stopped for you after the run, once its `keepAlive` (default 2 minutes) ends.
-
-- A browser runs until you stop it or its `timeout` ends. `timeout` is in minutes: default 60, up to 240 (4 hours). Set it when you create the browser.
-- There is no idle timeout: an idle browser keeps running and billing until you stop it or its `timeout` ends.
-- Disconnecting CDP, Playwright's `browser.close()`, or `client.close()` does not stop the managed browser.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)` in the SDK). Stopping cannot be undone.
-- Browser sessions are charged per browser-hour at your account rate. When you stop the session, any unused time is automatically refunded proportionally. Billing is rounded up to the minute (minimum 1 minute).
-- A standalone browser holds a concurrency slot until it stops.
-- List running browsers with `GET /api/v4/browsers?filterBy=active` (`filterBy=stopped` for stopped ones).
-
-## Check your project's capacity
-
-Use your API key to inspect its project:
-
-```bash
-curl --fail-with-body \
-  https://api.browser-use.com/api/v2/billing/account \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-```
-
-This billing endpoint is also useful when your application uses V4 runs. Read:
-
-| Field | Meaning |
+| Requests | Budget per project |
 |---|---|
-| `projectId` | The project this API key accesses. Check this if you funded a different project in the dashboard. |
-| `apiKeyId` | The internal identifier of the authenticated key. |
-| `concurrentSessionLimit` | The project's current browser concurrency allowance. |
-| `activeSessionCount` | Reported active browser count. Track the browser IDs your application owns as well. |
-| `totalCreditsBalanceUsd` | Its reported available credit balance. |
+| General: creates, lists, updates, event reads, full run reads | `max(25, 2 × concurrency)` per second, capped at 100 |
+| Status polls: `GET /runs/{id}/status`, `GET /sessions/{id}`, `GET /browsers/{id}` | `max(25, 2 × concurrency)` per second, no cap |
+| Stops: stop browser, cancel run, delete session | Same as general, in its own window, so cleanup works while you are throttled |
 
-`rateLimit` is a legacy concurrency field. It does not tell you the HTTP request limit. Treat account information as a snapshot rather than a reservation for a future request. Several workers may read the same available capacity before any of them starts a browser.
+A project with 500 concurrent browsers gets 1,000 status polls and 100 general requests per second. All keys in a project share the budget.
 
-Keys in the same project share its capacity and balance. Creating more keys does not create more browser slots. Free accounts can also have limits across their projects.
+The limiter counts in five-second windows, so `X-RateLimit-Limit: 125` means 125 requests per window (25 per second). `X-RateLimit-Remaining` is what is left in the window and `X-RateLimit-Reset` is relative seconds, not a Unix time. A project throttle sends `limit_rps` and `retry_after_seconds` in the body and normally `Retry-After: 5`.
 
-## How usage tiers work
+A separate per-IP edge limit applies to everyone behind the same public IP (NAT, proxies): about 1,000 requests per second for general traffic and 2,500 for status reads, measured over 300 seconds. An edge throttle sends `Retry-After: 300` without `limit_rps`, so a five-second retry loop is wrong there.
 
-For projects on current pricing, concurrency increases with the project's net settled lifetime Stripe payments:
+Need only the final result? Poll status, the cheap bucket:
 
-| Lifetime qualifying spend | Concurrent sessions |
-|---:|---:|
-| \$0 | 10 |
-| \$100 | 50 |
-| \$1,000 | 250 |
-| \$5,000 | 500 |
-| \$25,000 | 1,000 |
-
-Need more than 1,000? Enterprise runs 10k+ browsers at once: email [sales@browser-use.com](mailto:sales@browser-use.com).
-
-Before any qualifying payment, the current spend-tier baseline is 10 concurrent sessions, subject to account-specific free-tier restrictions. A top-up raises concurrency only when cumulative qualifying payments cross a tier threshold; a small first purchase does not automatically grant 50 sessions.
-
-Payments count for the project that received them. Refunds and disputed payments do not contribute to qualifying spend. Signup credits and other credit grants are not qualifying purchases. Funding through other billing arrangements may follow different rules.
-
-**Your higher concurrency allowance is preserved.** When a project participates in spend tiers, its limit takes the maximum of its applicable legacy-plan allowance, the current pricing floor, and its spend-tier allowance. An already-granted higher limit is not automatically lowered. For example, a legacy allowance of 250 remains 250 when the spend tier would grant 50.
-
-Some active legacy or externally billed projects follow a different billing path. Lapsed or cancelling legacy plans can transition onto current pricing while keeping their higher grant. Use `concurrentSessionLimit` and the project’s Billing page as the source of truth. If the tier ladder is absent or differs from your expectations, contact support with your project ID before making a purchase solely to increase concurrency.
-
-## Profile quotas are separate
-
-Stored browser profiles, simultaneous browser sessions, HTTP request rates and credit balance have separate limits. A profile-count limit is not a concurrency limit. Read the full error before adding credits: a top-up does not raise the profile-count ceiling or an API key's monthly spending cap. For an unexpected `Profile limit reached` response, send support the project ID, endpoint, timestamp and exact response; do not send the API key.
-
-## Keep track of browser lifetime
-
-A V4 **session** is a conversation. A **run** is one turn in that conversation. A **browser** is the live Chrome instance used for website interaction.
-
-A browser can survive the run that created it and be reused by a later turn. A conversation can also have multiple browsers. Additional tabs in the same browser are not additional browser sessions.
-
-After every run in a session has finished, its V4 agent browsers stop about 2 minutes after the last run activity. Cleanup runs every minute, so expect 2-3 minutes. A follow-up sent later gets a fresh browser with the session's settings and profile, but not the old tabs or page state. V4 agent browsers also have a four-hour hard timeout.
-
-To keep the browser open longer for a follow-up or a human, set [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs) (integer seconds, 120-14400) on the run. Follow-ups inherit it, a new value changes it, and `null` restores 120 seconds. Free-tier and Zero Data Retention runs always use 120 seconds.
-
-A V4 session takes one concurrency slot only while it has a queued or running run. An idle V4 agent browser, including one held open by `keepAlive`, takes no slot, but its time is billed as browser time until it stops. A standalone browser holds a slot until it stops.
-
-If your application is finished with a browser, explicitly stop that browser rather than relying on idle cleanup. Only stop browser IDs your application owns and no longer needs. For a standalone browser, the stop request is:
-
-```bash
-curl --fail-with-body -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
-```
-
-Do not use this against a browser another active run or person still needs. Closing your local CDP connection is not a substitute for checking the cloud browser's lifecycle.
-
-If your workflow requires human interaction, deliver the live-view URL from `browser.ready` or `browser.reattached` while the run/browser is active, and set `keepAlive` so the browser outlasts the human's work. A conversation remaining in history does not mean its live browser is still available.
-
-## Queue follow-ups within a conversation
-
-Only one V4 run can be active in a session. Submitting a direct follow-up while it is busy returns **409**.
-
-Choose the behavior you need:
-
-- Wait for the active run to finish, then submit the next turn.
-- Submit through the session message queue to process a later turn.
-- Intentionally interrupt the active run when you want to change its current work.
-
-The session message queue accepts up to **20 pending messages**. A full queue returns **429**. It is a queue for that conversation, not a project-wide batch queue or a reservation of browser capacity.
-
-Keep a large batch in your application's own job queue. Admit a bounded number of jobs and leave the rest pending there.
-
-## Budget HTTP requests separately
-
-HTTP traffic passes through two separate limits: a shared per-IP edge limit
-and your project's application limit. Raising one does not raise the other.
-
-### Edge limits
-
-On September 9, 2026, the standard edge (WAF) ceilings increased:
-
-| Requests from one public source IP | Edge ceiling | Evaluation window |
-|---|---:|---:|
-| General API traffic | 1,000 requests/second | 300,000 requests over 300 seconds |
-| Selected individual status reads | 2,500 requests/second | 750,000 requests over 300 seconds |
-
-These are approximate rates evaluated over a five-minute window, not a strict
-per-second cap or a guaranteed burst allowance. Applications behind the same
-NAT or proxy share the IP's budget. Account-specific edge rules and certain
-special endpoints can have different limits.
-
-### Project limits
-
-All three standard per-project application buckets scale with your stored concurrency grant. The general bucket is capped at 100 RPS; higher general budgets are account overrides:
-
-| Requests | Default request budget |
-|---|---:|
-| Creates, lists, updates, deletes, event reads, and full run reads (except the V4 stop-window calls below) | `max(25, 2 × stored concurrency)` requests/second, capped at 100 |
-| Selected individual status reads | `max(25, 2 × stored concurrency)` requests/second |
-| V4 stop, cancel, and session delete calls | Same budget as the general bucket, counted in its own window |
-
-Stop calls have their own window so a burst of creates cannot block cleanup. When your project is throttled for creating too fast, you can still stop browsers, cancel runs, and delete sessions. These V4 routes use the stop window:
-
-- `PATCH /api/v4/browsers/{browser_session_id}` (stop a browser)
-- `DELETE /api/v4/sessions/{session_id}`
-- `POST /api/v4/runs/{run_id}/cancel`
-
-The stop window has the same size as the general bucket; it does not add request capacity for other calls. V2 and V3 browser stops still count against the general bucket.
-
-The selected V4 polling endpoints include:
-
-- `GET /api/v4/runs/{run_id}/status`
-- `GET /api/v4/sessions/{session_id}`
-- `GET /api/v4/browsers/{browser_session_id}`
-
-`GET /api/v4/runs/{run_id}/events` and `GET /api/v4/runs/{run_id}` use the general bucket, which shares the poll bucket's formula up to its 100 RPS cap and is counted separately. Account overrides and other protections can differ from these defaults; use the response headers and error details when diagnosing throttling.
-
-For example, a project with 500 stored concurrent sessions and no request-rate
-override has a 1,000 RPS status-polling budget and a separate 100 RPS general
-budget. A free or Tier 0 project (10 concurrent sessions) sits on the 25 RPS floor
-of both. All API keys in that project share those budgets. Creating a new key
-does not create more request capacity.
-
-The project limiter counts requests in **five-second windows**. A 25 RPS
-budget therefore permits 125 requests per window. `X-RateLimit-Limit` reports
-that window allowance, not requests per second: a value of `125` does not mean
-125 RPS. `X-RateLimit-Remaining` is the window's remaining request count.
-`X-RateLimit-Reset` is a relative number of seconds, not a Unix timestamp.
-
-A project throttle includes `limit_rps` and `retry_after_seconds` in the JSON
-body and normally sends `Retry-After: 5`. An edge throttle can instead send
-`Retry-After: 300` without `limit_rps`. Honor the delay actually returned; a
-five-second retry loop is inappropriate for a five-minute edge throttle.
-Capture the response headers and body when asking support to identify which
-limit applied. A missing limit header is not a promise of unlimited traffic.
-
-If you only need the final result, use the SDK's status-based wait helper:
-
-```python
-from browser_use_sdk.v4 import BrowserUse
-
-client = BrowserUse()
-# run_id is the ID of a run your application already created.
+<CodeGroup>
+```python Python
 result = client.runs.wait_for_completion(run_id)
-print(result.status, result.result)
 ```
+```typescript TypeScript
+const result = await client.runs.waitForCompletion(runId);
+```
+</CodeGroup>
 
-The SDK defaults to a two-second status interval and a four-hour client wait timeout. Reaching that timeout raises an exception locally; it does not cancel the server-side run. Inspect or cancel the existing run before deciding whether to submit replacement work.
+The SDK wait helpers poll every 2 seconds and give up after 4 hours. Giving up raises locally; it does not cancel the run, so check or cancel it before submitting a replacement.
 
 ### When you need events
 
-Use the returned cursor to continue reading and process every page with `hasMore` before treating the event stream as caught up. After terminal status, drain the remaining event pages; do not exit solely because a separate status request completed.
+Reading events for many runs? Poll each every 5 seconds, not every second, and spread the polls out. For example, 50 runs polled every second is 50 requests per second, over the general budget before any creates; every 5 seconds is about 10. When you back off after a `429`, keep the event cursor and resume from it.
 
-Set a request budget across all event streams in the project. For example, polling events once per second for 50 runs would generate about 50 event requests per second, exceeding the standard general bucket before counting any creates or other requests. Polling each every five seconds would average about 10 event requests per second; pagination and other traffic still need headroom.
+<span id="diagnose-errors-before-retrying" />
 
-Spread poll times so that every worker does not send its request on the same clock tick. A per-project limiter in your application is more predictable than each worker independently retrying.
+## Errors
 
-SDK 3.12+ event waits poll every three seconds by default. SDK 3.11.3 polls
-every second; set `wait_for_event(..., interval=3)` in Python or
-`waitForEvent(..., { interval: 3_000 })` in TypeScript. One hundred waits at a
-three-second interval average about 33 event requests per second, exceeding
-the 25 RPS general floor of a Tier 0 project. For that workload, explicitly use a
-five-second interval (20 event requests per second) or a shared request
-scheduler, leaving headroom for creates, pagination, and other general calls.
-
-The event-wait helper pauses between pages too. For an old run with a large
-event history, start from a known cursor or implement paginated reads within
-your shared request budget; a longer interval also makes backlog traversal slower.
-
-## Diagnose errors before retrying
-
-| Response | Likely meaning | What to do |
+| Response | Meaning | Do this |
 |---|---|---|
-| 429 with `error: "rate_limited"` and `limit_rps` | Project HTTP request budget exhausted | Honor `Retry-After`/`retry_after_seconds`; reduce or stagger requests across the project. |
-| 429 with `error: "rate_limited"`, no `limit_rps`, and `Retry-After: 300` | Edge request protection | Back off for the returned delay; check bursts and traffic sharing the same public IP. |
-| 429 with a concurrent-session message in `detail` | Active session allowance reached | Inspect capacity, stop unneeded browsers, and reduce admitted jobs. |
-| 429 with a queue-full message in `detail` | This conversation has 20 pending messages | Wait for its queue to drain or cancel an appropriate pending message. |
-| 409 with an active-run message | Conversation is already busy | Wait, queue, or intentionally interrupt. |
-| 402 with `detail.code: "api_key_monthly_spend_limit_reached"` | This key's monthly soft spending cap was reached | Check the cap and recorded spend in the current UTC month. |
-| Other 402 | May be insufficient project balance or another payment condition | Inspect the complete response and the API key's project. |
+| `429` with `limit_rps` | Project request budget used up | Wait `retry_after_seconds`, then slow down. |
+| `429`, `Retry-After: 300`, no `limit_rps` | Edge limit for your IP | Wait the full `Retry-After`. |
+| `429`, concurrent-session message | All browser slots in use | Stop browsers you no longer need, admit fewer jobs. |
+| `429`, queue-full message | The session already has 20 queued messages | Wait for the queue to drain. |
+| `409`, active-run message | The session is busy with a run | Wait, queue the follow-up, or interrupt. See [Sessions](/cloud/agent/sessions). |
+| `402` | Out of credits or a key's spend cap | See [Pricing](/cloud/guides/billing). |
 
-SDK 3.12+ retries HTTP 429 on any method and 502/503/504 on GET only, three times by default, after about 1, 2, and 4 seconds plus up to 0.25 seconds of jitter. It honors an integer `Retry-After` up to 10 seconds; a longer one raises immediately with `retry_after` / `retryAfter` set. Run cancel and session delete also retry a busy 503 that carries `Retry-After`, waiting at most 10 seconds. From 3.12.1 GET requests on Node, Bun and Python also retry network failures such as refused or reset connections or a connect timeout, except through a custom `fetch` or x402, which can pay per request; other methods never retry a network failure, because the write may have reached the server. Read and overall request timeouts are not retried; the timeout applies to each attempt. Other 5xx responses, TLS certificate failures, and client-side errors such as an invalid header are not retried. From 3.12.1 the TypeScript SDK no longer follows redirects, matching Python: a 3xx raises `BrowserUseError`, so use an `https://` `baseUrl` that points at the API itself. SDK 3.11.3 retries only 429, regardless of `Retry-After`, after about 1, 2, and 4 seconds (TypeScript and Python). Add application-level scheduling for sustained workloads. Do not repeatedly submit a new billable run when the outcome of an earlier submission is uncertain.
+The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three times (about 1, 2 and 4 seconds plus jitter). They honor an integer `Retry-After` up to 10 seconds; a longer one raises at once with `retry_after` (Python) / `retryAfter` (TS) set. From 3.12.1, GET requests also retry network failures (refused or reset connections, connect timeouts); other methods never do, because the write may have landed. Keep your own scheduler for sustained load, and never resubmit a billable run whose first attempt might have gone through.
 
-SDK 3.12+ errors expose an integer `Retry-After` as `retry_after` (Python) or
-`retryAfter` (TypeScript), alongside the status and body. SDK 3.11.3 errors
-expose only the status and body. Use `retry_after_seconds` when the body
-includes it. To read other response headers, capture the raw HTTP response
-through your application's HTTP instrumentation or a REST client.
+## Batch pattern
 
-API-key monthly spending caps are **soft limits**. They use a cached spend snapshot; already-running or simultaneous work can finish above the cap. They do not replace project balance management or per-run cost controls. BYOK provider charges also remain separate from Browser Use charges.
+1. Read `concurrentSessionLimit` and keep jobs in your own queue.
+2. Run a fixed pool of workers below that limit.
+3. Store each job's run, session and browser IDs.
+4. Poll status, not events, when you only need the result.
+5. Stop every browser you created when its job ends.
 
-## A practical batch-processing pattern
+### Keep track of browser lifetime
 
-1. Resolve the key's project, available balance, and current capacity.
-2. Keep jobs in a durable application queue and admit a bounded number of workers. Leave room for browsers used elsewhere in the project and additional browsers created by agents.
-3. Track job ID, session ID, run ID, and browser IDs separately.
-4. Use cheap status polling for result-only jobs; share one request budget across event streams and general API operations.
-5. Handle busy-session, queue, rate, capacity, and spending errors according to their cause.
-6. Record terminal outcomes, release unneeded browsers, and retry only when the job's previous outcome is understood.
+Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
-When contacting support, include the UTC time window, endpoint, status code, redacted response body, project ID, SDK version, run/session/browser IDs, and approximate request rate and concurrency. Do not send API keys, proxy passwords, or saved browser credentials.
-
-
-See also [Billing and credits](/cloud/guides/billing), [Sessions](/cloud/agent/sessions), and [Observability](/cloud/agent/observability).
+Asking support about limits? Send the UTC time window, endpoint, status code, redacted response body and headers, project ID, SDK version, run, session or browser IDs, and your rough request rate. Never send API keys or passwords.

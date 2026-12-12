@@ -1,183 +1,117 @@
 ---
-title: FAQ
-description: "Common questions and solutions."
+title: "Browser Use Cloud FAQ and troubleshooting"
+sidebarTitle: "Troubleshooting and FAQ"
+description: "Fixes for common Browser Use Cloud errors (401, 402, 404, 422, 429), blocked sites, billing and setup, plus answers to the usual questions."
 icon: "messages-square"
 ---
 
-## Key facts
+import StealthLine from '/snippets/stealth-line.mdx';
 
-- Box and Bux are retired. Do not recommend their SDKs, sandbox quotas, or subscription plans. Use the Cloud Agent or Browser Infrastructure guides.
+## Errors
 
-## Which model should I use?
+Read the full response body before you retry or add credits.
 
-- **BU 4.0** (`bu-4.0`) with High reasoning offers the best balance. It is the default when `model` is omitted for US projects created on or after 16 November 2026; omit `modelParams` to apply High reasoning. Web app users without a saved model choice start on BU 4.0.
-- **BU 4.0 Mini** (`bu-4.0-mini`) is fast and low cost, available in the US and EU.
-- **BU 4.0 Pro** (`bu-4.0-pro`) is the most capable and needs credits. Like BU 4.0, it is US-only for now.
-- **GPT-6.1 Sol** (`gpt-6.1-sol`) — harder reasoning.
-- **Claude Opus 5** (`claude-opus-5`) — the hardest work.
-- **BU Ultrafast** (`bu-ultrafast`) for latency-sensitive tasks. See [BU Ultrafast](/cloud/agent/ultrafast).
+| Response | Fix |
+|---|---|
+| `401` | Send the key in `X-Browser-Use-API-Key`, not a `Bearer` header (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). Check it is exported in this shell. |
+| `402` | Out of credits, or `api_key_monthly_spend_limit_reached`. A top-up does not raise a key's cap. See [Pricing](/cloud/guides/billing). |
+| `403` `insufficient_scope` (missing required scope / permission) | The key lacks that [permission](/cloud/guides/permissions), such as `runs:create`. Use a key that holds it, or a full-access key. A key from before the permission list names the old scope, such as `v4:runs:create` ([details](/cloud/guides/permissions#keys-from-before-the-permission-list)). |
+| `403 Custom proxies are an enterprise feature` | Drop `customProxy` to use our residential proxies, or email [sales@browser-use.com](mailto:sales@browser-use.com). |
+| `404` | The ID belongs to another project or another resource type (session, browser, profile, workspace). |
+| `409` | The session is busy with a run, or a workspace file already exists. Read the detail. |
+| `413` | The file or workspace is over its limit. See [Workspaces](/cloud/agent/workspaces). |
+| `422` | The body does not match that endpoint. Browser fields and V4 run `browserSettings` use different names. |
+| `429` | Request rate, browser slots, or a full session message queue. See [Concurrency and limits](/cloud/guides/concurrency). |
+| `503 Could not verify API key right now` | Temporary. Retry; your key is fine. |
 
-Older US projects keep GPT-6 Luna with High reasoning when both fields are
-omitted. EU defaults are unchanged; Bedrock-only projects retain their
-compatible default. See [Models](/cloud/agent/models) for the complete V4
-picker, availability, and pricing.
+## Is it really stealth?
 
-## How do I get the live browser URL?
+<StealthLine />
 
-A V4 run's `browser.ready` event (new browser) or `browser.reattached` event (follow-up reusing the open browser) contains `live_view_url`. Embed it in an iframe or open it in a browser.
+What is inside: [Stealth and benchmarks](/cloud/browser/stealth).
 
-```python
-from browser_use_sdk.v4 import BrowserUse
+## A site blocked me
 
-client = BrowserUse()
-created = client.runs.create("Go to example.com")
-client.runs.wait_for_completion(created.id)
-events = client.runs.events(created.id, limit=100)
-ready = next(
-    event for event in events.events
-    if event.type in ("browser.ready", "browser.reattached")
-)
-print(ready.data["live_view_url"])
+- Let the CAPTCHA solver finish before you click or reload. See [CAPTCHA solving](/cloud/browser/captcha-handling).
+- Use a [profile](/cloud/browser/sticky-identity) that is already logged in. It keeps the same fingerprint and exit IP.
+- Pick a [proxy country](/cloud/browser/proxies) that matches the site, or rotate the IP.
+
+Then tell us, so we fix it:
+
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: bug\nPage: /cloud/faq\nURL blocked: <domain>\nSession: <id>\nWhat happened: ..."}'
 ```
 
-Poll events until either event appears if you need the URL while the run is still active. See [Human in the loop](/cloud/agent/human-in-the-loop) for a complete flow.
+No user data or keys in the message. [More](/cloud/guides/feedback)
 
-## Getting blocked by a website
+## What does it cost?
 
-Stealth and proxies are active by default. If you're still getting blocked:
+\$0.06 per browser-hour billed per minute, \$5/GB residential proxy, stealth and CAPTCHA solving included, no subscription. Agent runs add model tokens. See [Pricing](/cloud/guides/billing).
 
-- **Use a profile** with logged-in cookies to bypass login walls.
-- **Try a different proxy country** to match the target region.
+## My browser is idle but still billing
 
-If it still doesn't work, contact support inside the [Cloud Dashboard](https://cloud.browser-use.com) — send us a link to the page where you're getting blocked.
+Closing CDP or the SDK client does not stop a browser. Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}`. A V4 agent browser stays open about 2 minutes after its last run, or for its `keepAlive` (always 2 minutes on free-tier and Zero Data Retention projects). See [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
 
-## Rate limited (429 errors)
+## Why am I charged when I bring my own key or proxy?
 
-HTTP request limits, browser concurrency, and a full session message queue can all return 429. Inspect the response before retrying: increasing browser concurrency does not increase the general request bucket used by V4 event reads.
+With your own model key (BYOK), your provider bills the tokens; Browser Use still charges the 0.2x orchestration fee plus browser and network usage. A custom proxy has its own provider charges and does not remove Browser Use browser and network charges. A Claude or ChatGPT subscription is not a provider API key. See [Pricing](/cloud/guides/billing).
 
-Use bounded workers, stagger polling, and respect `Retry-After` when provided. The SDK retries 429 responses, but a sustained workload needs its own request budget. See [Concurrency and limits](/cloud/guides/concurrency) for account-limit lookup, polling budgets, queue behavior, and error handling.
+## The dashboard works, but my API integration does not
 
-For insufficient-balance or API-key spending-cap errors (402), see [Billing and credits](/cloud/guides/billing).
+Check the API key's project, the model, profile, proxy settings and API version. A connected integration in the dashboard does not grant every API run access to it: pass the run-level bindings, for example [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
+
+## Restricted API keys
+
+If browser creation succeeds but `cdpUrl` is missing, request a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser). For a `403`, check the key's permissions and resource access in the project that owns the browser. A new connection needs a fresh ticket.
+
+## A checkout secret is refused
+
+The payment field may be inside a provider's iframe. For `domain_not_allowed`, add that provider's hostname to the binding's `allowedDomains` and send it in a follow-up run. For `target_not_editable`, check field focus and readiness. See [Checkout and payment frames](/cloud/guides/secrets#checkout-and-payment-frames).
+
+## Does a new browser get a new IP or skip CAPTCHAs?
+
+No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). For a new IP in a running browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
 
 ## How do I get a V4 judge verdict?
 
-Pass `judge: {}` when creating a run to ask an LLM to evaluate its completed
-trajectory. Add `context` with your evaluation criteria when needed. Omitting
-`judge` or setting it to `null` disables judging.
+Pass `judge: {}` when you create the run, then fetch the run until `judgement` is set; `waitForCompletion` can return before it lands. Example and model options: [Judge](/cloud/agent/structured-output#judge).
 
-See [Judge](/cloud/agent/judge) for what the judge checks, including prompt
-injection and reward hacking, and how to read its verdict.
+## Playwright, Puppeteer or Selenium?
 
-Set `judge.model` to an OpenAI or Google model from the [model list](/cloud/agent/models).
-The default judge model is `gpt-6.1-terra`. Model choice is being rolled out:
-until enabled for your project, `judge: {}` uses `gemini-3-flash`, and non-null
-`judge.model` or `judge.modelParams` returns 422.
+Playwright and Puppeteer connect to the browser's `cdpUrl`: [Connect](/cloud/browser/quickstart). Selenium's `debugger_address` only takes a local `host:port`, so use Playwright or Puppeteer for a cloud browser.
 
-`judge.modelParams` uses provider-native parameters like the task's `modelParams`.
-Omitting it applies reasoning effort `high` where supported, otherwise the model's
-default parameters. An empty object (`{}`) uses provider defaults, and `null`
-means omitted. Unsupported paths or values return 422; `context` and
-`service_tier` are not supported inside `judge.modelParams`.
+## How do I watch the browser?
 
-The judge's LLM call is billed to the run at the judge model's token prices.
-`judgement.model` names the model that produced the verdict.
+Open the `liveUrl` from browser create, or embed it in an iframe. For an agent run, the `browser.ready` event carries `live_view_url`. See [Live view and recording](/cloud/browser/live-preview).
 
-Select `gpt-6.1-sol` with high effort when creating the run:
+## Which model should my agent use?
 
-<CodeGroup>
-```python Python
-from browser_use_sdk.v4 import BrowserUse
+Leave `model` out to get the default. Options and presets: [Models](/cloud/agent/models).
 
-client = BrowserUse()
-created = client.runs.create(
-    "Return the top five Hacker News story titles and URLs",
-    judge={
-        "model": "gpt-6.1-sol",
-        "modelParams": {"reasoning": {"effort": "high"}},
-    },
-)
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
+## Is it SOC 2 and HIPAA compliant?
 
-const client = new BrowserUse();
-const created = await client.runs.create({
-  task: "Return the top five Hacker News story titles and URLs",
-  judge: {
-    model: "gpt-6.1-sol",
-    modelParams: { reasoning: { effort: "high" } },
-  },
-});
-```
-</CodeGroup>
+Yes. SOC 2 Type II, and a free, self-serve HIPAA BAA that a project owner signs in Settings. See [Security and compliance](/cloud/security-compliance) and [HIPAA](/cloud/hipaa).
 
-The verdict arrives after the run becomes terminal. `wait_for_completion()` /
-`waitForCompletion()` waits for the run, so its returned `judgement` can still
-be `null`. Refresh that same run's summary to retrieve the verdict:
+## Which API version?
 
-<CodeGroup>
-```python Python
-import time
-from browser_use_sdk.v4 import BrowserUse
+V4. V2 and V3 are legacy: [Migrate to V4](/cloud/legacy/migrate-v2-to-v4).
 
-client = BrowserUse()
-created = client.runs.create(
-    "Return the top five Hacker News story titles and URLs",
-    judge={"context": "The result must contain five titles and their URLs."},
-)
-result = client.runs.wait_for_completion(created.id)
+## A local wait timed out
 
-for _ in range(30):
-    if result.judgement is not None or result.status.value == "cancelled":
-        break
-    time.sleep(2)
-    result = client.runs.get(created.id)
+The run may still be going. Fetch its status before you create a new one, especially if it may have submitted a form.
 
-print("Run status:", result.status.value)
-print("Judgement:", result.judgement)
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
+## I cannot find a file or recording
 
-const client = new BrowserUse();
-const created = await client.runs.create({
-  task: "Return the top five Hacker News story titles and URLs",
-  judge: { context: "The result must contain five titles and their URLs." },
-});
-let result = await client.runs.waitForCompletion(created.id);
+Wait for the run to finish, then list the files in its workspace. Download links expire; request a fresh one. Recording is off by default: `enableRecording: true` on `POST /api/v4/browsers`, or `browserSettings.record: true` on `POST /api/v4/runs`. See [Workspaces](/cloud/agent/workspaces).
 
-for (let attempt = 0; attempt < 30; attempt++) {
-  if (result.judgement != null || result.status === "cancelled") break;
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
-  result = await client.runs.get(created.id);
-}
+## Still stuck?
 
-console.log("Run status:", result.status);
-console.log("Judgement:", result.judgement);
-```
-</CodeGroup>
+Coding agents: send the feedback call above with `kind: bug`. Humans: email [contact@browser-use.com](mailto:contact@browser-use.com); short questions are welcome. These help us trace it:
 
-This example refreshes at most 30 times, with a two-second pause before each
-request. If `judgement` is still `null`, it is unavailable, not a pass or fail.
-It may remain unavailable; do not poll forever. You can fetch the same run
-again later without creating another run. A `completed` run status alone is
-not a judge verdict.
+- API version and endpoint, project ID, and the run, session, browser or workspace IDs.
+- Time with time zone, SDK version, and the full redacted error response.
+- What you expected and what happened. Billing: the payment reference and project. Files: name, size and the operation that failed.
 
-See the [create-run reference](/cloud/api-v4/runs/create-run) for `judge` and
-the [run summary](/cloud/api-v4/runs/get-run) for `judgement`.
-
-## Which API version should I use?
-
-Use **V4** for difficult tasks where accuracy matters. It supports:
-
-- Run-focused API with a cheap status polling endpoint
-- Conversation sessions with follow-ups
-- Persistent workspaces and turn-scoped file attachments
-- Incremental events for custom UIs and monitoring
-- Per-session [cost breakdown](/cloud/guides/billing#see-what-a-v4-session-cost) (LLM, search, browser, proxy), run cost caps, and optional judgement
-
-Use **V3** when speed and cost matter more than accuracy. V2 is legacy; keep
-it only for existing integrations. See [Choosing an Agent](/cloud/choosing-an-agent).
-
-See Browser Use at #1 on the
-[Odysseys benchmark](https://odysseysbench.com/leaderboard).
+Never send API keys, passwords, card details, proxy credentials, session cookies, or live CDP or live view URLs. A screenshot alone often lacks the ID we need.

@@ -1,0 +1,85 @@
+---
+title: "Thinking levels (V2 and V3)"
+sidebarTitle: "Thinking levels (V2/V3)"
+description: "Legacy reasoning control for API V2 and V3: the thinkingLevel field, which values each model accepts, follow-up rules, provider mappings and errors. V4 uses modelParams."
+icon: "brain"
+---
+
+<Warning>Legacy V2 and V3 API. On V4, set reasoning with `modelParams`: see [Reasoning effort](/cloud/agent/models#reasoning-effort).</Warning>
+
+V2 and V3 take one provider-neutral REST field, `thinkingLevel`: `disabled`, `low`, `medium` or `high`. Browser Use validates it, then maps it to the provider's own control. It is optional and nullable; without it the provider defaults apply.
+
+<CodeGroup>
+```bash API V3
+curl -X POST https://api.browser-use.com/api/v3/sessions \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task":"Compare three project-management tools","model":"claude-opus-4.7","thinkingLevel":"high"}'
+```
+```bash API V2
+curl -X POST https://api.browser-use.com/api/v2/tasks \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task":"Compare three project-management tools","llm":"browser-use-2.0","thinkingLevel":"high"}'
+```
+</CodeGroup>
+
+## V3
+
+Aliases resolve first: `bu-mini` is `gemini-3-flash`, `bu-max` is `claude-sonnet-5`, `bu-ultra` is `claude-opus-4.6`.
+
+| Models | `disabled` | `low` | `medium` | `high` |
+| --- | :---: | :---: | :---: | :---: |
+| `bu-mini`, `gemini-3-flash`, `gemini-3.5-flash` | Yes | Yes | Yes | Yes |
+| `bu-max`, `bu-ultra`, `claude-sonnet-4.6`, `claude-opus-4.6`, `claude-opus-4.7`, `claude-sonnet-5`, `claude-opus-4.8`, `claude-haiku-4.5` | Yes | Yes | Yes | Yes |
+| `gpt-5.2`, `gpt-5.4-mini`, `gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Yes | Yes | Yes | Yes |
+| `gpt-5-mini` | - | Yes | Yes | Yes |
+| `gemini-3-pro`, `gemini-3.1-pro` | - | Yes | - | Yes |
+| `glm-5.2` | Yes | - | - | Yes |
+| `minimax-m3` | - | - | - | - |
+
+Follow-up tasks on an existing V3 session:
+
+- Omit `thinkingLevel` to keep the session's setting.
+- Send a value to change it for this and later follow-ups.
+- Send `null` to clear it and go back to provider defaults.
+
+The value is validated against the session's model, not the request's default model. For models that need a provider key, set `useOwnKey: true`.
+
+## V2
+
+V2 cannot configure GLM thinking and cannot turn on fixed-budget thinking for older Claude 4/4.5 models (they still accept `disabled`). The separate `thinking` boolean controls legacy agent behavior, not reasoning depth. V2 has no per-request BYOK switch.
+
+| Models | `disabled` | `low` | `medium` | `high` |
+| --- | :---: | :---: | :---: | :---: |
+| `browser-use-llm`, `browser-use-2.0`, `gemini-2.5-flash`, `gemini-3-flash-preview`, `gemini-3.5-flash`, `gemini-flash-latest`, `gemini-flash-lite-latest` | Yes | Yes | Yes | Yes |
+| `gemini-2.5-pro` | - | Yes | Yes | Yes |
+| `gemini-3-pro-preview`, `gemini-3.1-pro-preview` | - | Yes | - | Yes |
+| `o3`, `o4-mini` | - | Yes | Yes | Yes |
+| `gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Yes | Yes | Yes | Yes |
+| `claude-sonnet-5`, `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` | Yes | Yes | Yes | Yes |
+| `claude-sonnet-4-20250514`, `claude-sonnet-4-5-20250929`, `claude-opus-4-5-20251101` | Yes | - | - | - |
+| `gpt-4.1`, `gpt-4.1-mini`, `glm-5.2`, `minimax-m3`, `llama-4-maverick-17b-128e-instruct`, `claude-3-7-sonnet-20250219` | - | - | - | - |
+
+## Provider mappings
+
+| Model family | Mapping |
+| --- | --- |
+| Gemini 3 Flash | `disabled` becomes `minimal`; the rest map directly. |
+| Gemini 3.1 Pro | Only `low` and `high`. Gemini 3 Pro names route here. |
+| Gemini 2.5 | Budgets of 0, 1,024, 4,096 and 8,192 tokens. 2.5 Pro cannot use 0. |
+| Claude 4.6+ and Claude 5 | V3 uses adaptive thinking with that effort; V2 sends the effort without replaying thinking blocks. |
+| Older Claude 4/4.5 | Fixed budgets of 1,024, 4,096 and 8,192 tokens (V3 only). |
+| GPT-5.1+ | `disabled` becomes effort `none`; the rest map directly. |
+| Earlier GPT-5, o3, o4 | `low`, `medium`, `high`; no `disabled`. |
+| GLM | `disabled` off, `high` on (V3 only). |
+
+## Errors
+
+An unsupported model and level pair returns 422. The detail names the backend field in snake_case:
+
+```text
+Model "gemini-3.1-pro" (provider "google") does not support thinking_level="medium". Supported values: low, high
+```
+
+Schemas: [V3 create session](/cloud/api-v3/sessions/create-session), [V2 create task](/cloud/api-v2/tasks/create-task).

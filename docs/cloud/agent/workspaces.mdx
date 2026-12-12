@@ -1,19 +1,11 @@
 ---
-title: Workspaces & files
-description: "Persist files across V4 runs and conversations."
+title: "Agent files and rerunnable scripts"
+sidebarTitle: "Files and scripts"
+description: "Give agent runs persistent files in a workspace, download outputs, and save a script once so later runs reuse it instead of re-browsing."
 icon: "folder"
 ---
 
-A **workspace** stores files that can be restored into later V4 runs, including
-runs in a different session. Use it for inputs, scripts, and generated files.
-
-A session holds the conversation; a workspace holds files; a profile holds
-browser login state. Their IDs are different. Create and reuse workspaces
-through API V4. A V3 workspace ID is not a V4 workspace ID.
-
-Workspace files are synchronized to storage between runs. This is not a live
-shared filesystem between simultaneous sessions: finish one writer before
-starting another run that needs its changes.
+A workspace stores files across V4 runs, even across sessions (V3 workspace IDs are a different namespace and do not work here). Upload inputs, let the agent write outputs, download them after. A session holds the conversation, a workspace holds files, a [profile](/cloud/browser/sticky-identity) holds logins.
 
 <picture className="block dark:hidden">
   <source media="(max-width: 600px)" srcSet="/cloud/images/v4-workspaces-light-mobile.svg" />
@@ -24,11 +16,7 @@ starting another run that needs its changes.
   <img src="/cloud/images/v4-workspaces-dark.svg" alt="Your code uploads people.csv to a workspace. A run in session A writes output.json, saved to the workspace when the run ends. A later run in session B gets both files restored at start. Your code downloads output.json." noZoom />
 </picture>
 
-## Key facts
-
-- A V4 session holds conversation history, a workspace holds files, and a profile holds browser state. These IDs and V3/V4 workspace namespaces are not interchangeable. A run started with a `workspaceId` gets that workspace's uploads restored; without it, the run does not see them; staged attachments remain available to session follow-ups. Serialize runs that write shared files, and wait for completion before reading outputs. See https://docs.browser-use.com/cloud/agent/workspaces.md.
-
-## Upload and attach a file
+## Upload, run, download
 
 <CodeGroup>
 ```python Python
@@ -39,91 +27,101 @@ workspace = client.workspaces.create(name="research")
 client.workspaces.upload(workspace.id, "people.csv")
 
 run = client.runs.create(
-    "Find everyone in the CSV who works at Google",
+    "Find everyone in the CSV who works at Google. Save the list to outputs/google.csv",
     workspace_id=workspace.id,
 )
+client.runs.wait_for_completion(run.id)
+
+files = client.workspaces.files(workspace.id, include_urls=True)
+for file in files.files:
+    print(file.path, file.url)
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 
 const client = new BrowserUse();
-const workspace = await client.workspaces.create({
-  name: "research",
-});
-await client.workspaces.upload(
-  workspace.id,
-  "people.csv",
-);
+const workspace = await client.workspaces.create({ name: "research" });
+await client.workspaces.upload(workspace.id, "people.csv");
 
 const run = await client.runs.create({
-  task: "Find everyone in the CSV who works at Google",
-  model: "gpt-5.6-luna",
-  modelParams: { reasoning: { effort: "xhigh" } },
+  task: "Find everyone in the CSV who works at Google. Save the list to outputs/google.csv",
   workspaceId: workspace.id,
 });
-```
-</CodeGroup>
+await client.runs.waitForCompletion(run.id);
 
-V4 restores files uploaded to that workspace under `uploads/` when a run uses
-its `workspaceId`. You do not need to repeat their IDs in `attachedFileIds`.
-
-Staged attachments are different: attach their IDs when creating the run.
-Files attached to a session remain available to its follow-ups. An explicitly
-attached staged file takes precedence over a workspace upload with the same
-stored filename. For a new conversation that needs persistent files, pass the
-same `workspaceId`; reusing a workspace does not copy conversation history.
-
-## Retrieve created files
-
-Ask the agent to save its output, wait for the run to finish, then list the workspace:
-
-<CodeGroup>
-```python Python
-result = client.runs.wait_for_completion(run.id)
-files = client.workspaces.files(
-    workspace.id,
-    include_urls=True,
-)
-for file in files.files:
-    print(file.path, file.url)
-```
-```typescript TypeScript
-const result = await client.runs.waitForCompletion(run.id);
-const files = await client.workspaces.files(
-  workspace.id,
-  { includeUrls: true },
-);
+const files = await client.workspaces.files(workspace.id, { includeUrls: true });
 for (const file of files.files) {
   console.log(file.path, file.url);
 }
 ```
 </CodeGroup>
 
-Download URLs expire after 60 seconds. See the [workspace API
-reference](/cloud/api-v4/workspaces/list-workspace-files) for pagination and
-limits.
+Uploads appear under `uploads/` in every run that passes the `workspaceId`. Files the agent writes are saved when the run ends. Download URLs expire after 60 seconds; list the files again for fresh ones.
 
-## Storage and upload limits
+Workspace files sync between runs, not live. Finish one writer before starting another run that reads its files.
 
-Check `GET /api/v4/workspaces/{workspace_id}/size` for `usedBytes` and
-`maxBytes`. The current V4 upload allowance is 950 MiB per workspace for every
-account, with 50 MiB per file. It leaves room for runtime files on the agent's
-1 GiB persistent disk. An upload quota is separate from the number of
-workspaces you can create, and from temporary disk used by a running agent.
+To point the agent at specific uploads in one run, pass their upload IDs (from `POST /workspaces/{id}/files/upload`, up to 20) as `attachedFileIds`. Workspace uploads do not need this: a run with the `workspaceId` already sees them. An attached file wins over a workspace upload with the same name. IDs that cannot be confirmed come back in `missingFileIds` instead of failing the run.
 
-Files the agent writes during a run are saved to the workspace when the run
-ends. Files under `outputs/` can be up to 500 MiB each; other workspace files
-keep the 50 MiB per-file limit. A run saves at most 500 files and 500 MiB in
-total, and both caps apply. Files over these limits are not saved, and
-depending on the agent, an oversized output can also fail the run. Do not rely
-on a notice naming every skipped file. To keep large results, ask the agent to
-write them to `outputs/`, compress or reduce them, or produce them in smaller
-batches across separate runs, each within both caps.
+## Limits
 
-A 413 response means a file or workspace limit was exceeded. Remove unneeded
-files, split large files, or use a fresh workspace. Do not retry an unchanged
-oversized upload. Deleting a session, archiving a workspace, and deleting a
-workspace are different operations; archiving is not a file-deletion request.
+| Limit | Value |
+| --- | --- |
+| Uploads per workspace | 950 MiB |
+| Upload, per file | 50 MiB |
+| Agent output under `outputs/`, per file | 500 MiB |
+| Saved per run | 500 files, 500 MiB total |
 
-Download a file promptly or request a fresh URL when its link expires. A
-short-lived download URL does not mean the stored file expires after 60 seconds.
+The agent runs on a 1 GiB disk, so the upload allowance leaves room for runtime files. Files over a limit are not saved, and an oversized output can fail the run; to keep large results, write them to `outputs/`, compress them or split them across runs. A `413` means a limit was hit: remove files, split them or use a fresh workspace, and do not retry the same upload. Check usage with `GET /api/v4/workspaces/{id}/size` (`usedBytes`, `maxBytes`). A download URL expiring after 60 seconds does not mean the file expires. Archiving a workspace is not deleting its files. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
+
+## Rerunnable scripts
+
+For a repeated job (daily extraction, checks, reports), have the first run write and test a script in the workspace. Later runs execute it against the live site and repair it if the site changed, instead of re-browsing step by step.
+
+<CodeGroup>
+```python Python
+workspace = client.workspaces.create(name="live-hn-data")
+
+first = client.runs.create(
+    "Return the top five Hacker News stories as JSON. Save a script at "
+    "scripts/top_stories.py that fetches the live page every time it runs "
+    "and prints the same JSON with a fetched_at timestamp. Run it once to test it.",
+    workspace_id=workspace.id,
+)
+client.runs.wait_for_completion(first.id)
+
+# Later, in a new conversation with the same files:
+later = client.runs.create(
+    "Run python scripts/top_stories.py and return its JSON. If it fails or the "
+    "output looks wrong, fix the script from the live page and run it again.",
+    workspace_id=workspace.id,
+)
+done = client.runs.wait_for_completion(later.id)
+print(done.result or done.error)
+```
+```typescript TypeScript
+const workspace = await client.workspaces.create({ name: "live-hn-data" });
+
+const first = await client.runs.create({
+  task:
+    "Return the top five Hacker News stories as JSON. Save a script at " +
+    "scripts/top_stories.py that fetches the live page every time it runs " +
+    "and prints the same JSON with a fetched_at timestamp. Run it once to test it.",
+  workspaceId: workspace.id,
+});
+await client.runs.waitForCompletion(first.id);
+
+// Later, in a new conversation with the same files:
+const later = await client.runs.create({
+  task:
+    "Run python scripts/top_stories.py and return its JSON. If it fails or the " +
+    "output looks wrong, fix the script from the live page and run it again.",
+  workspaceId: workspace.id,
+});
+const done = await client.runs.waitForCompletion(later.id);
+console.log(done.result ?? done.error);
+```
+</CodeGroup>
+
+Tell the agent never to hard-code results in the script, so every rerun returns live data.
+
+Problem with files or scripts? [Send feedback](/cloud/guides/feedback), no API key needed.

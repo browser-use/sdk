@@ -1,18 +1,17 @@
 ---
 title: MCP Server
-description: "Run browser automation tasks from your AI coding assistant. Connect to Claude, Cursor, Windsurf, or any MCP client."
+sidebarTitle: "Hosted MCP server (V3)"
+description: "Legacy Browser Use MCP server for Claude Code, Claude Desktop, Cursor and Windsurf. Runs V3 agent sessions. For a cloud browser, use Playwright MCP."
 icon: "server"
 ---
+
+<Warning>This hosted server creates legacy V3 agent sessions. To drive a browser directly, use the [local Browser Use MCP server](/open-source/mcp) or [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp).</Warning>
 
 ```
 https://api.browser-use.com/v3/mcp
 ```
 
-Get your API key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/settings?tab=api-keys&new=1).
-
-Use the standard `Authorization: Bearer YOUR_API_KEY` header. The legacy
-`x-browser-use-api-key` header remains supported for existing integrations.
-Treat your API key as a secret; do not commit it to your repository.
+Authenticate with `Authorization: Bearer YOUR_API_KEY` ([get a key](https://cloud.browser-use.com/settings?tab=api-keys&new=1)). `x-browser-use-api-key` also works. Do not commit the key.
 
 ## Claude Code
 
@@ -24,10 +23,7 @@ claude mcp add -t http -H "Authorization: Bearer YOUR_API_KEY" browser-use https
 
 Add to `claude_desktop_config.json`:
 
-This local bridge requires Node.js and converts Claude Desktop's stdio transport
-to the remote HTTP endpoint. Native remote connectors are configured separately
-in Claude's connector settings, not in this file. The header argument has no spaces
-because Claude Desktop on Windows does not escape spaces in `args`.
+This bridge needs Node.js. The header argument has no spaces because Claude Desktop on Windows does not escape them.
 
 ```json
 {
@@ -83,7 +79,7 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 }
 ```
 
-## Available Tools
+## Tools
 
 | Tool | Description |
 |------|-------------|
@@ -91,8 +87,6 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 | `get_session` | Poll session status and output. Returns status, step count, cost breakdown, and live URL. |
 | `send_task` | Send a follow-up task to an idle keep-alive session. |
 | `stop_session` | Stop a session. `strategy: "task"` stops only the task, `"session"` destroys the sandbox. |
-| `get_session_messages` | Get the agent's messages — browser actions, reasoning, and results. |
+| `get_session_messages` | Get the agent's messages: browser actions, reasoning and results. |
 | `list_sessions` | List recent sessions with status and cost. |
 | `list_browser_profiles` | List browser profiles for authenticated tasks. |
-
-The MCP server runs API V3 sessions, not V4 runs.

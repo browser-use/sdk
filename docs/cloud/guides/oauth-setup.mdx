@@ -1,139 +1,88 @@
 ---
-title: "Set up and test OAuth 2.0"
+title: "Set up OAuth 2.0"
 sidebarTitle: "OAuth 2.0 set-up"
-description: "Create an OAuth 2.0 client, get an access token with your private key, call API v4, connect to a browser, and read the audit log. Each step is a command, except the two dashboard steps."
+description: "Create an OAuth 2.0 client with a private key, get a 15-minute access token, call API v4, connect to a browser, and read the audit log."
 icon: "fingerprint"
 ---
 
 <Note>
-  OAuth 2.0 clients are in early access for selected projects. A project that
-  is not selected sees no **OAuth clients** tab on the API Keys page of the
-  dashboard, so it cannot create a client. Its API keys work as before.
+  Early access for selected projects. Other projects see no **OAuth clients** tab on the API Keys page, and their API keys work as before.
 </Note>
 
-With an OAuth client, your program holds a private key that never leaves your
-machine. It signs a short proof with that key, gets an access token that lives
-15 minutes, and sends the token with each API call. This is the OAuth 2.0
-client credentials grant with `private_key_jwt`
-([RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)).
+An OAuth client holds a private key that never leaves your machine. Your program signs a short proof with it, gets an access token that lives 15 minutes, and sends that token with each V4 call. This is the client credentials grant with `private_key_jwt` ([RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)).
 
-This guide needs Python 3.10 or later and no Browser Use SDK. It takes about
-10 minutes. Each answer below is a real answer from production.
-
-## For an AI agent
-
-Do steps 1, 3, and 4 yourself. They are commands.
-
-Steps 2 and 5 need a person who is signed in to the dashboard as an owner of
-the project. An API key cannot create or revoke an OAuth client. Give that
-person the exact text of the step with the public key from step 1, and wait
-for the client ID.
+Steps 1 and 3 are commands. Step 2 needs a project owner signed in to the dashboard; an API key cannot create or revoke a client.
 
 ## Hosts
 
 | | US | EU |
 |---|---|---|
-| Token host (issuer) | `https://auth.browser-use.com` | `https://auth.eu.browser-use.com` |
 | Token endpoint | `https://auth.browser-use.com/oauth/token` | `https://auth.eu.browser-use.com/oauth/token` |
+| Token audience (`aud`) | `https://auth.browser-use.com` | `https://auth.eu.browser-use.com` |
 | API v4 | `https://api.browser-use.com/api/v4` | `https://api.eu.browser-use.com/api/v4` |
 | Dashboard | `https://cloud.browser-use.com` | `https://cloud.eu.browser-use.com` |
 
-A client of one region does not work in the other. The script below uses the
-US. For the EU, run `export BROWSER_USE_REGION=eu` first.
+A client works only in its own region.
 
-## 1. Make a key pair
+## 1. Make a key pair and sign a proof
 
-Make a folder, install 2 packages, and save the script of this guide:
+Save as `oauth_proof.py` and run `pip install cryptography`:
 
-```bash
-mkdir -p oauth-test && cd oauth-test
-python3 -m venv venv && venv/bin/pip install -q cryptography websockets
-curl -sS https://docs.browser-use.com/cloud/guides/oauth-setup.md \
-  | awk '/^```python oauth_test.py/{on=1; next} /^```/{on=0} on' > oauth_test.py
-venv/bin/python oauth_test.py keygen
+```python oauth_proof.py
+import base64, json, os, sys, time, uuid
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+KEY_FILE, AUD = "oauth-private-key.pem", "https://auth.browser-use.com"
+b64 = lambda d: base64.urlsafe_b64encode(d).rstrip(b"=").decode()
+
+if not os.path.exists(KEY_FILE):
+    pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    with open(os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+        f.write(pem)
+key = serialization.load_pem_private_key(open(KEY_FILE, "rb").read(), None)
+
+if len(sys.argv) == 1:  # print the public key (JWK) for the dashboard
+    n = key.public_key().public_numbers()
+    print(json.dumps({"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig",
+                      "x": b64(n.x.to_bytes(32, "big")), "y": b64(n.y.to_bytes(32, "big"))}))
+else:  # print a signed proof for the client ID in argv[1]
+    now, cid = int(time.time()), sys.argv[1]
+    head = b64(json.dumps({"alg": "ES256", "typ": "client-authentication+jwt"}).encode())
+    body = b64(json.dumps({"iss": cid, "sub": cid, "aud": AUD, "iat": now,
+                           "exp": now + 30, "jti": uuid.uuid4().hex}).encode())
+    r, s = utils.decode_dss_signature(key.sign(f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256())))
+    print(f"{head}.{body}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}")
 ```
 
-The script is also at the [end of this page](#the-script). Read it there before you run it: it has 131 lines. `keygen` writes the
-private key to `oauth-private-key.pem` and prints the public key as 1 line of
-JSON (a JSON Web Key):
+`python oauth_proof.py` prints the public key as one line of JSON. The public key is not a secret; keep `oauth-private-key.pem` private. For the EU, set `AUD` and the token URL in step 3 to the EU token host.
 
-```json
-{"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "x": "SKjklXhTJPbp7Yc4e3Fcgp1XGQJrREbgeqD45gPaFZk", "y": "Y2hbtd4H0HnEki4-aNxfFbAg_msVj5FHIf3_5ZbZu30"}
-```
+## 2. Create the client (project owner)
 
-The public key is not a secret. Keep `oauth-private-key.pem` private.
+1. Open [Settings > API Keys > OAuth clients](https://cloud.browser-use.com/settings?tab=api-keys&view=oauth-clients) and select **New OAuth client**. The link opens your default project; for another project add `&region_project_id=<project ID>`. In the EU, use `https://cloud.eu.browser-use.com/settings?tab=api-keys&view=oauth-clients`.
+2. Name it, open the **Public key** tab and paste the JSON from step 1.
+3. Under **Change permissions**, pick what the client may do, for example the **Browsers only** set plus `browsers:list` and `audit:read`.
+4. Optional limits: IP ranges (public ranges only; private, reserved and documentation ranges such as `203.0.113.0/24` are refused), requests per minute, concurrent browsers, a monthly spend limit (new work then gets `402` `api_key_monthly_spend_limit_reached`) and an expiry date.
+5. Create it and copy the **Client ID** (`boc_...`). It is not a secret, and there is no client secret.
 
-## 2. Create the client (dashboard, project owner)
+## 3. Get a token
 
-1. Sign in as an owner of the project and open [Settings → API Keys → OAuth clients](https://cloud.browser-use.com/settings?tab=api-keys&view=oauth-clients). In the EU, use `https://cloud.eu.browser-use.com/settings?tab=api-keys&view=oauth-clients`. **OAuth clients** is the tab next to **API keys**. The link opens your default project. For another project, choose it in the dashboard first, or add `&region_project_id=<project ID>` to the link.
-2. Click **New OAuth client** at the top right of the tab.
-3. **Name**: `oauth test client`.
-4. Click the tab **Public key**, and paste the line of JSON from step 1 into the field **Public key**.
-5. Click **Change permissions**, then click the ready set **Browsers only**. The group **Browsers** shows "3 of 8".
-6. Open the group **Browsers**, and also tick **See the list of browsers (ID, status, and times)** (`browsers:list`).
-7. Open the group **Other**, and tick **Read the audit log of the project: who did what, with which key** (`audit:read`).
-8. **Resource access**: leave **Own**. **IP ranges**: leave empty.
-9. **Requests per minute**: `60`. **Concurrent browsers**: `1`. **Monthly spend limit (USD)**: leave empty for no limit. If the form does not show these 3 fields, continue. With a limit, new work gets `402` with the code `api_key_monthly_spend_limit_reached` when the spend of the UTC month reaches it. See [monthly spending caps](/cloud/guides/billing#api-key-monthly-spending-caps).
-10. **Expiry**: leave **Never**. With **A date**, the client ends at the end of that day, and each token request after it gets `401` with "The client expired."
-11. Click **New OAuth client** at the bottom. The dialog **OAuth client created** shows the **Client ID**, which starts with `boc_`. Copy it.
-
-The client ID is not a secret. There is no client secret.
-
-## 3. Run the test
-
-```bash
-venv/bin/python oauth_test.py run boc_...   # your client ID
-```
-
-Real output:
-
-```text
-1. Token request: 200 {'expires_in': 900, 'scope': 'browsers:list browsers:create browsers:stop browsers:connect audit:read', 'token_type': 'Bearer'}
-2. List browsers (permitted): 200 0 browsers of this client
-3. List profiles (not permitted): 403 {'code': 'insufficient_scope', 'detail': 'Missing required permission: profiles:list'}
-4. Start a browser: 201 c11ef9b1-3edb-427d-980b-b56f6082cf3a
-5. Connection ticket of 60 seconds: 201
-6. Browser connection with the ticket: connected, the browser is Chrome/158.0.8127.88
-7. Browser connection with no ticket: refused with 401
-8. Ticket for another address range: 201
-9. Browser connection from an address outside that range: refused with 403
-10. Stop the browser: 200 stopped
-11. Audit log: 200 16 events of OAuth clients since 2026-12-08T22:21:20Z: api.request, api.result, auth.failed, browser.connection.closed, browser.connection.opened, browser.token.created, oauth.token.issued
-```
-
-The test passes when each line has the status of this output. The browser ID,
-the browser version, and the event count differ.
-
-| Line | What it proves |
-|---|---|
-| 1 | The token host accepted the proof of your private key and gave an access token for 900 seconds |
-| 2 | A permitted call works. The client sees only the browsers that it started |
-| 3 | A call without its permission is refused, and the answer names the permission |
-| 4 to 6 | The client starts a browser, gets a ticket that opens 1 connection within 60 seconds, and controls the browser over CDP |
-| 7 | The browser refuses a connection with no ticket |
-| 8 and 9 | A ticket that is limited to the range `198.51.100.0/24` does not work from your address |
-| 10 | The script stops its browser |
-| 11 | The audit log has the calls, the refusals, and the browser connections. Repeated refusals from one network and repeated polls of one row are grouped: the log has the first one and a count. In the EU, the script skips this line: read the log in the dashboard there |
-
-## 4. How the calls work
-
-The script does these calls. Use them in your own program.
-
-**Sign the proof.** A JWT with the header `{"alg": "ES256", "typ": "client-authentication+jwt"}` and these claims:
+The proof is a JWT with header `{"alg": "ES256", "typ": "client-authentication+jwt"}` and these claims:
 
 | Claim | Value |
 |---|---|
-| `iss` and `sub` | your client ID |
-| `aud` | the token host, `https://auth.browser-use.com`, as the only value |
+| `iss`, `sub` | your client ID |
+| `aud` | the token host, as the only value |
 | `iat` | now |
-| `exp` | at most 60 seconds after now |
-| `jti` | a new random value for each proof. A second use is refused |
+| `exp` | at most 60 seconds after `iat` |
+| `jti` | new random value per proof; reuse is refused |
 
-**Get a token.** Send the proof as a form. Send no `Authorization` header and no client secret. Put your client ID in the place of `boc_...`.
+Send it as a form, with no `Authorization` header and no client secret. Put your client ID in place of `boc_...`:
 
 ```bash
-# The proof goes to curl on stdin, so the process list of the machine does not show it.
-venv/bin/python -c "import oauth_test; print('client_assertion=' + oauth_test.signed_assertion('boc_...'))" \
+# The proof goes to curl on stdin, so the process list does not show it.
+python oauth_proof.py boc_... | sed 's/^/client_assertion=/' \
   | curl -sS https://auth.browser-use.com/oauth/token \
   -d grant_type=client_credentials \
   -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
@@ -141,55 +90,61 @@ venv/bin/python -c "import oauth_test; print('client_assertion=' + oauth_test.si
 ```
 
 ```json
-{ "access_token": "eyJ…", "token_type": "Bearer", "expires_in": 900, "scope": "browsers:list browsers:create browsers:stop browsers:connect audit:read" }
+{ "access_token": "eyJ...", "token_type": "Bearer", "expires_in": 900, "scope": "browsers:list browsers:create browsers:stop browsers:connect audit:read" }
 ```
 
-**Call the API.** Send `Authorization: Bearer <access_token>` to API v4. Get a new token before `expires_in` ends. There is no refresh token. An OAuth client works on API v4 only.
+<span id="4-how-the-calls-work" />
 
-**Connect to a browser.** `POST /browsers` returns no `cdpUrl` for an OAuth client. Ask for a ticket with `POST /browsers/{id}/access-tokens` and the body `{}`. The answer has `token` and `cdpBaseUrl`. Open the WebSocket at `cdpBaseUrl` with `wss://` in place of `https://`, and send the header `Authorization: Bearer <token>`. A ticket opens exactly 1 connection, so each new connection needs a new ticket.
+## 4. Call the API
 
-**Read the audit log.** `GET /audit-events?limit=100` returns the events of the project in the order of their write. It needs the permission `audit:read`. In the dashboard, the owner opens Settings → **Audit log**, in the group **Organization** of the side menu.
+Send `Authorization: Bearer <access_token>` to API v4. Get a new token before `expires_in` ends; there is no refresh token. OAuth clients work on API v4 only, and a client sees only the browsers it started.
 
-## 5. Refuse an address, then revoke (dashboard, project owner)
+**Connect to a browser.** For an OAuth client, `POST /browsers` returns no `cdpUrl`. Ask for a one-connection ticket with `POST /browsers/{id}/access-tokens` and body `{}` (or `{"allowedCidrs": ["<your public range>"]}` to pin it to one of your public ranges). The response has `token` and `cdpBaseUrl`. Open `cdpBaseUrl` as a WebSocket (`wss://` instead of `https://`) with header `Authorization: Bearer <token>` within 60 seconds. Each new connection needs a new ticket. Stop the browser with `PATCH /browsers/{id}` and `{"action":"stop"}`.
 
-These steps are optional. They show the IP allow list and the revoke.
+**Read the audit log.** `GET /audit-events?limit=100` with the `audit:read` permission returns the calls, refusals and browser connections, in write order. Repeated refusals from one network and repeated polls of one row are grouped: the first one plus a count. Follow `hasMore` and `nextCursor`; a page can be empty before the end. Owners also see it in Settings > **Audit log**. The EU API does not serve it yet; use the EU dashboard.
 
-1. On the tab **OAuth clients**, click the button with 3 dots at the right of `oauth test client`, then **Edit restrictions**.
-2. **IP ranges**: type `8.8.8.0/24`, a public range that is not your address. The form refuses a private, reserved, or documentation range, such as `203.0.113.0/24`. Click **Save**. The field shows a message, and **Save** stays off, while a range is not valid.
-3. Run the script again. Real output:
+### Test the full connection
 
-```text
-1. Token request: 403 {'error': 'access_denied', 'error_description': 'The address of this request is not in the allow list of the client (ip_not_allowed).'}
+Use a test client from step 2 with `browsers:create`, `browsers:connect` and `browsers:stop`. This US example exchanges a signed proof for a token through the SDK, gets a single-use ticket, checks a page title and stops the browser even on failure. It uses billable browser time.
+
+```bash
+pip install 'browser-use-sdk[oauth]>=3.14' playwright
+export BROWSER_USE_CLIENT_ID=boc_replace_me
 ```
 
-4. Click the button with 3 dots at `oauth test client`, then **Revoke the client**, then **Revoke**. Leave **Also stop its running work** off.
-5. Run the script again. Real output:
+```python oauth_browser.py
+import os
+from pathlib import Path
+from browser_use_sdk.v4 import BrowserUse, OAuthClientCredentials
+from playwright.sync_api import sync_playwright
 
-```text
-1. Token request: 401 {'error': 'invalid_client', 'error_description': 'The client was revoked.'}
+credentials = OAuthClientCredentials(
+    client_id=os.environ["BROWSER_USE_CLIENT_ID"],
+    private_key=Path("oauth-private-key.pem").read_text(),
+)
+with BrowserUse(auth=credentials) as client:
+    session = client.browsers.create(timeout=5)
+    try:
+        ticket = client.browsers.connect(session.id)
+        with sync_playwright() as playwright:
+            chrome = playwright.chromium.connect_over_cdp(ticket.url, headers=ticket.headers)
+            page = chrome.contexts[0].new_page()
+            page.goto("https://example.com")
+            assert page.title() == "Example Domain"
+            print(page.title())
+    finally:
+        client.browsers.stop(session.id)
 ```
 
-A revoke ends each access token of the client within a few seconds. Each open browser connection of the client closes within a few seconds in the normal case, and [it can take longer](/cloud/guides/credential-security#how-fast-a-change-takes-effect). A revoked client cannot return, and the tab hides it. Tick **Show revoked** to see it, and click **Remove from the list** in its row to take it off the list. The audit log keeps its name and its events. For a new test, make a new client. Then delete the folder `oauth-test`.
+Run `python oauth_browser.py` beside the key file. Expect `Example Domain`, a stopped browser in the dashboard and a connection in the audit log. Never log ticket headers. For an EU client, use the [EU issuer and API base](/cloud/guides/oauth-client-credentials).
 
-## Before production
+## Revoke
 
-The test client of this guide is open on purpose. For a client of a real program:
-
-- **IP ranges**: give the ranges of your servers. They apply at the token endpoint, at the API, and at the browser connection.
-- **Expiry**: choose **A date**, and make a new client before that date.
-- **Permissions**: tick only what the program calls. Leave `audit:read` off for a worker: it shows the audit events of the whole project, also with **Own** access.
-- **Private key**: keep it in a secret manager, not in the code and not in an image.
-- **Limits**: set **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
-- **After a leak**: remove the public key or revoke the client in the dashboard, then read the audit log for calls that you did not make.
-
-[Security for production](/cloud/guides/credential-security) has the full list and the exact behavior.
+On the **OAuth clients** tab, open the client's menu and select **Revoke the client**. Within a few seconds, token requests get `401` "The client was revoked.", its access tokens stop working and its open browser connections close ([it can take longer](/cloud/guides/credential-security#how-fast-a-change-takes-effect)). A revoked client cannot come back; the audit log keeps its events. **Edit restrictions** in the same menu changes permissions and IP ranges.
 
 ## With the SDK
 
-The Browser Use SDK does the token steps for you from version 3.14.0. Give it
-the client ID and the private key of this guide. `OAuthClientCredentials`
-signs the proof, gets the access token, and gets a new one before the old one
-ends.
+From version 3.14.0, the SDK signs the proof, gets the token and renews it before it ends:
 
 ```python Python
 # pip install "browser-use-sdk[oauth]"
@@ -206,153 +161,38 @@ client = BrowserUse(
 print(len(client.browsers.list().items))
 ```
 
-[OAuth 2.0 client credentials](/cloud/guides/oauth-client-credentials) has the
-TypeScript form, the EU hosts, and the browser connection. Its samples read
-the key from `private-key.pem`: give them the path of `oauth-private-key.pem`.
+TypeScript, EU hosts and browser connections: [OAuth clients](/cloud/guides/oauth-client-credentials).
 
-## If something differs
+## Before production
+
+- **IP ranges:** your servers' ranges. They apply at the token endpoint, the API and the browser connection.
+- **Expiry:** choose a date, and make a new client before it.
+- **Permissions:** only what the program calls. Leave `audit:read` off for a worker: it shows the whole project's audit events.
+- **Private key:** in a secret manager, not in code or an image.
+- **Limits:** requests per minute, concurrent browsers, monthly spend limit.
+- **After a leak:** remove the public key or revoke the client, then check the audit log for calls you did not make.
+
+Full list: [Security for production](/cloud/guides/credential-security).
+
+## Errors
 
 | You see | Cause and fix |
 |---|---|
-| No **New OAuth client** button | The project is not in the early access, or you are not signed in as an owner of the project |
-| Line 1: `401` `invalid_client` | The public key in the dashboard is not the pair of `oauth-private-key.pem`, the client ID is wrong, or the clock of your machine is 30 seconds or more wrong. The token endpoint has no clock tolerance, so keep the clock in sync with NTP. Run `keygen` again and compare its line with the stored key |
-| Line 1: `403` `access_denied` | The client has IP ranges, and your address is not inside them |
-| Line 2 or 4: `403` `insufficient_scope` | The client lacks the permission that the answer names. The owner adds it with the button with 3 dots → **Edit restrictions** |
-| Line 4: `429` | The client or the project has no free browser. Stop a browser, or wait 5 minutes: each test browser stops by itself |
-| Line 11: `403` `insufficient_scope` | The client lacks `audit:read`. Each other line is still valid |
+| No **New OAuth client** button | The project is not in early access, or you are not an owner |
+| Token `401` `invalid_client` | Wrong client ID, the public key does not match `oauth-private-key.pem`, the client expired or was revoked, or your clock is off by 30 seconds or more (no tolerance: keep it in sync with NTP) |
+| Token `403` `access_denied` | Your address is outside the client's IP ranges |
+| `403` `insufficient_scope` | The client lacks the permission named in the response. Add it with **Edit restrictions** |
+| CDP connection `401` or `403` | No ticket (`401`), or an address outside `allowedCidrs` (`403`) |
+| `429` | No free browser slot for the client or project. Stop a browser |
 
-## The script
+## Send feedback
 
-```python oauth_test.py
-"""Tests an OAuth client of Browser Use with the commands `keygen` and `run <client ID>`."""
-import asyncio, base64, json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
-from datetime import datetime, timezone
+Coding agent? After this integration runs or fails, send one report. No API key needed, one call.
 
-import websockets
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, utils
-
-EU = os.environ.get("BROWSER_USE_REGION", "us") == "eu"
-TOKEN_HOST = "https://auth.eu.browser-use.com" if EU else "https://auth.browser-use.com"
-API = "https://api.eu.browser-use.com/api/v4" if EU else "https://api.browser-use.com/api/v4"
-KEY_FILE = "oauth-private-key.pem"
-
-
-def b64(data):
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-def call(method, url, token=None, body=None, form=None):
-    """Sends one request, and returns the status code and the JSON answer."""
-    data = urllib.parse.urlencode(form).encode() if form else json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(url, data=data, method=method)
-    if token:
-        request.add_header("Authorization", "Bearer " + token)
-    if body is not None:
-        request.add_header("Content-Type", "application/json")
-    try:
-        with urllib.request.urlopen(request, timeout=60) as answer:
-            status, text = answer.status, answer.read().decode()
-    except urllib.error.HTTPError as error:
-        status, text = error.code, error.read().decode()
-    try:
-        return status, json.loads(text)
-    except ValueError:
-        return status, {"text": text[:200]}
-
-
-def load_key():
-    with open(KEY_FILE, "rb") as file:
-        return serialization.load_pem_private_key(file.read(), None)
-
-
-def keygen():
-    """Makes the private key file once, and prints the public key for the dashboard."""
-    if not os.path.exists(KEY_FILE):
-        pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-        with open(os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
-            file.write(pem)
-    numbers = load_key().public_key().public_numbers()
-    print(json.dumps({"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "x": b64(numbers.x.to_bytes(32, "big")), "y": b64(numbers.y.to_bytes(32, "big"))}))
-
-
-def signed_assertion(client_id):
-    """Returns the signed JWT that proves that this program holds the private key."""
-    now = int(time.time())
-    claims = {"iss": client_id, "sub": client_id, "aud": TOKEN_HOST, "iat": now, "exp": now + 30, "jti": uuid.uuid4().hex}
-    head = b64(json.dumps({"alg": "ES256", "typ": "client-authentication+jwt"}).encode())
-    body = b64(json.dumps(claims).encode())
-    r, s = utils.decode_dss_signature(load_key().sign(f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256())))
-    return f"{head}.{body}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
-
-
-async def browser_version(base_url, ticket):
-    """Connects to the browser over CDP, and returns the answer of the browser to 1 command."""
-    try:
-        headers = {"Authorization": "Bearer " + ticket} if ticket else None
-        async with websockets.connect(base_url.replace("https://", "wss://"), additional_headers=headers, open_timeout=30, max_size=None) as socket:
-            await socket.send(json.dumps({"id": 1, "method": "Browser.getVersion"}))
-            return "connected, the browser is " + json.loads(await asyncio.wait_for(socket.recv(), 20))["result"]["product"]
-    except websockets.InvalidStatus as error:
-        return f"refused with {error.response.status_code}"
-
-
-def run(client_id):
-    start = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    status, answer = call("POST", TOKEN_HOST + "/oauth/token", form={
-        "grant_type": "client_credentials",
-        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        "client_assertion": signed_assertion(client_id),
-    })
-    token = answer.get("access_token")
-    print(f"1. Token request: {status}", {k: v for k, v in answer.items() if k != "access_token"})
-    if not token:
-        return 1
-    status, answer = call("GET", API + "/browsers?pageSize=1", token)
-    print(f"2. List browsers (permitted): {status}", answer if status != 200 else f"{answer.get('totalItems')} browsers of this client")
-    status, answer = call("GET", API + "/profiles?pageSize=1", token)
-    print(f"3. List profiles (not permitted): {status}", answer if status != 200 else "")
-    status, browser = call("POST", API + "/browsers", token, {"timeout": 5})
-    print(f"4. Start a browser: {status}", browser if status != 201 else browser["id"])
-    if status != 201:
-        return 1
-    try:
-        status, ticket = call("POST", f"{API}/browsers/{browser['id']}/access-tokens", token, {})
-        print(f"5. Connection ticket of 60 seconds: {status}", ticket if status != 201 else "")
-        if status == 201:
-            print("6. Browser connection with the ticket:", asyncio.run(browser_version(ticket["cdpBaseUrl"], ticket["token"])))
-            print("7. Browser connection with no ticket:", asyncio.run(browser_version(ticket["cdpBaseUrl"], "")))
-        status, ticket = call("POST", f"{API}/browsers/{browser['id']}/access-tokens", token, {"allowedCidrs": ["198.51.100.0/24"]})
-        print(f"8. Ticket for another address range: {status}", ticket if status != 201 else "")
-        if status == 201:
-            print("9. Browser connection from an address outside that range:", asyncio.run(browser_version(ticket["cdpBaseUrl"], ticket["token"])))
-    finally:
-        status, answer = call("PATCH", f"{API}/browsers/{browser['id']}", token, {"action": "stop"})
-        print(f"10. Stop the browser: {status}", answer if status != 200 else answer.get("status"))
-    if EU:
-        print("11. Audit log: the EU API does not serve it yet. Read it in the dashboard.")
-        return 0
-    time.sleep(3)
-    events, cursor = [], ""
-    # A page can have 0 events before the end, so the loop follows hasMore.
-    while True:
-        status, answer = call("GET", f"{API}/audit-events?limit=1000&from={start}&cursor={cursor}", token)
-        if status != 200:
-            break
-        events += answer["items"]
-        if not answer["hasMore"]:
-            break
-        cursor = urllib.parse.quote(answer["nextCursor"])
-    mine = [event for event in events if event.get("credentialKind") == "oauth_client"]
-    print(f"11. Audit log: {status}", answer if status != 200 else f"{len(mine)} events of OAuth clients since {start}: {', '.join(sorted({event['type'] for event in mine}))}")
-    return 0
-
-
-if __name__ == "__main__":
-    if len(sys.argv) == 2 and sys.argv[1] == "keygen":
-        keygen()
-    elif len(sys.argv) == 3 and sys.argv[1] == "run":
-        sys.exit(run(sys.argv[2]))
-    else:
-        print("Use: python oauth_test.py keygen   or   python oauth_test.py run <client ID>")
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nPage: /cloud/guides/oauth-setup\nBuilt: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
 ```
+
+`kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)

@@ -1,15 +1,11 @@
 ---
-title: EU deployment
-description: "Run agents and browsers in Frankfurt with a regional API key and shared billing."
+title: "EU region for Browser Use Cloud"
+sidebarTitle: "EU region"
+description: "Run cloud browsers and agents in the EU: the base URL to use, what stays in the EU, what differs from the US region, and limits."
 icon: "earth"
 ---
 
-Browser Use's EU deployment runs agents and browsers in Frankfurt, Germany.
-Use the V4 API with separate EU workload storage.
-
-Use your existing account and project. Create an EU API key and point your
-client at the EU endpoint. OpenAI models are available, including **GPT-6 Luna**
-and **GPT-6.1 Sol**. You do not need to bring your own model key.
+Browser Use Cloud runs stealth browsers and V4 agents in Frankfurt, Germany. Same account, same project, same credit balance: create an EU API key and change the base URL.
 
 <picture className="block dark:hidden">
   <source media="(max-width: 600px)" srcSet="/cloud/images/eu-workload-boundary-light-mobile.svg" />
@@ -23,276 +19,71 @@ and **GPT-6.1 Sol**. You do not need to bring your own model key.
 | | EU | US |
 | --- | --- | --- |
 | Dashboard | [cloud.eu.browser-use.com](https://cloud.eu.browser-use.com) | [cloud.browser-use.com](https://cloud.browser-use.com) |
-| V4 API base URL | `https://api.eu.browser-use.com/api/v4` | `https://api.browser-use.com/api/v4` |
-| API key | Create in the EU dashboard | Create in the US dashboard |
-| Account and billing | Shared account, project membership and credit balance | Shared account, project membership and credit balance |
-| Runs, sessions, files and profiles | Separate EU resources | Separate US resources |
+| V4 base URL | `https://api.eu.browser-use.com/api/v4` | `https://api.browser-use.com/api/v4` |
+| API key | Created in the EU dashboard | Created in the US dashboard |
+| Account, members, billing | Shared | Shared |
+| Runs, sessions, files, profiles | EU only | US only |
 
-## Start in the dashboard
+## Switch to the EU
 
-1. Open the [EU dashboard](https://cloud.eu.browser-use.com) and sign in with
-   your existing account. You can also use **Configuration → Organization →
-   Deployment → Switch to EU deployment** in the US dashboard.
-2. Select your project. The same project's credit balance funds US and EU usage.
-3. Start an agent with Luna or Sol, or open **Browsers** to launch a browser.
-4. For API access, create a key in the EU dashboard's **API Keys** section.
-
-Each dashboard has its own sign-in session, so switching may ask you to sign
-in again. Switching does not move or copy your existing US profiles,
-workspaces, files, sessions or running browsers. Create those resources again
-in EU if needed; use the IDs returned by the EU API.
-
-## Send an agent through the API
-
-Set an EU key in your application environment. Keep it on your server:
+Create a key in the EU dashboard's **API Keys** section, then point every call at the EU host. Everything else in these docs works unchanged.
 
 ```bash
-export BROWSER_USE_API_KEY="your_eu_api_key"
+export BROWSER_USE_API_KEY=your_eu_key
 ```
-
-Install or upgrade `browser-use-sdk` for Python or TypeScript. Use the explicit
-**V4 import** and set the base URL, including `/api/v4`:
 
 <CodeGroup>
-```python Python
-from browser_use_sdk.v4 import BrowserUse
-
-with BrowserUse(base_url="https://api.eu.browser-use.com/api/v4") as client:
-    run = client.runs.create(
-        "Open https://example.com and report the page heading.",
-        browser_settings={"proxyCountryCode": "de"},
-    )
-    result = client.runs.wait_for_completion(run.id)
-    print(result.status, result.result)
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
-
-const client = new BrowserUse({
-  baseUrl: "https://api.eu.browser-use.com/api/v4",
-});
-const run = await client.runs.create({
-  task: "Open https://example.com and report the page heading.",
-  browserSettings: { proxyCountryCode: "de" },
-});
-const result = await client.runs.waitForCompletion(run.id);
-console.log(result.status, result.result);
-```
 ```bash curl
-curl --fail-with-body https://api.eu.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "task": "Open https://example.com and report the page heading.",
-    "browserSettings": {"proxyCountryCode": "de"}
-  }'
-```
-</CodeGroup>
-
-The REST call returns a run ID. Poll `GET /api/v4/runs/{id}/status` on the same
-EU host until its status is `completed`, `failed` or `cancelled`, then read
-`GET /api/v4/runs/{id}` for the result. To use Sol,
-set `model` to `gpt-6.1-sol`. Omitting both `model` and `modelParams` uses
-GPT-6 Luna with High reasoning. Explicit GPT-5.6 Luna and Sol selections remain supported.
-
-The normal [session](/cloud/agent/sessions),
-[workspace](/cloud/agent/workspaces) and
-[event](/cloud/agent/observability) APIs work with the EU base URL. A client
-wait timeout does not cancel a run; use the cancellation API when appropriate.
-
-## Use a browser with your own automation
-
-Create a browser on the EU endpoint, then connect Playwright or Puppeteer to
-the returned `cdpUrl`:
-
-```bash
-curl --fail-with-body https://api.eu.browser-use.com/api/v4/browsers \
+curl https://api.eu.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"proxyCountryCode":"de"}'
 ```
+```python Python
+from browser_use_sdk.v4 import BrowserUse
 
-Follow the [browser connection guide](/cloud/browser/playwright-puppeteer-selenium)
-for connecting to the returned `cdpUrl`. That guide's API examples default to
-the US: replace **every** `api.browser-use.com` host with
-`api.eu.browser-use.com`, use your EU API key, and keep the API version path.
-Replace its `"proxyCountryCode":"us"` with `"proxyCountryCode":"de"`.
-Stop the browser on the EU endpoint when finished:
-
-```bash
-curl --fail-with-body -X PATCH \
-  "https://api.eu.browser-use.com/api/v4/browsers/YOUR_BROWSER_ID" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
+client = BrowserUse(base_url="https://api.eu.browser-use.com/api/v4")
 ```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
 
-Disconnecting CDP does not stop the cloud browser. When you run your own
-automation, any page content your code reads also reaches the machine running
-that code. Run that client in Europe if your requirements include its location.
+const client = new BrowserUse({ baseUrl: "https://api.eu.browser-use.com/api/v4" });
+```
+</CodeGroup>
+
+Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and stop the browser on the EU host. US profiles, workspaces and sessions are not copied; create them again in the EU.
 
 ## What stays in the EU
 
-| Data or processing | Location and boundary |
-| --- | --- |
-| Agent execution and cloud browsers | Frankfurt AWS infrastructure. |
-| Prompts, run history, screenshots, recordings, workspace uploads/downloads and saved browser profiles | EU database/object storage when retained. Profiles include saved browser state such as cookies. Automatic CAPTCHA solving can send an image of a CAPTCHA outside the EU; see below. |
-| Regional API keys and stored model keys | Regional EU storage. US API keys do not authenticate EU API requests. |
-| OpenAI model requests | OpenAI's EU service. |
-| Enabled application and browser-host logs | Frankfurt CloudWatch/host journals, forwarded to Datadog EU. Operational logs may contain identifiers, URLs or error details. |
+- Agent execution and cloud browsers (AWS Frankfurt).
+- Prompts, run history, screenshots, recordings, workspace files and profiles, when retained.
+- EU API keys and stored model keys. US keys do not work on the EU API.
+- OpenAI model requests, through OpenAI's EU service.
+- Application logs (Frankfurt, forwarded to Datadog EU).
 
-### What is shared or can leave the EU
+## What can leave the EU
 
-**Account administration and billing remain shared in the US.** This includes
-identity, project membership, payments, credit balances and usage accounting.
-An EU project is not a separate billing account.
+- **Account and billing data** stays in the US.
+- **AWS audit metadata** (CloudTrail: object paths, source IPs, identifiers, no file bodies) reaches the US. Keep personal data out of filenames.
+- **CAPTCHA images.** For hCaptcha, AWS WAF, Temu, GeeTest click, text and Arkose challenges, the solver sends a crop of the challenge, with no page URL or account ID, through OpenRouter to a provider outside the EU. Cloudflare, DataDome, PerimeterX, Akamai, reCAPTCHA grids and GeeTest slides are solved in Frankfurt. To keep every image in the EU, set `"solveCaptchas": false` on the browser, or turn the solver off over CDP on a run's browser ([how](/cloud/browser/captcha-handling#turn-the-solver-off)). `bu-ultrafast` and `bu-fast` ignore this setting.
+- **Your destinations.** Websites, your own client and any custom proxy or BYOK model provider follow their own locations. The dashboard runs on Vercel's global edge.
 
-**AWS security audit metadata currently also reaches the US.** CloudTrail can
-record object filenames/paths, source IPs, timestamps, AWS identities and
-project/session/profile identifiers in the shared US audit destination. The
-inspected object-access records did not contain file bodies, screenshots or
-prompts. Filenames themselves can contain sensitive information, so avoid
-putting personal data in them. This deployment is not an all-metadata-EU-only
-offering.
+## Differences from the US region
 
-**Automatic CAPTCHA solving sends some CAPTCHA images outside the EU.** EU
-browsers and agent runs solve CAPTCHAs automatically by default. The solver
-service runs in Frankfurt and stores no images. For hCaptcha, AWS WAF,
-Temu, GeeTest click, text and Arkose challenges, it sends images of the
-challenge and, when the challenge has one, its question text to OpenRouter.
-OpenRouter routes the request to a model provider outside the EU. The preferred
-providers today are Z.AI and Fireworks, and OpenRouter can use another provider
-when they are unavailable. An image is a crop of the CAPTCHA box on the page,
-or the picture of the challenge itself, so it shows whatever the page displays
-inside that box. The request holds no page address and no account, project or
-session identifier. reCAPTCHA image grids and GeeTest slide puzzles are solved
-by Browser Use models in Frankfurt. Cloudflare, DataDome, PerimeterX and Akamai
-checks are solved inside the browser.
-
-To keep CAPTCHA images in the EU, turn automatic solving off:
-
-- **Standalone browser:** set `"solveCaptchas": false` when you create it. See
-  [CAPTCHA handling](/cloud/browser/captcha-handling).
-- **V4 agent run:** set `"solveCaptchas": false` in `browserSettings`. Every EU
-  project can use this field.
-- **Ultrafast agent runs** (the `bu-ultrafast` and `bu-fast` models) ignore
-  this setting. Their browser starts with the solver off, and the agent starts
-  the solver when it meets a CAPTCHA. Do not use these models when CAPTCHA
-  images must stay in the EU.
-
-**External destinations follow their own locations and policies.** Browsers
-can visit websites outside Europe. Your client receives API results and
-downloads wherever it runs. A European proxy exit does not establish the
-location of a website or all of a proxy provider's processing. You are
-responsible for choosing suitable destinations, custom proxies and model
-providers when bringing your own key.
-
-The dashboard uses Vercel and shared authentication. Its global edge and
-vendor metadata processing should not be treated as an EU-only boundary. For
-strict requirements, assess the API path and these exceptions with your
-security team before sending sensitive data.
-
-## Differences from the US deployment
-
-- **Agents use V4.** Legacy V2/V3 agent endpoints are unavailable and return an
-  error rather than sending work to the US. Browser/profile endpoints under
-  `/api/v2`, `/api/v3` and `/api/v4` are supported; the version number alone
-  does not determine availability. Use V4 for new integrations.
-- **OpenAI models are available through OpenAI's EU service.** See the
-  [models guide](/cloud/agent/models) for model IDs. Anthropic, Gemini, DeepSeek
-  and GLM agent models are unavailable on this deployment.
-- **Marketplace and Vercel-managed billing projects are unavailable.** Use a
-  project billed directly through Browser Use.
-- **Managed proxies default to Germany (`de`).** You can choose another
-  `proxyCountryCode`, including outside the EU, or set it to `null` to disable
-  the managed proxy. Custom proxies for standalone browsers and V4 agent runs
-  are customer-managed and an enterprise feature (contact
-  [sales@browser-use.com](mailto:sales@browser-use.com)). A non-EU country or a custom proxy sends the browser's
-  traffic out through that location, so keep an EU country when traffic must
-  leave from the EU. When the agent changes its own browser's proxy country
-  during a run, it can choose only EU member states.
-- **Browser response caching is disabled.**
-- **No [proxy endpoint](/cloud/browser/proxy-endpoint).**
-  `proxy.browser-use.com` accepts only US API keys.
-- **Some optional agent features are unavailable**, including AgentMail,
-  connected integrations, external browser attachment, payment tools,
-  schedules, webhooks, 1Password/secret bindings, judge evaluation and the hosted web-search tool.
-  The browser can still navigate to search websites.
-- **HIPAA/Bedrock-only projects are not supported in EU.** Project retention
-  policies are separate from region selection. Switching regions does not
-  enable zero data retention, erase previous US data, or establish HIPAA
-  compliance. Contact support for a retention or compliance assessment.
+- Agents are V4 only. Legacy agent endpoints return an error and never fall back to the US.
+- OpenAI models and BU 4.0 Mini only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
+- Managed proxies default to Germany (`de`). Pick another country or `null`. When the agent changes its proxy mid-run, it can only pick EU member states.
+- No [proxy endpoint](/cloud/browser/proxy-endpoint), no browser response caching.
+- Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password and secret bindings, judge and hosted web search.
 
 ## Retention and HIPAA
 
-Regional hosting, automatic cleanup, and HIPAA support are separate controls.
-Shared account and billing metadata remain in the US.
+HIPAA is not available in the EU region. [Zero data retention](/cloud/zero-data-retention) covers EU data when turned on in the US dashboard. Choosing the EU does not turn it on. Model-provider retention is on the same page.
 
-Enable the shared ZDR project policy from **Settings → Privacy & compliance** in the US dashboard.
-Confirm deletion of past US and EU session data.
-EU cleanup refreshes the shared policy before deleting eligible regional data.
-Both regions use the same cleanup rules, active-run safeguards, and profile exception.
-A policy refresh failure stops deletion for that project.
-Cleanup checks run every 15 minutes, but active runs and upload safeguards can delay deletion.
-Older file versions become eligible for removal after one day.
-Storage removes those versions asynchronously.
-See [Zero Data Retention](/cloud/zero-data-retention) for activation steps and deletion limits.
+## Errors
 
-Browser Use cleanup and model-provider retention also have separate scopes.
-OpenAI's current Cloud configuration uses Private Retention with Private Safety Processing.
-OpenAI confirmed that this setting replaces its earlier standard ZDR coverage for the Cloud project.
-OpenAI retains encrypted safety records and destroys their decryption keys after 30 days.
-This does not guarantee deletion of every copy after 30 days.
-The policy permits human review when the law requires it.
+- `401`: the key is not an EU key, or it was sent with a `Bearer` prefix.
+- `404`: a legacy agent endpoint, or an ID from the US region.
+- `422`: the response names the unsupported model, feature or proxy country.
 
-EU image inputs require separate approval for enhanced ZDR or enhanced Modified Abuse Monitoring.
-The current setup lacks that approval.
-OpenAI can retain flagged images for manual review.
-OpenAI does not guarantee that this review stays in Europe or follows the 30-day window.
-Use only text inputs when relying on the current OpenAI EU approval.
-Eligible text requests need a Europe-region project and `eu.api.openai.com`.
-OpenAI requires both controls to keep inference and stored customer content in Europe.
-An endpoint alone does not establish the provider project's region.
-The retention setting does not change that region.
-The `store=false` setting disables saved responses, but safety logging continues.
-
-OpenAI HIPAA support is active for the Cloud organization.
-Provider HIPAA activation does not enable Browser Use EU HIPAA execution.
-HIPAA projects currently require approved Bedrock model routes.
-The EU deployment currently uses OpenAI's direct EU service and blocks HIPAA projects.
-Enabling HIPAA for a shared project blocks its EU agent execution.
-
-AWS Global Bedrock profiles for OpenAI models can process requests outside Europe.
-They do not provide Europe-only processing.
-EU Bedrock Claude routes require separate integration and verification before Browser Use can offer them here.
-
-## Built for EU workloads
-
-Exciting news: we built an EU deployment for teams that need their browser and
-agent workloads to run in Europe.
-
-You can run V4 agents and cloud browsers in Frankfurt, with prompts, screenshots,
-browser sessions, profiles and stored run artifacts kept with the EU workload
-when they are retained. Keep using the same Browser Use account and project.
-Billing, account administration and shared account data remain in the US, so
-you do not need to create a second account or move your existing billing setup.
-
-The EU deployment has a separate dashboard, API endpoint and API key. The guide
-above explains the exact data boundaries, provider paths and remaining
-exceptions so your security team can make an informed decision.
-
-If you need another feature, have a question about data policies, or want to
-validate a new use case, let us know. We would love to help unblock you and to
-unblock new use cases.
-
-## If a request fails
-
-For `401`, check that you created the key in the EU dashboard and sent it to
-`api.eu.browser-use.com` using `X-Browser-Use-API-Key` without a Bearer prefix.
-For `404`, check whether you are calling a legacy agent endpoint or using a
-resource ID from the other region. For `422`, read the response: it can identify
-an unsupported model, feature or proxy country. EU errors do not automatically
-retry the workload in the US.
-
-Include the region, endpoint, run/browser ID and error message when contacting
-support. Do not include API keys, cookies or sensitive task content.
+Questions or a missing feature: [support@browser-use.com](mailto:support@browser-use.com) with the region, endpoint, ID and error. No keys or cookies.
