@@ -1,38 +1,32 @@
 ---
 title: "Launch a cloud browser"
 sidebarTitle: "Quickstart"
-description: "Read the title of example.com with Playwright, without installing Chrome locally."
+description: "Browser Use lets AI agents and code control real browsers in the cloud. For example, an agent can sign in to a dashboard and download your latest invoice."
 icon: "rocket"
+contextual:
+  options: []
 ---
 
 import RunAgent from '/snippets/run-agent.mdx';
 
-<img src="/cloud/images/launch-browser.svg" alt="Your code creates a browser through the API, receives its CDP URL, drives hosted Chrome with Playwright, then asks the API to stop the browser." className="w-full dark:invert" width="560" height="180" />
+<span id="launch-browser-guide" />
 
 ## 1. Set up
 
-Run in an empty folder using Bash or Zsh. Paste your full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) at the hidden prompt and press Enter.
+Start in an empty folder in Bash or Zsh. Have your full-access [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) ready.
 
-<CodeGroup>
-```bash Python
+<Tabs>
+<Tab title="Python">
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -U browser-use-sdk playwright
-printf 'API key: '; read -rs BROWSER_USE_API_KEY; echo; export BROWSER_USE_API_KEY
 ```
-```bash TypeScript
-npm init -y
-npm pkg set type=module
-npm install browser-use-sdk playwright-core tsx
-printf 'API key: '; read -rs BROWSER_USE_API_KEY; echo; export BROWSER_USE_API_KEY
-```
-</CodeGroup>
 
 ## 2. Run the script
 
-Save as `main.py` (Python 3.10+) or `index.ts` (Node 18+).
+Save as `main.py` (Python 3.10+).
 
-<CodeGroup>
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
@@ -49,6 +43,30 @@ with BrowserUse() as client:
     finally:
         client.browsers.stop(session.id)
 ```
+
+Run this block, then paste your key at the hidden prompt and press Enter.
+
+```bash
+(
+  printf 'API key: '
+  read -rs key || exit 1
+  echo
+  export BROWSER_USE_API_KEY="$key"
+  python main.py
+)
+```
+</Tab>
+<Tab title="TypeScript">
+```bash
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk playwright-core tsx
+```
+
+## 2. Run the script
+
+Save as `index.ts` (Node 18+).
+
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
@@ -66,16 +84,20 @@ try {
   await client.browsers.stop(session.id);
 }
 ```
-</CodeGroup>
 
-<CodeGroup>
-```bash Python
-python main.py
+Run this block, then paste your key at the hidden prompt and press Enter.
+
+```bash
+(
+  printf 'API key: '
+  read -rs key || exit 1
+  echo
+  export BROWSER_USE_API_KEY="$key"
+  npx tsx index.ts
+)
 ```
-```bash TypeScript
-npx tsx index.ts
-```
-</CodeGroup>
+</Tab>
+</Tabs>
 
 Expected output:
 
@@ -85,10 +107,18 @@ Example Domain
 
 The `finally` block stops the browser even if navigation fails. Closing CDP alone leaves it running and billing until the 10-minute timeout.
 
-Using a restricted key? [Get a one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of using `cdpUrl`. A `401` means the key is invalid or missing from this shell.
+Using a restricted key? [Get a one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of using `cdpUrl`. A `401` means the key is invalid or missing.
+
+<Accordion title="How the browser connection works">
+<img src="/cloud/images/launch-browser.svg" alt="Your code creates a browser through the API, receives its CDP URL, drives hosted Chrome with Playwright, then asks the API to stop the browser." className="w-full dark:invert" width="560" height="180" />
+</Accordion>
 
 <Accordion title="Launch and stop with curl instead">
-Install `jq` first. These commands create a separate browser without Playwright.
+Install `jq` first. These commands create a separate browser without Playwright. Paste your key at the hidden prompt in the same terminal:
+
+```bash
+printf 'API key: '; read -rs BROWSER_USE_API_KEY; echo
+```
 
 Create a browser that stops itself after 5 minutes. Open the printed `liveUrl` to watch it; connect your code to its `cdpUrl`.
 
@@ -109,6 +139,7 @@ STOPPED=$(curl --fail-with-body -sS -X PATCH "https://api.browser-use.com/api/v4
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}') && printf '%s' "$STOPPED" | jq '{id, status, browserCost}'
+unset BROWSER_USE_API_KEY
 ```
 
 </Accordion>
