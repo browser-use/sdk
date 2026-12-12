@@ -150,14 +150,15 @@ RUN_ID=$(printf '%s' "$RUN" | jq -er '.id')
 deadline=$((SECONDS + 14400))
 while true; do
   if (( SECONDS >= deadline )); then echo "Timed out waiting for $RUN_ID" >&2; exit 1; fi
-  RUN=$(curl --fail-with-body -sS "$API/runs/$RUN_ID" -H "$H")
-  case $(printf '%s' "$RUN" | jq -r .status) in
+  STATUS=$(curl --fail-with-body -sS "$API/runs/$RUN_ID/status" -H "$H")
+  case $(printf '%s' "$STATUS" | jq -r .status) in
     completed|failed|cancelled) break;;
     queued|dispatching|running) sleep 3;;
     *) echo "Unexpected run response" >&2; exit 1;;
   esac
 done
 
+RUN=$(curl --fail-with-body -sS "$API/runs/$RUN_ID" -H "$H")
 printf '%s' "$RUN" | jq '{status, result, error, model, sessionId}'
 SESSION_ID=$(printf '%s' "$RUN" | jq -er '.sessionId')
 COST=$(curl --fail-with-body -sS "$API/sessions/$SESSION_ID/cost" -H "$H")
@@ -165,7 +166,7 @@ printf '%s' "$COST" | jq .
 )
 ```
 
-The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default. Check the session cost again after the browser stops and charges settle.
+The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default, including cleanup. Free and zero data retention projects always use the 120-second idle timeout. Check the session cost again after the browser stops and charges settle.
 ## Pick a path
 
 | Path | What you do | Start |
@@ -2478,14 +2479,15 @@ RUN_ID=$(printf '%s' "$RUN" | jq -er '.id')
 deadline=$((SECONDS + 14400))
 while true; do
   if (( SECONDS >= deadline )); then echo "Timed out waiting for $RUN_ID" >&2; exit 1; fi
-  RUN=$(curl --fail-with-body -sS "$API/runs/$RUN_ID" -H "$H")
-  case $(printf '%s' "$RUN" | jq -r .status) in
+  STATUS=$(curl --fail-with-body -sS "$API/runs/$RUN_ID/status" -H "$H")
+  case $(printf '%s' "$STATUS" | jq -r .status) in
     completed|failed|cancelled) break;;
     queued|dispatching|running) sleep 3;;
     *) echo "Unexpected run response" >&2; exit 1;;
   esac
 done
 
+RUN=$(curl --fail-with-body -sS "$API/runs/$RUN_ID" -H "$H")
 printf '%s' "$RUN" | jq '{status, result, error, model, sessionId}'
 SESSION_ID=$(printf '%s' "$RUN" | jq -er '.sessionId')
 COST=$(curl --fail-with-body -sS "$API/sessions/$SESSION_ID/cost" -H "$H")
@@ -2493,7 +2495,7 @@ printf '%s' "$COST" | jq .
 )
 ```
 
-The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default. Check the session cost again after the browser stops and charges settle.
+The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default, including cleanup. Free and zero data retention projects always use the 120-second idle timeout. Check the session cost again after the browser stops and charges settle.
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
 Next: pick a [model](/cloud/agent/models), get [typed JSON](/cloud/agent/structured-output), or [follow up](/cloud/agent/sessions).
