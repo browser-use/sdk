@@ -125,8 +125,9 @@ you list the workspace, but the agent cannot read them in that run. When files
 were left out, the agent is told that some stored workspace files may not be
 here. If the agent writes a new file at the path
 of an omitted file, the stored file is overwritten. Uploaded inputs in
-`uploads/` do not count toward the 2,000; they are restored separately with
-their own limits. In very large workspaces (more than about 40,000 stored
+`uploads/` do not count toward the 2,000, but their size counts toward the
+896 MiB first, so large uploads leave less room for other workspace files; they
+are restored separately with their own limits. In very large workspaces (more than about 40,000 stored
 files), the session picks the newest files from the first 40,000 it reads, so a
 newer file beyond that point can be left out.
 
@@ -135,5 +136,7 @@ separate checks treat the disk as full when less than 1 MiB is free. If less
 than 1 MiB is free when the run starts, the agent is told before it begins. If
 less than 1 MiB is free when a run completes, its result text ends with "The
 session disk is full; files written now may not be saved" (not for runs with an
-output schema), even if there was room at the start. Keep large or old files in a
+output schema), even if there was room at the start. A run that fills the disk
+still returns its answer, but its conversation history may not be saved, so the
+next run in the session may not see it. Keep large or old files in a
 separate workspace, or delete files the agent no longer needs.
