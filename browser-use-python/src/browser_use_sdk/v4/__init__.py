@@ -1,9 +1,21 @@
 from .client import AsyncBrowserUse, BrowserUse
-from .._core.errors import APIKeySpendLimitError, BrowserUseError
+from .._core.oauth import OAuthClientCredentials
+from .resources.audit_events import AuditEvent, AuditEventListResponse, AuditExport
+from .resources.browsers import BrowserConnection, BrowserLiveLink, BrowserUploadUrl
+from .resources.sessions import QueueMessageRequest
+from .resources.workspaces import WorkspaceListResponse
+from .._core.errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 
 from ..generated.v4.models import (
     APIKeySpendLimitDetail,
+    Actor as BrowserAccessEventActor,
+    AllowedCidrs as BrowserAccessTokenAllowedCidrs,
     AuthorizeResponse,
+    BrowserAccessEvent,
+    BrowserAccessEventList,
+    BrowserAccessToken,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserDownloadFile,
     BrowserDownloadListResponse,
     BrowserExtensionView,
@@ -39,10 +51,10 @@ from ..generated.v4.models import (
     ProfileUpdateRequest,
     ProfileView,
     Protocol as ProxyProtocol,
+    Scope as BrowserAccessTokenScope,
     ProxyCountryCode,
     QueuedMessage,
     QueueListResponse,
-    QueueMessageRequest,
     QueueMessageRequest1,
     QueueMessageRequest2,
     RunAttachment,
@@ -88,6 +100,15 @@ __all__ = [
     "AsyncBrowserUse",
     "BrowserUseError",
     "APIKeySpendLimitError",
+    "CredentialNotSupportedError",
+    "OAuthClientCredentials",
+    "BrowserConnection",
+    "BrowserLiveLink",
+    "BrowserUploadUrl",
+    "AuditEvent",
+    "AuditEventListResponse",
+    "AuditExport",
+    "WorkspaceListResponse",
     # Run models
     "RunCreateRequest",
     "RunCreateResponse",
@@ -115,6 +136,14 @@ __all__ = [
     "BrowserSessionView",
     "BrowserSessionListResponse",
     "BrowserDownloadFile",
+    "BrowserAccessEvent",
+    "BrowserAccessEventList",
+    "BrowserAccessToken",
+    "BrowserAccessTokenList",
+    "BrowserAccessTokenRevoked",
+    "BrowserAccessEventActor",
+    "BrowserAccessTokenAllowedCidrs",
+    "BrowserAccessTokenScope",
     "BrowserDownloadListResponse",
     "NetworkPolicyCreateRequest",
     "NetworkPolicyDefaultAction",

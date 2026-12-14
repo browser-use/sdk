@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    AttachedFileIds,
     QueuedMessage,
     QueueListResponse,
     SessionCompactResponse,
@@ -17,6 +20,25 @@ from ...generated.v4.models import (
 
 if TYPE_CHECKING:
     from uuid import UUID
+
+
+class QueueMessageRequest(BaseModel):
+    """Body of a queued message: a text, or the ID of a pending instruction to confirm."""
+
+    # The generated model is a union of 2 forms, and this model keeps the constructor and the fields of 3.12.1.
+    model_config = ConfigDict(extra="forbid")
+    text: str | None = Field(default=None, min_length=1)
+    interrupt: bool | None = False
+    attached_file_ids: AttachedFileIds | None = Field(default=None, alias="attachedFileIds")
+    confirm_input_id: int | None = Field(default=None, alias="confirmInputId", ge=1, le=2147483647)
+
+    @model_validator(mode="after")
+    def _text_or_confirmation(self) -> QueueMessageRequest:
+        if self.text is None and self.confirm_input_id is None:
+            raise ValueError("text or confirmInputId is required")
+        if self.confirm_input_id is not None and self.model_fields_set - {"confirm_input_id"}:
+            raise ValueError("confirmInputId cannot be combined with text, interrupt, or attachedFileIds")
+        return self
 
 
 def _build_message_body(
@@ -120,10 +142,14 @@ class Sessions:
         data = self._http.request("GET", f"/sessions/{session_id}/share")
         return None if data is None else SessionShareInfo.model_validate(data)
 
-    def create_share(self, session_id: str | UUID) -> SessionShareInfo:
+    def create_share(
+        self, session_id: str | UUID, *, ttl_seconds: int | None = None, **extra: Any
+    ) -> SessionShareInfo:
         """Enable a public share link for the session, reusing its token if one exists."""
+        body: dict[str, Any] = {} if ttl_seconds is None else {"ttlSeconds": ttl_seconds}
+        body.update(extra)
         return SessionShareInfo.model_validate(
-            self._http.request("POST", f"/sessions/{session_id}/share")
+            self._http.request("POST", f"/sessions/{session_id}/share", json=body or None)
         )
 
     def update_share(
@@ -264,10 +290,14 @@ class AsyncSessions:
         data = await self._http.request("GET", f"/sessions/{session_id}/share")
         return None if data is None else SessionShareInfo.model_validate(data)
 
-    async def create_share(self, session_id: str | UUID) -> SessionShareInfo:
+    async def create_share(
+        self, session_id: str | UUID, *, ttl_seconds: int | None = None, **extra: Any
+    ) -> SessionShareInfo:
         """Enable a public share link for the session, reusing its token if one exists."""
+        body: dict[str, Any] = {} if ttl_seconds is None else {"ttlSeconds": ttl_seconds}
+        body.update(extra)
         return SessionShareInfo.model_validate(
-            await self._http.request("POST", f"/sessions/{session_id}/share")
+            await self._http.request("POST", f"/sessions/{session_id}/share", json=body or None)
         )
 
     async def update_share(

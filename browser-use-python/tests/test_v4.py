@@ -18,8 +18,11 @@ from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient
 from browser_use_sdk.v4 import (
     InlineSecretSource,
     OnePasswordSecretSource,
+    QueuedMessage,
+    QueueMessageRequest,
     RunBrowserSettings,
     RunJudgeSettings,
+    RunModel,
     SecretBinding,
 )
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
@@ -663,6 +666,20 @@ def test_sessions_send_message() -> None:
     assert body == {"text": "also check the careers page", "interrupt": True}
     assert http.headers[0] == {"X-V4-Queue-Deduplicate": "exact-text-v1"}
     assert msg.status.value == "pending"
+
+
+def test_names_of_3_12_1_still_work() -> None:
+    message = QueueMessageRequest(text="hi", interrupt=True)
+    assert (message.text, message.interrupt, message.attached_file_ids) == ("hi", True, None)
+    assert QueueMessageRequest(confirmInputId=7).confirm_input_id == 7
+    message.text = "changed"
+    assert message.model_dump(by_alias=True, exclude_none=True) == {"text": "changed", "interrupt": True}
+    for refused in ({}, {"confirmInputId": 7, "text": "hi"}):
+        with pytest.raises(ValueError):
+            QueueMessageRequest(**refused)
+    assert RunModel.deepseek_v4_flash_vision.value == "deepseek-v4-flash-vision"
+    saved = {key: value for key, value in _queued_message().items() if key != "needsConfirmation"}
+    assert QueuedMessage.model_validate(saved).needs_confirmation is False
 
 
 def test_sessions_queue_list() -> None:

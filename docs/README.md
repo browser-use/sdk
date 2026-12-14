@@ -4,15 +4,15 @@ The public site is built from this directory on `main`.
 
 ## AI exports
 
-Mintlify generates `/llms.txt` and `/llms-full.txt` from the documentation and navigation. Do not check in static copies: they override the managed files and become stale. Site-wide AI guidance lives in `markdown.instructions` in `docs.json`. Put detailed guidance in navigable MDX pages so it appears in both human docs and AI exports.
+Mintlify generates `/llms.txt` from the documentation and navigation. Site-wide AI guidance lives in `markdown.instructions` in `docs.json`. Put detailed guidance in navigable MDX pages so it appears in both human docs and AI exports.
 
-Use `/llms.txt` for the current index and `/.well-known/llms-full.txt` for the managed full bundle. Mintlify supports both root and `.well-known` managed exports on this site. Full bundles may be cached for up to 24 hours; use the index and individual `.md` pages when freshness matters.
+`/llms-full.txt` is checked in: Mintlify's managed copy returned 404 on Dec 8 2026 (root and `.well-known`) while every page still advertised it in its `Link` header. `scripts/build_llms_full.py` writes `docs/llms-full.txt` from `docs.json` navigation order (Cloud first) and each page's title, description and body. CI (`docs-llms-full`) runs it with `--check`, so a docs change that is not regenerated fails the pull request. After changing any page or `docs.json`, run `python3 scripts/build_llms_full.py` from the repository root and commit the result.
 
 Do not restore `/cloud/llms*.txt` or `/open-source/llms*.txt` as static files. This site uses Mintlify Pro, while static `.txt` asset publishing requires Enterprise. Preview assets can work even though production retains a legacy asset. Page redirects also bypass these static routes. Old scoped URLs still serving historical files require Mintlify-side cleanup; neither a normal deploy nor the manual rebuild on September 9 refreshed them. The supported managed exports avoid this limitation without a plan change.
 
 Bux is retired; its old documentation routes redirect to the current product guide.
 
-After publishing, check the normal public URLs (without relying only on a preview): `/llms.txt`, `/.well-known/llms-full.txt`, the Bux redirects, and the changed `.md` pages. Mintlify or CDN caches can delay visibility.
+After publishing, check the normal public URLs (without relying only on a preview): `/llms.txt`, `/llms-full.txt`, the Bux redirects, and the changed `.md` pages. Mintlify or CDN caches can delay visibility.
 
 ## Validation
 

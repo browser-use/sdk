@@ -1,7 +1,7 @@
 import { readFile, stat } from "fs/promises";
 import { basename, extname } from "path";
 import type { HttpClient } from "../../core/http.js";
-import type { components } from "../../generated/v4/types.js";
+import type { components, operations } from "../../generated/v4/types.js";
 
 type WorkspaceInfo = components["schemas"]["WorkspaceInfo"];
 type WorkspaceCreateRequest = components["schemas"]["WorkspaceCreateRequest"];
@@ -53,8 +53,21 @@ export interface WorkspaceFilesParams {
   contentDisposition?: string;
 }
 
+export interface WorkspaceListParams {
+  pageSize?: number;
+  pageNumber?: number;
+}
+
+export type WorkspaceListResponse =
+  operations["list_workspaces_workspaces_get"]["responses"][200]["content"]["application/json"];
+
 export class Workspaces {
   constructor(private readonly http: HttpClient) {}
+
+  /** List the workspaces of the project. */
+  list(params?: WorkspaceListParams): Promise<WorkspaceListResponse> {
+    return this.http.get<WorkspaceListResponse>("/workspaces", params as Record<string, unknown>);
+  }
 
   /** Create a new workspace. */
   create(body?: WorkspaceCreateRequest): Promise<WorkspaceInfo> {

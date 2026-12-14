@@ -1,0 +1,402 @@
+---
+title: Restricted API keys
+description: "A key with its own resources, permissions, IP ranges, limits, and audit log."
+icon: "shield-check"
+---
+
+<Note>
+  Restricted API keys, OAuth clients, the key form with named permissions and
+  an end date, and the audit log are in early access for selected projects. A
+  project that is not selected sees no change: its API keys and its key form
+  work as before.
+</Note>
+
+A restricted API key belongs to one program. It has only the permissions that
+you choose, it can be limited to your IP ranges, and every call that it makes
+is in the [audit log](/cloud/guides/audit-log). It works on API v4 only.
+
+Not sure this is the right kind? See [which one for me](/cloud/guides/credentials#which-one-for-me).
+
+## Create one
+
+A project owner creates it in the dashboard.
+
+<Steps>
+  <Step title="Open the key form">
+    Go to [Settings → API Keys](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and create a new key.
+  </Step>
+  <Step title="Turn off Full access, then turn on Limit this key">
+    Pick a [ready set](/cloud/guides/permissions#ready-sets), or tick each permission yourself.
+  </Step>
+  <Step title="Choose the access">
+    `own`: the key reaches only what it created. `project`: it also sees the rest of the project. See [own and project access](/cloud/guides/credentials#own-and-project-access).
+  </Step>
+  <Step title="Add IP ranges and limits (optional)">
+    Up to 16 public IPv4 or IPv6 ranges. The form refuses a private, reserved, or documentation range, such as `203.0.113.0/24`. Also **Requests per minute**, **Concurrent browsers**, and **Monthly spend limit (USD)**.
+  </Step>
+</Steps>
+
+A key cannot change from normal to restricted or back. To restrict a program
+that runs today, create a restricted key and move the program to it.
+
+## Use it
+
+Send the key as you send any API key. The SDK needs no other setup.
+
+To run the samples of this page: the Python samples need `pip install browser-use-sdk`,
+and the TypeScript samples need `npm install browser-use-sdk` and `"type": "module"` in
+`package.json`. The Playwright samples also need the package `playwright`, and
+the curl samples use `jq`.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()  # reads BROWSER_USE_API_KEY
+browser = client.browsers.create()
+print(browser.id, browser.cdp_url)  # cdp_url is None for a restricted key
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse(); // reads BROWSER_USE_API_KEY
+const browser = await client.browsers.create();
+console.log(browser.id, browser.cdpUrl); // cdpUrl is null for a restricted key
+await client.browsers.stop(browser.id);
+```
+```bash curl
+browser=$(curl -sS --fail-with-body https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}')
+echo "$browser" | jq '{id, cdpUrl, cdpBaseUrl}'
+
+curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$browser" | jq -r .id)" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}' | jq .status
+```
+</CodeGroup>
+
+## Check that it works
+
+Run the example above with the new key. It needs `browsers:create` and
+`browsers:stop`. For an EU project, use a key of that project and the base URL
+`https://api.eu.browser-use.com/api/v4`: pass it as `base_url` in Python or
+`baseUrl` in TypeScript, and replace the host in both curl commands.
+
+| Output | Meaning |
+|---|---|
+| A browser ID, then `None` or `null` for the CDP URL | The key works, and it is restricted. An API key with no restriction prints a CDP URL |
+| `401` | The key is wrong, expired, or revoked |
+| `403` with the code `insufficient_scope` | The key lacks the permission that `detail` names |
+| `403` with the code `ip_not_allowed` | Your address is outside the IP ranges of the key |
+| `429` with the code `credential_browser_limit` | The key has its maximum of concurrent browsers. Stop one |
+
+To check the access `own`, create a second restricted key with `own` access
+and `browsers:read`, and read the browser of the first key with it: the API
+answers `404`. Create a new key for this. A key that comes from a rotation
+belongs to the same credential and reads the browser. Each other answer is in the
+[list of answer codes](/cloud/guides/credentials#new-answer-codes).
+
+## Connect to a browser
+
+A restricted key never gets a URL with a long-lived token. In browser answers,
+`cdpUrl` and `liveUrl` are `null`, and `cdpBaseUrl` is the address with no
+token. To connect, ask for a ticket. A ticket:
+
+- opens exactly one WebSocket connection,
+- must be used within `ttlSeconds` seconds (60 by default, from 60 to 300),
+- works only from the IP ranges of the key, or from a narrower list that you pass as `allowedCidrs`.
+
+The time limit is only for connecting. An open connection stays open until the
+browser stops, the key ends, or the policy of the key changes.
+
+`browsers.connect()` gets a ticket and returns the WebSocket URL and the
+header for your CDP client. It needs the permission `browsers:connect`. The
+samples below also need `browsers:create` and `browsers:stop`, so the ready
+set **Read only** cannot run them.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+with sync_playwright() as p:
+    chrome = client.browsers.connect_over_cdp(p.chromium, browser.id)
+    print(chrome.version)
+    chrome.close()
+
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+import { chromium } from "playwright";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+const chrome = await client.browsers.connectOverCDP(chromium, browser.id);
+console.log(chrome.version());
+await chrome.close();
+
+await client.browsers.stop(browser.id);
+```
+</CodeGroup>
+
+For Puppeteer or another CDP client, use the URL and the header yourself:
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+connection = client.browsers.connect(browser.id, ttl_seconds=120)
+print(connection.url)  # wss://… with no token
+# connection.headers is {"Authorization": "Bearer bucdp_…"}: give it to your CDP client, and do not log it
+
+client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+const connection = await client.browsers.connect(browser.id, { ttlSeconds: 120 });
+console.log(connection.url); // wss://… with no token
+// connection.headers is { Authorization: "Bearer bucdp_…" }: give it to your CDP client, and do not log it
+
+await client.browsers.stop(browser.id);
+```
+```bash curl
+browser_id=$(curl -sS --fail-with-body https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" -d '{}' | jq -r .id)
+
+curl -sS --fail-with-body "https://api.browser-use.com/api/v4/browsers/$browser_id/access-tokens" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"ttlSeconds": 120}' | jq '{token, cdpBaseUrl, expiresAt}'
+
+curl -sS --fail-with-body -X PATCH "https://api.browser-use.com/api/v4/browsers/$browser_id" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" -d '{"action":"stop"}' | jq .status
+```
+</CodeGroup>
+
+With curl, connect to the `wss://` form of `cdpBaseUrl` and send
+`Authorization: Bearer <token>`. A client that cannot set a header can add
+`?token=<token>` to the URL. A URL goes into the logs of proxies and tools, so
+use the header where you can. A ticket opens 1 connection and ends after 60
+to 300 seconds.
+
+Good to know:
+
+- Each connection needs a new ticket. To connect again to the same browser, call `connect()` again.
+- Do not send `Idempotency-Key` with a ticket request. The API answers `422`, because each request gives a new ticket. If you lose an answer, ask again: the unused ticket ends by itself.
+- Browser connections are IPv4. If the key has an IP allow list, include the IPv4 ranges that your CDP client connects from.
+
+## Create a browser exactly once
+
+If your program loses the answer of `POST /browsers`, it does not know whether
+a browser started. Send an `Idempotency-Key`: a repeat with the same key and
+the same body returns the first browser and starts no second one. If you
+stopped that browser in between, the repeat returns the stopped browser.
+
+The SDKs send a new key with each `browsers.create()` call. To repeat a create
+safely after an error, pass your own key and use it again:
+
+<CodeGroup>
+```python Python
+import uuid
+
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+key = str(uuid.uuid4())  # store it before the first try
+
+first = client.browsers.create(timeout=30, idempotency_key=key)
+again = client.browsers.create(timeout=30, idempotency_key=key)
+print(first.id == again.id)  # True for a restricted key
+
+client.browsers.stop(first.id)
+if again.id != first.id:  # an API key with no restriction started a second browser
+    client.browsers.stop(again.id)
+```
+```typescript TypeScript
+import { randomUUID } from "node:crypto";
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const idempotencyKey = randomUUID(); // store it before the first try
+
+const first = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
+const again = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
+console.log(first.id === again.id); // true for a restricted key
+
+await client.browsers.stop(first.id);
+if (again.id !== first.id) await client.browsers.stop(again.id); // an API key with no restriction started a second browser
+```
+</CodeGroup>
+
+- The same key with a different body answers `422`.
+- A repeat while the first create still runs answers `409` with the code `create_in_progress`. Repeat after a moment.
+- The header has an effect only for a restricted credential. An API key with no restriction starts a new browser each time.
+
+## Live view
+
+A restricted key gets a link to the live view only when it asks for one, and
+the link lives at most 300 seconds. `browsers.live_link()` needs the permission
+`browsers:connect`.
+
+<Note>
+  Live links are not available yet. Until then, each request for a link answers
+  `409` with the code `live_view_not_available`. The samples below show the
+  calls for the time after the release of live links.
+</Note>
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+browser = client.browsers.create()
+
+try:
+    link = client.browsers.live_link(browser.id, ttl_seconds=300)
+    print(link.live_url)
+finally:
+    client.browsers.stop(browser.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const browser = await client.browsers.create();
+
+try {
+  const link = await client.browsers.liveLink(browser.id, { ttlSeconds: 300 });
+  console.log(link.liveUrl);
+} finally {
+  await client.browsers.stop(browser.id);
+}
+```
+</CodeGroup>
+
+A project owner can turn the live view off for the
+whole project on the [Settings → **Security**](https://cloud.browser-use.com/settings?tab=security) page. Then every request for a link is
+refused.
+
+## What else is different
+
+**IP allow list.** A call from another address answers `403` with the code
+`ip_not_allowed` and is written to the audit log. Tickets and live links carry
+the same list. When you change the list, the permissions, or the access, open
+browser connections of the key close. Connect again with a new ticket.
+
+**Limits.** With no limit of its own, the key has the rate limit of the
+project. The key row in the dashboard shows the limit that applies. Above a limit the API
+answers `429`. The browser limit also counts the browsers of the key's agent
+runs. A run can keep its browser for some time after it ends, and that
+browser still counts. When the spend of the key in the UTC month reaches its
+[monthly spend limit](/cloud/guides/billing#api-key-monthly-spending-caps),
+new work answers `402` with the code `api_key_monthly_spend_limit_reached`.
+The limit can stop new work up to about 60 seconds late, and it does not stop
+work that already runs.
+
+**Signed URLs.** Recording, download, and file URLs live at most 300 seconds.
+Storage URLs cannot check your IP allow list, so treat them as secrets and ask
+for a new one when you need it.
+
+**Share links.** A share link of a restricted key always ends: after 7 days by
+default, and after 30 days at most. Set `ttlSeconds` when you create it, and
+read `expiresAt` in the answer. A revoke of the credential ends its share
+links. The key needs `shares:create`. Tick it by name: the ready sets **Read
+only**, **Browsers only**, and **Agent runs only** do not hold it. This example also needs `sessions:list` and 1 session that the key sees. A key with `own` access sees only its own sessions, so [start a run](/cloud/agent/quickstart) with it first, which needs `runs:create`. A second call for the same session returns the same link with a new end time.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+session_id = client.sessions.list(limit=1).sessions[0].session_id
+
+share = client.sessions.create_share(session_id, ttl_seconds=86400)
+print(share.share_url, share.expires_at)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const sessionId = (await client.sessions.list({ limit: 1 })).sessions[0].sessionId;
+
+const share = await client.sessions.createShare(sessionId, { ttlSeconds: 86400 });
+console.log(share.shareUrl, share.expiresAt);
+```
+</CodeGroup>
+
+**Sessions.** A session belongs to the credential that started it. A
+restricted key can continue only its own sessions, and it can name only its
+own session or workspace when it creates a run, also with `project` access.
+
+**Profiles.** A profile holds logins. With `own` access a key reads and uses
+only the profiles that it created.
+
+**Network policies and extensions.** These are shared: a restricted key can
+read and use every policy and extension of the project. With `own` access it
+can change only its own. With `project` access it can also change each one
+that no restricted credential owns. A change of a policy reaches each running browser that uses it, so
+give `network-policies:create` and `network-policies:update` only to the
+credential of your security team. The delete of an extension answers `409`
+while a run that types saved passwords is active in the project, also when another
+credential started that run. Repeat the delete after the run ends.
+
+**Workspaces.** `workspaces.list()` returns the workspaces that the key
+reaches and that a `workspaces.create()` call made. The workspace that a run
+gets by default is not in the list: read its ID in the run.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+page = client.workspaces.list(page_size=20)
+print(page.total_items, [workspace.id for workspace in page.items])
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const page = await client.workspaces.list({ pageSize: 20 });
+console.log(page.totalItems, page.items.map((workspace) => workspace.id));
+```
+</CodeGroup>
+
+**Money.** A run that pays with a wallet needs `wallets:use`, and one that
+pays with a Stripe Link connection needs `link:use`. Without them a run
+permission alone spends no money beyond the run itself.
+
+**Schedules and queued work.** They run with the key that created them. Each
+start checks the key again: if it is revoked, expired with no second key, or
+lacks a permission that the start needs, nothing starts.
+
+**Passkey approvals.** The Browser Use iOS app does not show the passkey
+requests of a restricted key's browsers. Approve them with the key itself
+(`passkeys:update`).
+
+**Dashboard members.** A member of the project still sees every browser, run,
+and file. Limit your members with roles and MFA. A member cannot continue a
+session of a revoked credential.
+
+## Expiry, rotation, revoke
+
+These work as for every key: see [API keys](/cloud/guides/api-keys#expiry).
+For a restricted key, rows, limits, and the audit log belong to the
+credential, so they stay the same across a rotation.

@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    BrowserAccessEventList,
+    BrowserAccessTokenList,
+    BrowserAccessTokenRevoked,
     BrowserDownloadListResponse,
     BrowserProxyView,
     BrowserSessionItemView,
@@ -16,6 +23,68 @@ from ...generated.v4.models import (
 
 if TYPE_CHECKING:
     from uuid import UUID
+
+
+class BrowserConnection(BaseModel):
+    """What a CDP client needs to connect: a WebSocket URL and the header with a short-lived token."""
+
+    url: str
+    # The repr leaves the token out, so a log line of the connection holds no secret.
+    headers: dict[str, str] = Field(repr=False)
+    token: str = Field(repr=False)
+    expires_at: datetime
+
+
+class BrowserLiveLink(BaseModel):
+    """A short-lived link to the live view of a browser."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    live_url: str = Field(alias="liveUrl")
+
+
+class BrowserUploadUrl(BaseModel):
+    """A presigned form: POST ``fields`` and then the file as multipart form data to ``url``."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    url: str
+    method: str
+    fields: dict[str, str]
+    file_name: str = Field(alias="fileName")
+    expires_in: int = Field(alias="expiresIn")
+
+
+def _connection(minted: dict[str, Any]) -> BrowserConnection:
+    base = minted["cdpBaseUrl"]
+    return BrowserConnection(
+        url="ws" + base[len("http"):] if base.startswith("http") else base,
+        headers={"Authorization": f"Bearer {minted['token']}"},
+        token=minted["token"],
+        expires_at=minted["expiresAt"],
+    )
+
+
+def _build_connect_body(
+    ttl_seconds: int, allowed_cidrs: list[str] | None, extra: dict[str, Any]
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"ttlSeconds": ttl_seconds}
+    if allowed_cidrs is not None:
+        body["allowedCidrs"] = allowed_cidrs
+    body.update(extra)
+    return body
+
+
+def _build_live_link_body(
+    ttl_seconds: int | None, mode: Literal["view", "interact"] | None, extra: dict[str, Any]
+) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+    if ttl_seconds is not None:
+        body["ttlSeconds"] = ttl_seconds
+    if mode is not None:
+        body["mode"] = mode
+    body.update(extra)
+    return body
 
 
 def _build_create_body(
@@ -116,9 +185,10 @@ class Browsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
+        idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
-        """Create a new standalone browser session."""
+        """Create a new standalone browser session; a repeat with the same ``idempotency_key`` returns the first browser of a restricted credential."""
         body = _build_create_body(
             profile_id=profile_id,
             network_policy_id=network_policy_id,
@@ -136,7 +206,73 @@ class Browsers:
             **extra,
         )
         return BrowserSessionItemView.model_validate(
-            self._http.request("POST", "/browsers", json=body)
+            self._http.request(
+                "POST",
+                "/browsers",
+                json=body,
+                headers={"Idempotency-Key": idempotency_key or str(uuid4())},
+            )
+        )
+
+    def connect(
+        self,
+        session_id: str | UUID,
+        *,
+        ttl_seconds: int = 60,
+        allowed_cidrs: list[str] | None = None,
+        **extra: Any,
+    ) -> BrowserConnection:
+        """Mint an access token that a CDP client must use within ``ttl_seconds`` (a single-use ticket for a restricted credential), and return its WebSocket URL and headers."""
+        body = _build_connect_body(ttl_seconds, allowed_cidrs, extra)
+        return _connection(
+            self._http.request("POST", f"/browsers/{session_id}/access-tokens", json=body)
+        )
+
+    def connect_over_cdp(self, playwright: Any, session_id: str | UUID, **connect: Any) -> Any:
+        """Connect Playwright to the browser with a new access token; pass Playwright's ``chromium`` object."""
+        connection = self.connect(session_id, **connect)
+        return playwright.connect_over_cdp(connection.url, headers=connection.headers)
+
+    def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the live access tokens of the browser, with no token value."""
+        return BrowserAccessTokenList.model_validate(
+            self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
+        """Revoke one access token of the browser and close its connections; a viewer token answers 409."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
+        )
+
+    def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/access-tokens/revoke-all")
+        )
+
+    def access_events(
+        self, session_id: str | UUID, *, cursor: str | None = None, limit: int | None = None
+    ) -> BrowserAccessEventList:
+        """List the token and connection events of the browser, oldest first."""
+        return BrowserAccessEventList.model_validate(
+            self._http.request(
+                "GET", f"/browsers/{session_id}/access-events", params={"cursor": cursor, "limit": limit}
+            )
+        )
+
+    def live_link(
+        self,
+        session_id: str | UUID,
+        *,
+        ttl_seconds: int | None = None,
+        mode: Literal["view", "interact"] | None = None,
+        **extra: Any,
+    ) -> BrowserLiveLink:
+        """Mint a short-lived link to the live view of the browser."""
+        body = _build_live_link_body(ttl_seconds, mode, extra)
+        return BrowserLiveLink.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/live-links", json=body)
         )
 
     def stop(self, session_id: str | UUID) -> BrowserSessionView:
@@ -202,6 +338,21 @@ class Browsers:
             self._http.request("PATCH", f"/browsers/{session_id}/proxy", json=body)
         )
 
+    def upload_url(
+        self,
+        session_id: str | UUID,
+        *,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        **extra: Any,
+    ) -> BrowserUploadUrl:
+        """Get a presigned form that uploads one file for the browser; the form expires after 120 seconds."""
+        body = {"fileName": file_name, "contentType": content_type, "sizeBytes": size_bytes, **extra}
+        return BrowserUploadUrl.model_validate(
+            self._http.request("POST", f"/browsers/{session_id}/files", json=body)
+        )
+
     def downloads(
         self,
         session_id: str | UUID,
@@ -244,9 +395,10 @@ class AsyncBrowsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
+        idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
-        """Create a new standalone browser session."""
+        """Create a new standalone browser session; a repeat with the same ``idempotency_key`` returns the first browser of a restricted credential."""
         body = _build_create_body(
             profile_id=profile_id,
             network_policy_id=network_policy_id,
@@ -264,7 +416,73 @@ class AsyncBrowsers:
             **extra,
         )
         return BrowserSessionItemView.model_validate(
-            await self._http.request("POST", "/browsers", json=body)
+            await self._http.request(
+                "POST",
+                "/browsers",
+                json=body,
+                headers={"Idempotency-Key": idempotency_key or str(uuid4())},
+            )
+        )
+
+    async def connect(
+        self,
+        session_id: str | UUID,
+        *,
+        ttl_seconds: int = 60,
+        allowed_cidrs: list[str] | None = None,
+        **extra: Any,
+    ) -> BrowserConnection:
+        """Mint an access token that a CDP client must use within ``ttl_seconds`` (a single-use ticket for a restricted credential), and return its WebSocket URL and headers."""
+        body = _build_connect_body(ttl_seconds, allowed_cidrs, extra)
+        return _connection(
+            await self._http.request("POST", f"/browsers/{session_id}/access-tokens", json=body)
+        )
+
+    async def connect_over_cdp(self, playwright: Any, session_id: str | UUID, **connect: Any) -> Any:
+        """Connect Playwright to the browser with a new access token; pass Playwright's ``chromium`` object."""
+        connection = await self.connect(session_id, **connect)
+        return await playwright.connect_over_cdp(connection.url, headers=connection.headers)
+
+    async def access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenList:
+        """List the live access tokens of the browser, with no token value."""
+        return BrowserAccessTokenList.model_validate(
+            await self._http.request("GET", f"/browsers/{session_id}/access-tokens")
+        )
+
+    async def revoke_access_token(self, session_id: str | UUID, token_id: str) -> BrowserAccessTokenRevoked:
+        """Revoke one access token of the browser and close its connections; a viewer token answers 409."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request("DELETE", f"/browsers/{session_id}/access-tokens/{token_id}")
+        )
+
+    async def revoke_all_access_tokens(self, session_id: str | UUID) -> BrowserAccessTokenRevoked:
+        """Revoke each access token of the browser and close its connections."""
+        return BrowserAccessTokenRevoked.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/access-tokens/revoke-all")
+        )
+
+    async def access_events(
+        self, session_id: str | UUID, *, cursor: str | None = None, limit: int | None = None
+    ) -> BrowserAccessEventList:
+        """List the token and connection events of the browser, oldest first."""
+        return BrowserAccessEventList.model_validate(
+            await self._http.request(
+                "GET", f"/browsers/{session_id}/access-events", params={"cursor": cursor, "limit": limit}
+            )
+        )
+
+    async def live_link(
+        self,
+        session_id: str | UUID,
+        *,
+        ttl_seconds: int | None = None,
+        mode: Literal["view", "interact"] | None = None,
+        **extra: Any,
+    ) -> BrowserLiveLink:
+        """Mint a short-lived link to the live view of the browser."""
+        body = _build_live_link_body(ttl_seconds, mode, extra)
+        return BrowserLiveLink.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/live-links", json=body)
         )
 
     async def stop(self, session_id: str | UUID) -> BrowserSessionView:
@@ -328,6 +546,21 @@ class AsyncBrowsers:
         body = _build_proxy_body(mode, country, target, rotate, custom_proxy, extra)
         return BrowserProxyView.model_validate(
             await self._http.request("PATCH", f"/browsers/{session_id}/proxy", json=body)
+        )
+
+    async def upload_url(
+        self,
+        session_id: str | UUID,
+        *,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        **extra: Any,
+    ) -> BrowserUploadUrl:
+        """Get a presigned form that uploads one file for the browser; the form expires after 120 seconds."""
+        body = {"fileName": file_name, "contentType": content_type, "sizeBytes": size_bytes, **extra}
+        return BrowserUploadUrl.model_validate(
+            await self._http.request("POST", f"/browsers/{session_id}/files", json=body)
         )
 
     async def downloads(
