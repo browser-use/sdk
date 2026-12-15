@@ -77,6 +77,9 @@ Cleanup checks run every 15 minutes.
 Active runs, cleanup delays, and upload safeguards can extend the time before deletion.
 The native cleanup path includes a 16-minute upload safeguard to prevent late uploads from recreating deleted files.
 
+In US projects, a standalone browser is also cleaned up soon after it stops, usually within about 10 seconds: its downloads, the files you uploaded to it with `POST /api/v4/browsers/{id}/files`, its details, and, under full Zero Data Retention, its profile.
+This does not apply to browsers that V4 runs or agent sessions create, or to EU projects; those follow the scheduled cleanup checks.
+
 US and EU object storage also keep older file versions.
 The storage lifecycle makes these versions eligible for removal after one day.
 Storage removes these versions asynchronously, so this rule does not guarantee deletion within one day.
@@ -94,6 +97,29 @@ Save the results you need in your own system.
 Older APIs use different result-delivery and cleanup paths.
 Do not assume the V4 retrieval window applies to V2 or V3.
 Contact support to confirm coverage for an existing legacy workflow.
+
+### Purge data now
+
+You do not have to wait for the next cleanup check.
+To erase an agent session at once, [purge the session](/cloud/agent/sessions#purge-data-zero-data-retention-projects).
+To erase a stopped standalone browser from `POST /api/v4/browsers`, purge the browser:
+
+```bash
+curl -i -X POST "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/purge" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+For an EU project, call `https://api.eu.browser-use.com/api/v4/browsers/$BROWSER_ID/purge` with your EU API key. See [EU deployment](/cloud/eu-deployment).
+
+Browser purge erases the browser's details, its downloads, and the files you uploaded to it.
+
+| Response | Meaning |
+| --- | --- |
+| `204` | The browser is purged, or was already purged. |
+| `202` with `Retry-After: 60` | The browser is still running, or its profile is still in use. Stop the browser, wait, and call again. |
+| `409` | The browser belongs to an agent session. Purge the session instead. |
+| `404` | No browser with this ID in your project. |
+| `403` | The project does not have Zero Data Retention, or the API key lacks `browsers:stop`. |
 
 ## Browser profiles and saved logins
 
