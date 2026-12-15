@@ -191,6 +191,32 @@ curl -G https://api.browser-use.com/api/v4/browsers \
   --data-urlencode "metadata=env"
 ```
 
+## Upload a file to the browser
+
+Send one file to a running standalone browser as a multipart body with the file
+in the `file` field:
+
+```bash
+curl -X POST "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID/files" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -F "file=@invoice.pdf;type=application/pdf"
+```
+
+The answer is `{"fileName": "..."}`, the name the file has in the browser. This
+works in the US and the [EU](/cloud/eu-deployment). For an EU browser, send the
+same request to `https://api.eu.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID/files`
+with your EU API key. A JSON body
+(`fileName`, `contentType`, `sizeBytes`) gets a presigned upload form instead,
+which expires after 120 seconds; the EU has no form delivery, so use the
+multipart body there.
+
+- Up to 10 MiB per file.
+- Content types: JPEG, PNG, GIF, WebP and SVG images, PDF, Word (`.doc`,
+  `.docx`), Excel (`.xls`, `.xlsx`), plain text, CSV and Markdown.
+- A stopped browser gets `400`, an unknown browser `404`, and a file the browser
+  does not take `502`. `503` means too many uploads are in progress; try again.
+- Needs the `browsers:update` permission.
+
 ## Get downloaded files
 
 Files the browser downloads are saved for you. List them, with download links
