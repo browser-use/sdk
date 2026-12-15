@@ -12730,6 +12730,23 @@ print(agent.run_sync().final_result())
 - With `base_url` set to a server other than api.openai.com, `ChatOpenAI` uses chat completions and leaves out OpenAI-only request options that such servers reject.
 - These servers get no reasoning setting from `Agent(reasoning=...)`; pass `ChatOpenAI(..., reasoning_effort=...)` to send one.
 
+### Nodecode
+
+[Nodecode](https://nodecode.ai) serves Cyber v1 (`nodecode-cyber-v1`) through an OpenAI-compatible API: a reasoning model with a 1M-token context, tool calling and image input. Get a key at [nodecode.ai](https://nodecode.ai) and set `NODECODE_API_KEY`:
+
+```python
+import os
+
+from browser_use import Agent, Browser, ChatOpenAI
+
+llm = ChatOpenAI('nodecode-cyber-v1', base_url='https://api.nodecode.ai/v1', api_key=os.environ['NODECODE_API_KEY'])
+agent = Agent('What is the title of https://example.com?', llm=llm, browser=Browser('chromium'))
+print(agent.run_sync().final_result())
+```
+
+- Use the `/v1` base URL, not the full `/v1/chat/completions` path.
+- It is a reasoning model, and `max_tokens` counts the thinking too: leave it unset, or allow a few hundred tokens.
+
 ### Ollama
 
 Run a local model with [Ollama](https://ollama.com) through its OpenAI-compatible API. Pull a model that supports tool calling first, for example `ollama pull qwen2.5:7b`:
