@@ -107,4 +107,5 @@ Follow existing patterns in the codebase. Read before writing.
 - **Python SDK type safety**: All resource methods return Pydantic model instances (via `model_validate()`), NOT dicts.
 - **Structured output**: V2 only. Python auto-converts Pydantic models via `output_schema`. TS uses Zod schemas via `{ schema }` option.
 - **Polling**: `await client.run()` polls `tasks.status()` (lightweight). `for await`/`for step in client.stream()` polls full `tasks.get()` and yields new `TaskStepView` steps.
+- **Names of 3.12.1 stay**: the v4 schema no longer lists `deepseek-v4-flash-vision`, but the API accepts it. After a regeneration, in `generated/v4/models.py` add `deepseek_v4_flash_vision` back to `Model`, and give `QueuedMessage.needs_confirmation` the default `False` again, so that a saved 3.12.1 answer still loads; the tests fail without both.
 - **Docs OpenAPI dirs**: `task snapshot:save` calls `task docs:sync`, which updates both `docs/openapi/` and the `docs/cloud/openapi/` files consumed by Mintlify. Both directories must exist on a fresh clone.

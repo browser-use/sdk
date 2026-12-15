@@ -63,7 +63,7 @@ describe("v4 browsers", () => {
       pdfRendererEnabled: false,
       solveCaptchas: false,
       extensionIds: [EXTENSION_ID],
-    });
+    }, undefined, { "Idempotency-Key": expect.any(String) });
     expect(browser.cdpUrl).toContain("devtools/browser/test");
   });
 

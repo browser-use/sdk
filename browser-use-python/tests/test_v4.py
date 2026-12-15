@@ -18,8 +18,11 @@ from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient
 from browser_use_sdk.v4 import (
     InlineSecretSource,
     OnePasswordSecretSource,
+    QueuedMessage,
+    QueueMessageRequest,
     RunBrowserSettings,
     RunJudgeSettings,
+    RunModel,
     SecretBinding,
 )
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
@@ -61,6 +64,7 @@ def _queued_message(status: str = "pending") -> dict[str, Any]:
         "sessionId": SESSION_ID,
         "runId": None,
         "mode": "queue",
+        "needsConfirmation": False,
         "status": status,
         "text": "also check the careers page",
         "createdAt": "2026-01-01T00:00:00Z",
@@ -150,6 +154,7 @@ def test_browsers_create() -> None:
 
     browser = browsers.create(
         proxy_country_code="DE",
+        network_policy_id=SESSION_ID,
         metadata={"flow": "quickstart"},
         pdf_renderer_enabled=False,
         solve_captchas=False,
@@ -161,6 +166,7 @@ def test_browsers_create() -> None:
         "/browsers",
         {
             "proxyCountryCode": "de",
+            "networkPolicyId": SESSION_ID,
             "metadata": {"flow": "quickstart"},
             "pdfRendererEnabled": False,
             "solveCaptchas": False,
@@ -520,6 +526,9 @@ def test_runs_create_sends_camel_case_body() -> None:
     ({"proxyCountryCode": None}, {"proxyCountryCode": None}),
     ({"proxyCountryCode": "de"}, {"proxyCountryCode": "de"}),
     ({"record": True}, {"record": True}),
+    ({"networkPolicyId": None}, {"networkPolicyId": None}),
+    ({"networkPolicyId": SESSION_ID, "solveCaptchas": False},
+     {"networkPolicyId": SESSION_ID, "solveCaptchas": False}),
     ({"profileId": None, "screenWidth": None, "extensionIds": None}, {}),
 ])
 def test_runs_create_typed_settings_send_only_set_fields(settings: dict[str, Any], wire: dict[str, Any]) -> None:
@@ -600,8 +609,8 @@ def test_runs_list_cursor_pagination() -> None:
     second = runs.list(session_id=SESSION_ID, cursor=first.next_cursor, limit=1)
     assert not second.has_more
 
-    assert http.calls[0][3] == {"sessionId": SESSION_ID, "cursor": None, "limit": 1}
-    assert http.calls[1][3] == {"sessionId": SESSION_ID, "cursor": "cur-2", "limit": 1}
+    assert http.calls[0][3] == {"sessionId": SESSION_ID, "cursor": None, "limit": 1, "metadata": None}
+    assert http.calls[1][3] == {"sessionId": SESSION_ID, "cursor": "cur-2", "limit": 1, "metadata": None}
 
 
 def test_runs_events_delta() -> None:
@@ -657,6 +666,20 @@ def test_sessions_send_message() -> None:
     assert body == {"text": "also check the careers page", "interrupt": True}
     assert http.headers[0] == {"X-V4-Queue-Deduplicate": "exact-text-v1"}
     assert msg.status.value == "pending"
+
+
+def test_names_of_3_12_1_still_work() -> None:
+    message = QueueMessageRequest(text="hi", interrupt=True)
+    assert (message.text, message.interrupt, message.attached_file_ids) == ("hi", True, None)
+    assert QueueMessageRequest(confirmInputId=7).confirm_input_id == 7
+    message.text = "changed"
+    assert message.model_dump(by_alias=True, exclude_none=True) == {"text": "changed", "interrupt": True}
+    for refused in ({}, {"confirmInputId": 7, "text": "hi"}):
+        with pytest.raises(ValueError):
+            QueueMessageRequest(**refused)
+    assert RunModel.deepseek_v4_flash_vision.value == "deepseek-v4-flash-vision"
+    saved = {key: value for key, value in _queued_message().items() if key != "needsConfirmation"}
+    assert QueuedMessage.model_validate(saved).needs_confirmation is False
 
 
 def test_sessions_queue_list() -> None:

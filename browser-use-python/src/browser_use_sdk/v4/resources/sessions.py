@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
 from ...generated.v4.models import (
+    AttachedFileIds,
     QueuedMessage,
     QueueListResponse,
+    SessionCompactResponse,
     SessionCostCapResponse,
     SessionCostResponse,
     SessionInfo,
@@ -18,13 +22,37 @@ if TYPE_CHECKING:
     from uuid import UUID
 
 
+class QueueMessageRequest(BaseModel):
+    """Body of a queued message: a text, or the ID of a pending instruction to confirm."""
+
+    # The generated model is a union of 2 forms, and this model keeps the constructor and the fields of 3.12.1.
+    model_config = ConfigDict(extra="forbid")
+    text: str | None = Field(default=None, min_length=1)
+    interrupt: bool | None = False
+    attached_file_ids: AttachedFileIds | None = Field(default=None, alias="attachedFileIds")
+    confirm_input_id: int | None = Field(default=None, alias="confirmInputId", ge=1, le=2147483647)
+
+    @model_validator(mode="after")
+    def _text_or_confirmation(self) -> QueueMessageRequest:
+        if self.text is None and self.confirm_input_id is None:
+            raise ValueError("text or confirmInputId is required")
+        if self.confirm_input_id is not None and self.model_fields_set - {"confirm_input_id"}:
+            raise ValueError("confirmInputId cannot be combined with text, interrupt, or attachedFileIds")
+        return self
+
+
 def _build_message_body(
-    text: str,
+    text: str | None,
     interrupt: bool | None,
     attached_file_ids: list[str | UUID] | None,
+    confirm_input_id: int | None,
     extra: dict[str, Any],
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"text": text}
+    body: dict[str, Any] = {}
+    if text is not None:
+        body["text"] = text
+    if confirm_input_id is not None:
+        body["confirmInputId"] = confirm_input_id
     if interrupt is not None:
         body["interrupt"] = interrupt
     if attached_file_ids is not None:
@@ -59,6 +87,12 @@ class Sessions:
         """Get session metadata (latest run id, status, ...)."""
         return SessionInfo.model_validate(
             self._http.request("GET", f"/sessions/{session_id}")
+        )
+
+    def compact(self, session_id: str | UUID) -> SessionCompactResponse:
+        """Request compaction of the session context."""
+        return SessionCompactResponse.model_validate(
+            self._http.request("POST", f"/sessions/{session_id}/compact")
         )
 
     def purge(self, session_id: str | UUID) -> None:
@@ -108,10 +142,14 @@ class Sessions:
         data = self._http.request("GET", f"/sessions/{session_id}/share")
         return None if data is None else SessionShareInfo.model_validate(data)
 
-    def create_share(self, session_id: str | UUID) -> SessionShareInfo:
+    def create_share(
+        self, session_id: str | UUID, *, ttl_seconds: int | None = None, **extra: Any
+    ) -> SessionShareInfo:
         """Enable a public share link for the session, reusing its token if one exists."""
+        body: dict[str, Any] = {} if ttl_seconds is None else {"ttlSeconds": ttl_seconds}
+        body.update(extra)
         return SessionShareInfo.model_validate(
-            self._http.request("POST", f"/sessions/{session_id}/share")
+            self._http.request("POST", f"/sessions/{session_id}/share", json=body or None)
         )
 
     def update_share(
@@ -129,11 +167,12 @@ class Sessions:
     def send_message(
         self,
         session_id: str | UUID,
-        text: str,
+        text: str | None = None,
         *,
         interrupt: bool | None = None,
         attached_file_ids: list[str | UUID] | None = None,
         deduplicate: str | None = None,
+        confirm_input_id: int | None = None,
         **extra: Any,
     ) -> QueuedMessage:
         """Send a message to the session.
@@ -143,7 +182,7 @@ class Sessions:
         ``deduplicate="exact-text-v1"`` to reuse an equivalent queued message.
         """
         request_kwargs: dict[str, Any] = {
-            "json": _build_message_body(text, interrupt, attached_file_ids, extra)
+            "json": _build_message_body(text, interrupt, attached_file_ids, confirm_input_id, extra)
         }
         if deduplicate is not None:
             request_kwargs["headers"] = {"X-V4-Queue-Deduplicate": deduplicate}
@@ -198,6 +237,12 @@ class AsyncSessions:
             await self._http.request("GET", f"/sessions/{session_id}")
         )
 
+    async def compact(self, session_id: str | UUID) -> SessionCompactResponse:
+        """Request compaction of the session context."""
+        return SessionCompactResponse.model_validate(
+            await self._http.request("POST", f"/sessions/{session_id}/compact")
+        )
+
     async def purge(self, session_id: str | UUID) -> None:
         """Immediately purge all data for a session on a ZDR-enabled project."""
         await self._http.request("POST", f"/sessions/{session_id}/purge")
@@ -245,10 +290,14 @@ class AsyncSessions:
         data = await self._http.request("GET", f"/sessions/{session_id}/share")
         return None if data is None else SessionShareInfo.model_validate(data)
 
-    async def create_share(self, session_id: str | UUID) -> SessionShareInfo:
+    async def create_share(
+        self, session_id: str | UUID, *, ttl_seconds: int | None = None, **extra: Any
+    ) -> SessionShareInfo:
         """Enable a public share link for the session, reusing its token if one exists."""
+        body: dict[str, Any] = {} if ttl_seconds is None else {"ttlSeconds": ttl_seconds}
+        body.update(extra)
         return SessionShareInfo.model_validate(
-            await self._http.request("POST", f"/sessions/{session_id}/share")
+            await self._http.request("POST", f"/sessions/{session_id}/share", json=body or None)
         )
 
     async def update_share(
@@ -266,11 +315,12 @@ class AsyncSessions:
     async def send_message(
         self,
         session_id: str | UUID,
-        text: str,
+        text: str | None = None,
         *,
         interrupt: bool | None = None,
         attached_file_ids: list[str | UUID] | None = None,
         deduplicate: str | None = None,
+        confirm_input_id: int | None = None,
         **extra: Any,
     ) -> QueuedMessage:
         """Send a message to the session.
@@ -280,7 +330,7 @@ class AsyncSessions:
         ``deduplicate="exact-text-v1"`` to reuse an equivalent queued message.
         """
         request_kwargs: dict[str, Any] = {
-            "json": _build_message_body(text, interrupt, attached_file_ids, extra)
+            "json": _build_message_body(text, interrupt, attached_file_ids, confirm_input_id, extra)
         }
         if deduplicate is not None:
             request_kwargs["headers"] = {"X-V4-Queue-Deduplicate": deduplicate}

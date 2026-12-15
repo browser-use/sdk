@@ -8,6 +8,10 @@ icon: "arrow-up-right"
 
 Anything 1.0 can't honor raises a clear error before a browser starts or anything is billed, never a silent no-op. A removed feature raises `<feature> was removed in browser-use 1.0`, plus the 1.0 alternative when there is one and a link to the migration guide. The exception: a few tuning knobs that can't change the result (`use_vision=True`, `flash_mode`, `use_thinking`, ...) log one warning and are ignored.
 
+## Key facts
+
+- Pages under /open-source/legacy/0.x/ document browser-use 0.x (`pip install 'browser-use<1'`). For new open-source code, use the 1.0 pages under /open-source/ outside legacy/.
+
 ## Stay on 0.x
 
 Pin it:
@@ -209,7 +213,7 @@ from browser_use import Agent, Browser, ChatOpenAI
 
 
 async def main():
-    browser = Browser(use_cloud=True, cloud_proxy_country_code='de', cloud_timeout=15)
+    browser = Browser(use_cloud=True, cloud_proxy_country_code='de', cloud_timeout=15)  # minutes
     agent = Agent(
         task='Open https://ipinfo.io/json in the browser and tell me which country it shows',
         llm=ChatOpenAI(model='gpt-4.1-mini'),
@@ -224,7 +228,7 @@ asyncio.run(main())
 ```python 1.0
 from browser_use import Agent, Browser, ChatOpenAI
 
-browser = Browser(cloud_proxy_country_code='de', cloud_timeout=15)  # use_cloud=True is the default now
+browser = Browser(cloud_proxy_country_code='de', cloud_timeout=15)  # minutes; use_cloud=True is the default now
 agent = Agent(
     'Open https://ipinfo.io/json in the browser and tell me which country it shows',
     llm=ChatOpenAI('gpt-6-luna'),
@@ -504,8 +508,8 @@ Every 0.x `Agent(...)` argument, method and attribute. Removed arguments raise `
 | `register_new_step_callback`, `register_done_callback`, `register_external_agent_status_raise_error_callback`, `register_should_stop_callback`, `run(on_step_start=...)`, `run(on_step_end=...)` | a `logging.Handler` on `browser_use`; see [Long tasks](/open-source/long-tasks#live-progress) |
 | `save_conversation_path`, `save_conversation_path_encoding` | `result.messages` |
 | `generate_gif`, `demo_mode` | dropped. `live_view=True` shows a cloud browser live |
-| `use_judge`, `ground_truth` | kept as `judge` and `judge_context`: the judge's verdict is in `result.judgement` |
-| `judge_llm` | removed: the judge uses the agent's own model |
+| `use_judge`, `ground_truth` | kept as `judge` and `judge_context`. See [Output: Judge](/open-source/output#judge) |
+| `judge_llm` | dropped: the judge uses the agent's own `llm` |
 | `fallback_llm`, `skill_ids`, `skills`, `skill_service`, `pricing_url` | dropped |
 | `sample_images`, `enable_planning`, `planning_replan_on_stall`, `planning_exploration_limit`, `planner_llm`, `planner_interval`, `is_planner_reasoning`, `extend_planner_system_message`, `use_vision_for_planner` | dropped: each step is one Python cell; the agent takes screenshots when it needs them |
 | `loop_detection_window`, `loop_detection_enabled`, `message_compaction`, `max_history_items`, `include_attributes`, `max_clickable_elements_length`, `include_recent_events`, `include_tool_call_examples`, `display_files_in_done_text`, `injected_agent_state`, `source`, `task_id`, `enable_signal_handler`, `_url_shortening_limit` | dropped: the model retries failed cells within `max_steps`, and history is compacted on its own (`max_context_chars`) |
@@ -518,7 +522,7 @@ Every 0.x `Agent(...)` argument, method and attribute. Removed arguments raise `
 | `current_llm_model`, `is_using_fallback_llm` | `agent.llm` |
 | `state`, `history`, `message_manager`, `settings`, `file_system` | dropped: read the result `run()` returns, and `agent.workspace` |
 | `browser_session`, `browser_profile`, `browser_context`, `controller` (attributes) | `agent.browser`, `agent.tools` |
-| new | `reasoning`, `mode`, `workspace`, `web_search`, `max_context_chars`, `highlight_actions`. See [Agent](/open-source/agent) |
+| new | `reasoning`, `mode`, `workspace`, `web_search`, `max_context_chars`, `highlight_actions`, `judge`, `judge_context`. See [Agent](/open-source/agent) |
 
 ## Result
 
@@ -532,7 +536,8 @@ Every 0.x `Agent(...)` argument, method and attribute. Removed arguments raise `
 | `history`, `urls()`, `screenshots()`, `screenshot_paths()`, `action_names()`, `action_history()`, `action_results()`, `model_thoughts()`, `model_outputs()`, `model_actions()`, `model_actions_filtered()`, `extracted_content()`, `agent_steps()`, `last_action()`, `add_item()` | dropped (`AttributeError`): there are no per-step actions. Use `result.messages`, `result.partial` and the files in `agent.workspace` |
 | `save_to_file()`, `load_from_file()`, `load_from_dict()`, `model_dump()`, `model_dump_json()`, `save_as_playwright_script()` | dropped |
 | `get_structured_output()` | `result.structured_output` |
-| `judgement()`, `is_judged()`, `is_validated()` | `result.judgement` (`None` when not judged); see [Judge](/open-source/output#judge) |
+| `judgement()` | `result.judgement`, now an attribute (`None` when the run was not judged) |
+| `is_judged()`, `is_validated()` | dropped (`AttributeError`): read `result.judgement` |
 | `input_token_usage()`, `total_input_tokens`, `result.usage.total_cost` | `result.usage['input']`, `result.cost_usd` |
 | new | `status`, `success`, `partial`, `judgement`, `usage`, `cost_usd`, `messages`, `downloads`. See [Output](/open-source/output) |
 
@@ -655,13 +660,13 @@ The 0.x `browser-use --mcp` server ran the removed engine. `--mcp` now prints a 
   "mcpServers": {
     "browser-use": {
       "command": "uvx",
-      "args": ["--from", "browser-use==1.0.6", "browser-use", "--cli-mcp"]
+      "args": ["--from", "browser-use==1.0.9", "browser-use", "--cli-mcp"]
     }
   }
 }
 ```
 
-`--cli-mcp` uses its own temporary Chromium when your Chrome cannot be used. The CLI does too, and reuses it until `browser-use --reload`. `--mcp` preserves the 0.x default profile's domain restrictions and `BROWSER_USE_ALLOWED_DOMAINS`; starting a cloud browser is disabled under these restrictions, and a configured local proxy raises.
+`--cli-mcp` uses its own temporary Chromium when your Chrome cannot be used. The CLI does too. From 1.0.9, both switch to your Chrome once you turn on its remote debugging (`use_my_chrome()` when the temporary Chromium has pages open other than blank or browser-internal tabs). On 1.0.8 and earlier, use `browser-use --reload` in the CLI or restart the `--cli-mcp` server. `--mcp` preserves the 0.x default profile's domain restrictions and `BROWSER_USE_ALLOWED_DOMAINS`; starting a cloud browser is disabled under these restrictions, and a configured local proxy raises.
 
 The command aliases `bu` and `browser` were removed; use `browser-use` or `browseruse`. The `[cli]`, `[mcp]`, `[anthropic]`, `[google]` and `[all]` extras still resolve; their dependencies are now included. Other 0.x extras were removed.
 

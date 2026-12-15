@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
@@ -20,6 +21,17 @@ from ...generated.v4.models import (
 
 if TYPE_CHECKING:
     from uuid import UUID
+
+
+class WorkspaceListResponse(BaseModel):
+    """One page of workspaces."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[WorkspaceInfo]
+    total_items: int = Field(alias="totalItems")
+    page_number: int = Field(alias="pageNumber")
+    page_size: int = Field(alias="pageSize")
 
 
 def _guess_content_type(path: str) -> str:
@@ -89,6 +101,19 @@ class Workspaces:
         body.update(extra)
         return WorkspaceInfo.model_validate(
             self._http.request("POST", "/workspaces", json=body)
+        )
+
+    def list(
+        self,
+        *,
+        page_size: int | None = None,
+        page_number: int | None = None,
+    ) -> WorkspaceListResponse:
+        """List the workspaces of the project."""
+        return WorkspaceListResponse.model_validate(
+            self._http.request(
+                "GET", "/workspaces", params={"pageSize": page_size, "pageNumber": page_number}
+            )
         )
 
     def get(self, workspace_id: str | UUID) -> WorkspaceInfo:
@@ -233,6 +258,19 @@ class AsyncWorkspaces:
         body.update(extra)
         return WorkspaceInfo.model_validate(
             await self._http.request("POST", "/workspaces", json=body)
+        )
+
+    async def list(
+        self,
+        *,
+        page_size: int | None = None,
+        page_number: int | None = None,
+    ) -> WorkspaceListResponse:
+        """List the workspaces of the project."""
+        return WorkspaceListResponse.model_validate(
+            await self._http.request(
+                "GET", "/workspaces", params={"pageSize": page_size, "pageNumber": page_number}
+            )
         )
 
     async def get(self, workspace_id: str | UUID) -> WorkspaceInfo:

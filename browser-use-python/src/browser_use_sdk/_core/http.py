@@ -12,7 +12,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel
 
-from .errors import APIKeySpendLimitError, BrowserUseError
+from .errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 
 _RETRY_GET_STATUSES = {502, 503, 504}
 _DEFAULT_MAX_RETRIES = 3
@@ -37,10 +37,13 @@ def _clean_json(data: Any) -> Any:
     return data
 
 
-def _should_retry(method: str, status_code: int) -> bool:
-    return status_code == 429 or (
-        method.upper() == "GET" and status_code in _RETRY_GET_STATUSES
-    )
+def _should_retry(method: str, response: httpx.Response) -> bool:
+    if response.status_code == 429:
+        return True
+    if method.upper() != "GET" or response.status_code not in _RETRY_GET_STATUSES:
+        return False
+    # The refusal of a restricted credential is permanent, so a retry only delays the error.
+    return b'"credential_not_supported"' not in response.content
 
 
 # GET only: a write may have reached the server. Read timeouts are excluded so a hang fails after one timeout.
@@ -111,6 +114,9 @@ def _raise_for_status(response: httpx.Response) -> None:
             cap=fields.get("cap"),
             spent=fields.get("spent"),
         )
+    code = body.get("code") if isinstance(body, dict) else None
+    if code == "credential_not_supported":
+        raise CredentialNotSupportedError(response.status_code, message, detail, retry_after)
     raise BrowserUseError(response.status_code, message, detail, retry_after)
 
 
@@ -127,13 +133,16 @@ class SyncHttpClient:
         api_key: str,
         timeout: float = 30.0,
         max_retries: int = _DEFAULT_MAX_RETRIES,
+        *,
+        auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
         self._max_retries = max_retries
         self._client = httpx.Client(
             base_url=base_url,
-            headers={"X-Browser-Use-API-Key": api_key},
+            headers=None if auth else {"X-Browser-Use-API-Key": api_key},
+            auth=auth,
             timeout=timeout,
         )
 
@@ -160,7 +169,7 @@ class SyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     time.sleep(delay)
@@ -205,6 +214,7 @@ class AsyncHttpClient:
         max_retries: int = _DEFAULT_MAX_RETRIES,
         *,
         x402_client: Any = None,
+        auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
@@ -219,7 +229,8 @@ class AsyncHttpClient:
         else:
             self._client = httpx.AsyncClient(
                 base_url=base_url,
-                headers={"X-Browser-Use-API-Key": api_key},
+                headers=None if auth else {"X-Browser-Use-API-Key": api_key},
+                auth=auth,
                 timeout=timeout,
             )
 
@@ -246,7 +257,7 @@ class AsyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     await asyncio.sleep(delay)

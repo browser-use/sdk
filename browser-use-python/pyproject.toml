@@ -4,16 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "browser-use-sdk"
-version = "3.12.1"
-description = "Official Python SDK for Browser Use Cloud: hosted cloud browsers for AI agents (CDP) and a browser agent API, from $0.06/browser-hour. For enterprise we offer cheaper prices; save with a commitment."
+version = "3.15.0"
+description = "Official Python SDK for Browser Use Cloud: hosted cloud browsers for AI agents (CDP) and a browser agent API, from $0.06/browser-hour."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
     "httpx>=0.24.1,<1",
     "pydantic>=2.10.6,<3",
-    # Security floor on a transitive dependency of httpx.
+    # Security floors on transitive dependencies of httpx.
     "idna>=3.19",  # CVE-2026-45409
+    "certifi>=2026.10.18",  # GHSA-6q48-6c7w-9gw2
 ]
 
 [project.urls]
@@ -26,10 +27,16 @@ dev = [
     # pytest 9.0.3 is the first safe release and requires Python 3.10+.
     "pytest==9.1.1; python_version >= '3.10'",  # CVE-2025-71176
     "pyright==1.1.411",
+    "cryptography>=44.0.1",
 ]
 examples = [
     # python-dotenv 1.2.2 is the first safe release and requires Python 3.10+.
     "python-dotenv==1.2.2; python_version >= '3.10'",  # CVE-2026-28684
+]
+# Sign in as an OAuth 2.0 client with a private key instead of an API key.
+# Install with: pip install "browser-use-sdk[oauth]"
+oauth = [
+    "cryptography>=44.0.1",
 ]
 # Pay for API access with USDC instead of an API key. Requires Python 3.10+.
 # Install with: pip install "browser-use-sdk[x402]"
@@ -37,11 +44,11 @@ x402 = [
     "x402[evm]==2.17.0; python_version >= '3.10'",
     # Security pin on a transitive dep (x402[evm] -> web3 -> requests -> urllib3).
     # Published in the extra so it reaches consumers, not just this repo's lockfile.
-    "urllib3==2.7.0; python_version >= '3.10'",  # CVE-2026-44431, CVE-2026-44432
+    "urllib3==2.8.0; python_version >= '3.10'",  # CVE-2026-44431, CVE-2026-44432, CVE-2026-97687, CVE-2026-97688, CVE-2026-97689
     # Security pin on a transitive dep (x402[evm] -> web3 -> aiohttp).
     # CVE-2026-34993, CVE-2026-47265, CVE-2026-54273, CVE-2026-54274,
-    # CVE-2026-54276, CVE-2026-54277, CVE-2026-54278
-    "aiohttp==3.14.3; python_version >= '3.10'",
+    # CVE-2026-54276, CVE-2026-54277, CVE-2026-54278, and the 17 advisories fixed in 3.14.4
+    "aiohttp==3.14.4; python_version >= '3.10'",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -64,6 +71,7 @@ include = ["src", "tests", "examples"]
 
 [dependency-groups]
 dev = [
+    "cryptography>=44.0.1",
     "pyright==1.1.411",
     "pytest==9.1.1; python_version >= '3.10'",  # CVE-2025-71176
 ]

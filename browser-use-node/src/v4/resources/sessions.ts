@@ -1,22 +1,37 @@
 import type { HttpClient } from "../../core/http.js";
-import type { components } from "../../generated/v4/types.js";
+import type { components, operations } from "../../generated/v4/types.js";
 
+type SessionCompactResponse = components["schemas"]["SessionCompactResponse"];
 type SessionInfo = components["schemas"]["SessionInfo"];
 type SessionListResponse = components["schemas"]["SessionListResponse"];
-type QueueMessageRequest = components["schemas"]["QueueMessageRequest"];
-type QueuedMessage = components["schemas"]["QueuedMessage"];
-type QueueListResponse = components["schemas"]["QueueListResponse"];
+type QueueMessageSchema = components["schemas"]["QueueMessageRequest"];
+type QueuedMessageSchema = components["schemas"]["QueuedMessage"];
+/** A queued message; the API always sends `needsConfirmation`, and an object written for 3.12.1 has no such field. */
+export type QueuedMessage = Omit<QueuedMessageSchema, "needsConfirmation"> &
+  Partial<Pick<QueuedMessageSchema, "needsConfirmation">>;
+export type QueueListResponse = Omit<components["schemas"]["QueueListResponse"], "queue"> & { queue: QueuedMessage[] };
 type SessionUpdateRequest = components["schemas"]["SessionUpdateRequest"];
 type SessionCostResponse = components["schemas"]["SessionCostResponse"];
 type SessionCostCapRequest = components["schemas"]["SessionCostCapRequest"];
 type SessionCostCapResponse = components["schemas"]["SessionCostCapResponse"];
-type SessionShareInfo = components["schemas"]["SessionShareInfo"];
+type ShareInfo = components["schemas"]["SessionShareInfo"];
+/** The share of a session; a restricted credential with project access gets no link for a share of another credential. */
+export type SessionShareInfo = ShareInfo & Required<Pick<ShareInfo, "shareToken" | "shareUrl">>;
 type SessionShareUpdateRequest = components["schemas"]["SessionShareUpdateRequest"];
+export type SessionShareCreateBody = NonNullable<
+  operations["create_session_share_sessions__session_id__share_post"]["requestBody"]
+>["content"]["application/json"] &
+  Record<string, unknown>;
 
 export interface SessionListParams {
   cursor?: string | null;
   limit?: number;
 }
+
+export type QueueMessageRequest =
+  | (Pick<Required<QueueMessageSchema>, "text"> &
+      Partial<Pick<QueueMessageSchema, "interrupt" | "attachedFileIds">> & { confirmInputId?: never })
+  | { confirmInputId: number; text?: never; interrupt?: never; attachedFileIds?: never };
 
 export interface SendMessageOptions {
   /** Optional server-side deduplication strategy, such as `exact-text-v1`. */
@@ -34,6 +49,11 @@ export class Sessions {
   /** Get session metadata (latest run id, status, ...). */
   get(sessionId: string): Promise<SessionInfo> {
     return this.http.get<SessionInfo>(`/sessions/${sessionId}`);
+  }
+
+  /** Request compaction of the session context. */
+  compact(sessionId: string): Promise<SessionCompactResponse> {
+    return this.http.post<SessionCompactResponse>(`/sessions/${sessionId}/compact`);
   }
 
   /** Immediately purge all data for a session on a ZDR-enabled project. */
@@ -67,8 +87,8 @@ export class Sessions {
   }
 
   /** Enable a public share link for the session, reusing its token if one exists. */
-  createShare(sessionId: string): Promise<SessionShareInfo> {
-    return this.http.post<SessionShareInfo>(`/sessions/${sessionId}/share`);
+  createShare(sessionId: string, body?: SessionShareCreateBody): Promise<SessionShareInfo> {
+    return this.http.post<SessionShareInfo>(`/sessions/${sessionId}/share`, body);
   }
 
   /** Turn the session's public share link on or off. */

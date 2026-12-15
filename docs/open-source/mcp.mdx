@@ -1,23 +1,35 @@
 ---
 title: "MCP server"
-description: "Give Claude Desktop, Cursor or any MCP client a browser with browser-use --cli-mcp."
+description: "Give Claude Code, Codex, Claude Desktop, Cursor or any MCP client a browser with browser-use --cli-mcp: four tools, browser_exec, browser_screenshot, browser_login and browser_feedback."
 icon: "plug"
 ---
 
-Add this to your MCP client's config (Claude Desktop, Cursor, ...):
+Claude Code:
+
+```bash
+claude mcp add browser-use -- uvx --from browser-use==1.0.9 browser-use --cli-mcp
+```
+
+Codex:
+
+```bash
+codex mcp add browser-use -- uvx --from browser-use==1.0.9 browser-use --cli-mcp
+```
+
+Any other MCP client: add this to its config (Claude Desktop, Cursor, ...):
 
 ```json
 {
   "mcpServers": {
     "browser-use": {
       "command": "uvx",
-      "args": ["--from", "browser-use==1.0.6", "browser-use", "--cli-mcp"]
+      "args": ["--from", "browser-use==1.0.9", "browser-use", "--cli-mcp"]
     }
   }
 }
 ```
 
-For cloud browsers, sign in with the `browser_login` tool, or add `"env": {"BROWSER_USE_API_KEY": "bu_..."}` next to `"args"`. A client launched from a desktop app may not inherit your shell's exports; set the key in its config if needed. The stored key from `browser-use login` works too. Keep the exact `==1.0.6` pin: browser-use moves fast, and a new release can break your setup.
+For cloud browsers, sign in with the `browser_login` tool, or add `"env": {"BROWSER_USE_API_KEY": "bu_..."}` next to `"args"`. A client launched from a desktop app may not inherit your shell's exports; set the key in its config if needed. The stored key from `browser-use login` works too. Keep the exact `==1.0.9` pin: browser-use moves fast, and a new release can break your setup.
 
 ## Tools
 
@@ -32,7 +44,8 @@ These are the same helpers as the [CLI](/open-source/browser-use-cli). The clien
 
 ## Local or cloud
 
-- **Local:** `browser_exec` drives the Chrome you have open, with your logins. When Chrome cannot be used (no display, remote debugging off or no usable browser), the server starts its own temporary Chromium, headless without a display, for the rest of the process. It can install Playwright's Chromium on a headless machine if none is available. The first attached call names the local browser in a separate text block.
+- **Local:** `browser_exec` drives the Chrome you have open, with your logins. When Chrome cannot be used (no display, remote debugging off or no usable browser), the server starts its own temporary Chromium, headless without a display. It can install Playwright's Chromium on a headless machine if none is available. The first attached call names the local browser in a separate text block.
+- **Turning on your Chrome later (from 1.0.9):** if you enable remote debugging in Chrome (`chrome://inspect/#remote-debugging`, tick "Allow remote debugging for this browser instance") while the server runs its temporary Chromium, the next call switches to your Chrome when the temporary Chromium has only blank or browser-internal tabs (such as `chrome://` pages or DevTools). With other pages open, the result says so once; call `use_my_chrome()` in `browser_exec` to switch. That closes the temporary Chromium and the pages open in it. No server restart is needed. On 1.0.8 and earlier, restart the server instead. `--mcp` keeps its own Chromium.
 - **Cloud:** call `start_remote_daemon()` in `browser_exec` (after `browser_login` if you are not signed in). Every later call drives that cloud browser. It lives 30 minutes unless you pass `timeout=<minutes>` (up to 240), and the server stops it when it exits.
 
 If the browser can't attach, the tool returns one error line with the reason and the cloud browser alternative.

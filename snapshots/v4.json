@@ -138,6 +138,27 @@
               ],
               "title": "Sessionid"
             }
+          },
+          {
+            "name": "metadata",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND).",
+              "title": "Metadata"
+            },
+            "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND)."
           }
         ],
         "responses": {
@@ -896,6 +917,64 @@
         }
       }
     },
+    "/sessions/{session_id}/compact": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Compact Session Context (beta)",
+        "description": "Beta. Ask the session's running agent to summarize its context before its next model call. Returns 409 when the session has no running run or that run did not start with modelParams.context.",
+        "operationId": "compact_session_sessions__session_id__compact_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCompactResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the API key lacks the required scope, or the project blocks this request (for example Zero Data Retention or an unavailable model)."
+          },
+          "404": {
+            "description": "Run, session, workspace, or profile not found."
+          },
+          "409": {
+            "description": "The session has no running run, or that run did not start with modelParams.context."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{session_id}/cost": {
       "get": {
         "tags": [
@@ -1293,6 +1372,24 @@
         "summary": "Create Session Share",
         "description": "Enable sharing: reactivates the session's existing share (stable token,\nso a link that was toggled off keeps working when re-enabled) or creates\none on first use.",
         "operationId": "create_session_share_sessions__session_id__share_post",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ttlSeconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 2592000,
+                    "description": "Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days."
+                  }
+                }
+              }
+            }
+          }
+        },
         "security": [
           {
             "APIKeyHeader": []
@@ -1404,6 +1501,80 @@
       }
     },
     "/workspaces": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "List Workspaces",
+        "description": "List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.",
+        "operationId": "list_workspaces_workspaces_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          },
+          {
+            "name": "pageNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "totalItems",
+                    "pageNumber",
+                    "pageSize"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkspaceInfo"
+                      }
+                    },
+                    "totalItems": {
+                      "type": "integer"
+                    },
+                    "pageNumber": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed"
+          }
+        }
+      },
       "post": {
         "tags": [
           "Workspaces"
@@ -1900,43 +2071,6 @@
             }
           }
         }
-      }
-    },
-    "/agentcard/wallets": {
-      "get": {
-        "tags": [
-          "Wallets"
-        ],
-        "summary": "List Agentcard Wallets",
-        "description": "The project's active AgentCard wallets, newest first.\n\nRead-only: funding is admin-only during the beta. The UI uses this to offer\na wallet on the composer, which is how a run opts into spending \u2014 the id\nthen rides RunCreateRequest.agentcard_wallet_id and is validated again there\nagainst this same project.",
-        "operationId": "list_agentcard_wallets_agentcard_wallets_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentCardWalletListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "APIKeyHeader": []
-          }
-        ]
       }
     },
     "/stripe-link": {
@@ -2608,6 +2742,19 @@
         "summary": "Create Browser Session",
         "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
         "operationId": "create_browser_session_browsers_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "Only for a restricted credential: a repeat with the same key and the same body answers with the first browser."
+          }
+        ],
         "security": [
           {
             "APIKeyHeader": []
@@ -2664,8 +2811,14 @@
               }
             }
           },
+          "409": {
+            "description": "create_in_progress: the first create with this Idempotency-Key still runs. credential_not_supported: this operation does not accept a restricted credential yet."
+          },
+          "503": {
+            "description": "credential_policy_changed: the policy of the credential changed during this request. Repeat the request."
+          },
           "422": {
-            "description": "Request validation failed",
+            "description": "Request validation failed, or the Idempotency-Key belongs to a create with another body",
             "content": {
               "application/json": {
                 "schema": {
@@ -2809,6 +2962,671 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/proxy": {
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Get Browser Proxy",
+        "operationId": "get_browser_session_proxy_browsers__session_id__proxy_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserProxyView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Browser not found"
+          },
+          "409": {
+            "description": "Browser proxy unavailable"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "502": {
+            "description": "Browser proxy driver failed"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Update Browser Proxy",
+        "operationId": "update_browser_session_proxy_browsers__session_id__proxy_patch",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserProxyView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Browser not found"
+          },
+          "409": {
+            "description": "Browser proxy unavailable"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "502": {
+            "description": "Browser proxy driver failed"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserProxyUpdateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/files": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Create Browser Session File Upload",
+        "description": "Get a presigned form that uploads one file for the browser. The form expires after 120 seconds.",
+        "operationId": "create_browser_session_file",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "contentType",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "fileName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpg",
+                      "image/jpeg",
+                      "image/png",
+                      "image/gif",
+                      "image/webp",
+                      "image/svg+xml",
+                      "application/pdf",
+                      "application/msword",
+                      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                      "application/vnd.ms-excel",
+                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "text/plain",
+                      "text/csv",
+                      "text/markdown"
+                    ]
+                  },
+                  "sizeBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10485760
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "method",
+                    "fields",
+                    "fileName",
+                    "expiresIn"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Session is already stopped"
+          },
+          "404": {
+            "description": "Session not found"
+          },
+          "422": {
+            "description": "Request validation failed"
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Create Browser Access Token",
+        "description": "Mint a token that connects to the browser over CDP. A restricted credential gets a ticket: it opens 1 WebSocket connection, and ttlSeconds is the time to connect.",
+        "operationId": "create_browser_access_token",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "A repeat with the same key and the same body returns the same token. A restricted credential cannot send it."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserAccessTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenCreated"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          },
+          "409": {
+            "description": "browser_stopped: the browser is stopped."
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "429": {
+            "description": "token_limit_reached: the browser has too many tokens."
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "List Browser Access Tokens",
+        "description": "List the live customer tokens of the browser. No answer holds a token value.",
+        "operationId": "list_browser_access_tokens",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens/revoke-all": {
+      "post": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Revoke All Browser Access Tokens",
+        "description": "End each customer token of the browser and close its connections.",
+        "operationId": "revoke_all_browser_access_tokens",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenRevoked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "Revoke Browser Access Token",
+        "description": "End 1 customer token of the browser and close its connections.",
+        "operationId": "revoke_browser_access_token",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessTokenRevoked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/browsers/{session_id}/access-events": {
+      "get": {
+        "tags": [
+          "Browsers"
+        ],
+        "summary": "List Browser Access Events",
+        "description": "List the token and connection events of the browser, oldest first.",
+        "operationId": "list_browser_access_events",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAccessEventList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "Browser session not found"
+          },
+          "503": {
+            "description": "The token service is not available. Repeat the request."
+          }
+        }
+      }
+    },
+    "/audit-events": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "List Audit Events",
+        "description": "List the audit events of the project in commit order, oldest first. A page can hold fewer events than the limit while hasMore is true, so read with nextCursor until hasMore is false. Only a restricted credential with the permission audit:read can call it.",
+        "operationId": "list_audit_events",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "nextCursor of the page before. A poll continues at the newest nextCursor, also after a page with no event."
+          },
+          {
+            "name": "credentialId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Event types, such as api.request. An event of any of them matches."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events at or after this time match."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events before this time match."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "The audit log is not available"
+          }
+        }
+      }
+    },
+    "/audit-events/exports": {
+      "get": {
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Get Audit Export",
+        "description": "Get a signed URL of the audit file of one past day. The URL expires after 300 seconds.",
+        "operationId": "get_audit_export",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: the credential has no permission for this operation."
+          },
+          "404": {
+            "description": "No audit file exists for this day"
+          },
+          "422": {
+            "description": "Request validation failed"
+          },
+          "503": {
+            "description": "The audit log or the audit archive is not available"
           }
         }
       }
@@ -3208,6 +4026,279 @@
           }
         }
       }
+    },
+    "/network-policies": {
+      "get": {
+        "tags": [
+          "Network Policies"
+        ],
+        "summary": "List Network Policies",
+        "description": "Get a paginated list of the project's network policies, newest first.",
+        "operationId": "list_network_policies_network_policies_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 10,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "pageNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagenumber"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkPolicyListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network Policies"
+        ],
+        "summary": "Create Network Policy",
+        "description": "Create a network policy that allows or blocks domains for the browsers that reference it with networkPolicyId.\n\nA domain such as `example.com` matches the domain and all of its subdomains, and the most specific entry wins. Domains are trimmed, lower-cased and converted to punycode, a trailing dot and a leading `*.` are removed, and duplicates are dropped. URLs, paths, ports, IP addresses, other wildcards and a domain in both lists are rejected. A policy has at most 10,000 domains, and a project has at most 100 policies.",
+        "operationId": "create_network_policy_network_policies_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkPolicyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkPolicyView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network-policies/{policy_id}": {
+      "get": {
+        "tags": [
+          "Network Policies"
+        ],
+        "summary": "Get Network Policy",
+        "description": "Get a network policy.",
+        "operationId": "get_network_policy_network_policies__policy_id__get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkPolicyView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Network policy not found, deleted, or owned by another project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkPolicyNotFoundError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Network Policies"
+        ],
+        "summary": "Update Network Policy",
+        "description": "Replace each field that the request contains; a domain list replaces the whole list. Each update increases version by 1, and running browsers pick up the change within seconds.",
+        "operationId": "update_network_policy_network_policies__policy_id__patch",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkPolicyUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkPolicyView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Network policy not found, deleted, or owned by another project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkPolicyNotFoundError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Network Policies"
+        ],
+        "summary": "Delete Network Policy",
+        "description": "Delete a network policy. Browsers that use it continue without a customer network policy.",
+        "operationId": "delete_network_policy_network_policies__policy_id__delete",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3241,8 +4332,27 @@
         "title": "APIKeySpendLimitDetail",
         "description": "Machine-readable 402 detail shared by run and browser creation."
       },
+      "PaymentRequiredReason": {
+        "type": "string",
+        "enum": [
+          "insufficient_credits",
+          "profile_limit_reached",
+          "api_key_monthly_spend_limit_reached",
+          "payment_failed",
+          "cost_limit_reached",
+          "wallet_insufficient_balance"
+        ],
+        "description": "insufficient_credits: The project has insufficient credits.\nprofile_limit_reached: The project reached its profile limit.\napi_key_monthly_spend_limit_reached: The API key reached its monthly spend limit.\npayment_failed: The payment provider did not complete the request.\ncost_limit_reached: The run reached its cost limit.\nwallet_insufficient_balance: The AgentCard wallet has insufficient available balance."
+      },
       "APIKeySpendLimitError": {
         "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PaymentRequiredReason",
+            "enum": [
+              "insufficient_credits",
+              "api_key_monthly_spend_limit_reached"
+            ]
+          },
           "detail": {
             "anyOf": [
               {
@@ -3257,61 +4367,11 @@
         },
         "type": "object",
         "required": [
-          "detail"
+          "detail",
+          "reason"
         ],
         "title": "APIKeySpendLimitError",
         "description": "FastAPI wraps endpoint errors in a top-level ``detail`` field."
-      },
-      "AgentCardWalletListResponse": {
-        "properties": {
-          "wallets": {
-            "items": {
-              "$ref": "#/components/schemas/AgentCardWalletSummary"
-            },
-            "type": "array",
-            "title": "Wallets"
-          }
-        },
-        "type": "object",
-        "required": [
-          "wallets"
-        ],
-        "title": "AgentCardWalletListResponse"
-      },
-      "AgentCardWalletSummary": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "availableCents": {
-            "type": "integer",
-            "title": "Availablecents"
-          },
-          "activeHoldCents": {
-            "type": "integer",
-            "title": "Activeholdcents"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "currency",
-          "availableCents",
-          "activeHoldCents"
-        ],
-        "title": "AgentCardWalletSummary",
-        "description": "A spendable project wallet as the composer needs to show it."
       },
       "AuthorizeResponse": {
         "properties": {
@@ -3438,6 +4498,32 @@
       },
       "BrowserSessionItemView": {
         "properties": {
+          "cdpBaseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket."
+          },
+          "solveCaptchas": {
+            "type": "boolean",
+            "description": "Effective CAPTCHA solving setting."
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -3628,6 +4714,32 @@
       },
       "BrowserSessionView": {
         "properties": {
+          "cdpBaseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket."
+          },
+          "solveCaptchas": {
+            "type": "boolean",
+            "description": "Effective CAPTCHA solving setting."
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -3803,6 +4915,19 @@
             "title": "Profile ID",
             "description": "The ID of the profile to use for the session"
           },
+          "networkPolicyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Networkpolicyid",
+            "description": "ID of a network policy that allows or blocks domains for this browser. Policy changes reach the browser within seconds."
+          },
           "proxyCountryCode": {
             "anyOf": [
               {
@@ -3895,7 +5020,7 @@
               }
             ],
             "title": "Custom Proxy",
-            "description": "Custom proxy settings to use for the session. If not provided, our proxies will be used."
+            "description": "Custom proxy settings to use for the session. If not provided, our proxies will be used. Custom proxies are an enterprise feature: contact sales@browser-use.com to enable them."
           },
           "enableRecording": {
             "type": "boolean",
@@ -3939,7 +5064,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255,
+                "maxLength": 2048,
                 "minLength": 1
               },
               {
@@ -3953,7 +5078,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 255,
+                "maxLength": 8192,
                 "minLength": 1
               },
               {
@@ -3968,6 +5093,50 @@
             "title": "Ignore Certificate Errors",
             "description": "Ignore TLS certificate errors. Enable this if your proxy uses a self-signed or untrusted certificate (e.g. Burp Suite, corporate proxies).",
             "default": false
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "http",
+                  "https"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol",
+            "description": "Protocol of the connection to the proxy. Use https for a proxy that accepts only TLS. Defaults to https on port 443 and to http on other ports."
+          },
+          "caBundle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16384,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "CA Bundle",
+            "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+          },
+          "caBundleUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "CA Bundle URL",
+            "description": "HTTPS URL of PEM certificates that Browser Use downloads and trusts in the same way as caBundle. Send either caBundle or caBundleUrl."
           }
         },
         "type": "object",
@@ -4131,16 +5300,25 @@
         "description": "A value the caller supplies directly with the run."
       },
       "InsufficientCreditsError": {
+        "required": [
+          "reason"
+        ],
         "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PaymentRequiredReason",
+            "enum": [
+              "profile_limit_reached"
+            ]
+          },
           "detail": {
             "type": "string",
             "title": "Detail",
-            "default": "Insufficient credits"
+            "default": "Profile limit reached. Delete unused profiles to create new ones."
           }
         },
         "type": "object",
         "title": "InsufficientCreditsError",
-        "description": "Error response when there are insufficient credits"
+        "description": "Profile limit error: reason is profile_limit_reached."
       },
       "IntegrationCategoryResponse": {
         "properties": {
@@ -4258,7 +5436,7 @@
             "type": "string",
             "format": "uuid",
             "title": "Integrationid",
-            "description": "1Password integration to resolve through. Must belong to this project."
+            "description": "1Password integration to resolve through. Must belong to this project. Optional when the project has exactly one active 1Password integration."
           },
           "vaultId": {
             "type": "string",
@@ -4284,7 +5462,6 @@
         "type": "object",
         "required": [
           "type",
-          "integrationId",
           "vaultId",
           "itemId",
           "fieldId"
@@ -4792,15 +5969,54 @@
               }
             ],
             "title": "Attachedfileids"
+          },
+          "confirmInputId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Explicitly authorize a new execution of this pending instruction. It may have run previously and the new execution may incur charges. Cannot be combined with text, interrupt, or attachedFileIds."
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "text"
-        ],
         "title": "QueueMessageRequest",
-        "description": "Send a message to a session. If the session is busy the message waits on\nthe queue and runs as the next turn; if idle it runs immediately.\n\nSet `interrupt` to make it take effect now: the session's active run is\ncancelled and this message drains straight after. Interrupt is a no-op when\nthe session is already idle, and BEST-EFFORT when busy \u2014 if the cancel can't\nbe delivered, the message stays queued and runs after the current turn."
+        "description": "Send a message to a session. If the session is busy the message waits on\nthe queue and runs as the next turn; if idle it runs immediately.\n\nSet `interrupt` to make it take effect now: the session's active run is\ncancelled and this message drains straight after. Interrupt is a no-op when\nthe session is already idle, and BEST-EFFORT when busy \u2014 if the cancel can't\nbe delivered, the message stays queued and runs after the current turn.",
+        "oneOf": [
+          {
+            "required": [
+              "text"
+            ],
+            "not": {
+              "required": [
+                "confirmInputId"
+              ]
+            }
+          },
+          {
+            "required": [
+              "confirmInputId"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "interrupt"
+                  ]
+                },
+                {
+                  "required": [
+                    "attachedFileIds"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
       },
       "QueuedMessage": {
         "properties": {
@@ -4829,7 +6045,9 @@
             "type": "string",
             "enum": [
               "queue",
-              "interrupt"
+              "steer",
+              "interrupt",
+              "confirmed"
             ],
             "title": "Mode"
           },
@@ -4868,6 +6086,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Createdat"
+          },
+          "needsConfirmation": {
+            "type": "boolean",
+            "description": "This pending instruction is held until explicitly reviewed and authorized for a new execution."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the pending instruction needs confirmation."
           }
         },
         "type": "object",
@@ -4878,7 +6104,8 @@
           "mode",
           "status",
           "text",
-          "createdAt"
+          "createdAt",
+          "needsConfirmation"
         ],
         "title": "QueuedMessage",
         "description": "One message on a session's queue (a v4_session_input row)."
@@ -4941,6 +6168,11 @@
       },
       "RunBrowserSettings": {
         "properties": {
+          "solveCaptchas": {
+            "type": "boolean",
+            "default": true,
+            "description": "Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422."
+          },
           "profileId": {
             "anyOf": [
               {
@@ -4954,6 +6186,19 @@
             "title": "Profileid",
             "description": "ID of a browser profile to load into the session. Profiles persist cookies, local storage, and other browser state across sessions."
           },
+          "networkPolicyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Networkpolicyid",
+            "description": "ID of a network policy that allows or blocks domains for this browser. Policy changes reach the browser within seconds. When the field is absent, the run keeps the policy of the session."
+          },
           "proxyCountryCode": {
             "anyOf": [
               {
@@ -4963,7 +6208,7 @@
                 "type": "null"
               }
             ],
-            "description": "ISO country code to proxy the browser through. Defaults to US. Pass null to run without a proxy.",
+            "description": "ISO country code to proxy the browser through. Defaults to US, or to no proxy for new bu-ultrafast and bu-fast sessions. Pass null to run without a proxy.",
             "default": "us"
           },
           "customProxy": {
@@ -4975,7 +6220,7 @@
                 "type": "null"
               }
             ],
-            "description": "Custom proxy for the browser. Overrides proxyCountryCode. Never stored or inherited by follow-up runs; pass it on each run that should use it."
+            "description": "Custom proxy for the browser. Overrides proxyCountryCode. Custom proxies are an enterprise feature: contact sales@browser-use.com to enable them. Never stored or inherited by follow-up runs; pass it on each run that should use it."
           },
           "screenWidth": {
             "anyOf": [
@@ -5043,10 +6288,25 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RunBrowserSettings",
-        "description": "Browser config, owned by the browser row (never the run). Follow-ups:\nomitted fields inherit the session's prior browser; explicit values apply\nonly to newly provisioned browsers (a live browser is reused as-is).\nProfile is the exception: a different profile \u2192 400; an explicit value\nmismatching the live browser's profile (incl. null vs a profiled browser)\ndeclines reuse and provisions fresh. A live browser already matching the\nrequested profile is reused. Extensions are session-wide: follow-ups\ninherit them, and a different set \u2192 400 (see extensionIds)."
+        "description": "Browser config, owned by the browser row (never the run). Follow-ups:\nomitted fields inherit the session's prior browser; explicit values apply\nonly to newly provisioned browsers (a live browser is reused as-is).\nProfile is the exception: a different profile \u2192 400; an explicit value\nmismatching the live browser's profile (incl. null vs a profiled browser)\ndeclines reuse and provisions fresh. A live browser already matching the\nrequested profile is reused. networkPolicyId follows the same rule: an\nexplicit or inherited policy that differs from the live browser's declines\nreuse. Extensions are session-wide: follow-ups\ninherit them, and a different set \u2192 400 (see extensionIds)."
       },
       "RunCreateRequest": {
         "properties": {
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata",
+            "description": "Labels for this run. Up to 10 key-value pairs. Filterable on the runs list and in the dashboard history."
+          },
           "task": {
             "type": "string",
             "minLength": 1,
@@ -5076,7 +6336,6 @@
               "grok-4.5",
               "grok-4.6",
               "glm-5.3-flash",
-              "deepseek-v4-flash-vision",
               "kimi-k3",
               "minimax-m3",
               "claude-opus-4.7",
@@ -5090,7 +6349,10 @@
               "gpt-5.6",
               "gpt-6-astra",
               "gpt-6-sol",
+              "gpt-6.2-astra",
+              "gpt-6.2-sol",
               "gpt-6.1-sol",
+              "gpt-6.1-terra",
               "gpt-6-luna",
               "gpt-5.6-sol",
               "gpt-5.6-terra",
@@ -5103,7 +6365,7 @@
               "bu-fast"
             ],
             "title": "Model",
-            "description": "bu-ultrafast and bu-fast are early-access ultrafast presets; they take no modelParams and are rejected for projects without access.",
+            "description": "bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams. gpt-6.2-astra and gpt-6.2-sol run in the US region only.",
             "default": "gpt-6-luna"
           },
           "modelParams": {
@@ -5117,7 +6379,7 @@
               }
             ],
             "title": "Modelparams",
-            "description": "Optional provider-native request parameters for the selected model, written with the provider's own field names and values and forwarded unchanged (e.g. {\"reasoning\": {\"effort\": \"high\"}} for OpenAI, {\"thinking\": {\"type\": \"adaptive\"}} for Anthropic, {\"thinkingConfig\": {\"thinkingLevel\": \"high\"}} for Google). Supported paths and values are per-model; an unsupported path, value, or a model that accepts no parameters at all is rejected with 422. Omitting this field applies the model's default parameters (gpt-6-luna defaults to {\"reasoning\": {\"effort\": \"high\"}}); passing {} opts out of that default and leaves the provider's own defaults in place."
+            "description": "Optional provider-native request parameters for the selected model, written with the provider's own field names and values and forwarded unchanged (e.g. {\"reasoning\": {\"effort\": \"high\"}} for OpenAI, {\"thinking\": {\"type\": \"adaptive\"}} for Anthropic, {\"thinkingConfig\": {\"thinkingLevel\": \"high\"}} for Google). Supported paths and values are per-model; an unsupported path, value, or a model that accepts no parameters at all is rejected with 422. Omitting this field applies the model's default parameters (gpt-6-luna defaults to {\"reasoning\": {\"effort\": \"high\"}}); passing {} opts out of that default and leaves the provider's own defaults in place. On OpenAI models, {\"service_tier\": \"priority\"} (alias \"fast\") requests Fast processing at a higher token price; sent alone it keeps the model's default parameters. Beta: {\"context\": {\"keepScreenshots\": \"2\", \"trimAtTokens\": \"80000\", \"compactAtTokens\": \"125000\"}} controls what the agent keeps in context for the run: trimAtTokens clears old screenshots and tool output in one batch at that mark (keepScreenshots, which needs it, sets how many recent screenshots stay), and compactAtTokens compacts earlier. Values are strings from short per-model lists; like service_tier it keeps the model's default parameters."
           },
           "sessionId": {
             "anyOf": [
@@ -5176,19 +6438,6 @@
             "description": "If true, provisions a persistent temporary email inbox (via AgentMail) for the run workspace. The agent receives the email address in its context and can send, receive, read, and reply to email. Set false to disable AgentMail for this run.",
             "default": false
           },
-          "agentcardWalletId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Agentcardwalletid",
-            "description": "AgentCard wallet this run may spend from via single-use virtual cards. Must be an active wallet in your project. A follow-up POST /runs must send it again; queued messages (POST /sessions/{session_id}/queue) keep the previous run's grant."
-          },
           "stripeLinkConnectionId": {
             "anyOf": [
               {
@@ -5233,7 +6482,7 @@
               }
             ],
             "title": "Secretbindings",
-            "description": "Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run."
+            "description": "Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422."
           },
           "opVaultId": {
             "anyOf": [
@@ -5246,7 +6495,7 @@
               }
             ],
             "title": "Opvaultid",
-            "description": "A 1Password vault id whose items become typed secrets for this run. The project's connected 1Password integration is resolved server-side; no per-item ids are needed."
+            "description": "A 1Password vault id whose items become typed secrets for this run. The project's connected 1Password integration is resolved server-side; no per-item ids are needed.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422."
           },
           "opVaultAllowedDomains": {
             "anyOf": [
@@ -5289,7 +6538,7 @@
               }
             ],
             "title": "Maxcostusd",
-            "description": "USD spend budget for the session (default 25). The unspent part is capped at your available balance when it can be checked. On a follow-up, a value replaces the session budget and omitting it keeps the current one."
+            "description": "This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget."
           }
         },
         "additionalProperties": false,
@@ -5301,6 +6550,14 @@
       },
       "RunCreateResponse": {
         "properties": {
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "Caller-supplied labels set on this run. Omitted when there are none."
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -5480,6 +6737,8 @@
                   "gpt-5.6",
                   "gpt-6-astra",
                   "gpt-6-sol",
+                  "gpt-6.2-astra",
+                  "gpt-6.2-sol",
                   "gpt-6.1-sol",
                   "gpt-6.1-terra",
                   "gpt-6-luna",
@@ -5498,7 +6757,7 @@
             ],
             "default": null,
             "title": "Model",
-            "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. Null means omitted."
+            "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted."
           },
           "modelParams": {
             "anyOf": [
@@ -5518,7 +6777,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RunJudgeSettings",
-        "description": "Opt-in LLM judgement of the finished run. Presence of this object turns\nthe judge on (send {} for defaults); CP judges the run's trajectory after\nit goes terminal and surfaces the verdict as RunSummary.judgement (null\nuntil it lands). Judge model choice is being rolled out. Until it is enabled for a project, judge: {} uses gemini-3-flash and non-null model or modelParams return 422. Once enabled, the default is gpt-6.1-terra with {\"reasoning\":{\"effort\":\"high\"}}. Null means omitted. The judge call is billed to the run at the judge model's token prices."
+        "description": "Opt-in LLM judgement of the finished run. Presence of this object turns\nthe judge on (send {} for defaults); CP judges the run's trajectory after\nit goes terminal and surfaces the verdict as RunSummary.judgement (null\nuntil it lands). Judge model choice is being rolled out. Until it is enabled for a project, judge: {} uses gemini-3-flash and non-null model or modelParams return 422. Once enabled, the default is gpt-6.1-terra with {\"reasoning\":{\"effort\":\"high\"}}. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted. The judge call is billed to the run at the judge model's token prices."
       },
       "RunListResponse": {
         "properties": {
@@ -5576,6 +6835,14 @@
       },
       "RunSummary": {
         "properties": {
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "Caller-supplied labels set on this run. Omitted when there are none."
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -5736,6 +7003,20 @@
             "type": "string",
             "format": "date-time",
             "title": "Updatedat"
+          },
+          "durationSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stepCount": {
+            "type": "integer",
+            "description": "Number of recorded LLM calls."
           }
         },
         "type": "object",
@@ -5856,7 +7137,7 @@
               }
             ],
             "title": "Maxcostusd",
-            "description": "New total USD budget for the session; spending so far counts against it."
+            "description": "This value replaces the session budget in USD. Spending so far counts against this budget. Use the user's chosen budget, or $25 as a starting budget. Preserve a higher existing budget unless the user requests a decrease."
           }
         },
         "additionalProperties": false,
@@ -5886,6 +7167,25 @@
           "maxCostUsd"
         ],
         "title": "SessionCostCapResponse"
+      },
+      "SessionCompactResponse": {
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sessionid"
+          },
+          "requested": {
+            "type": "boolean",
+            "title": "Requested"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sessionId",
+          "requested"
+        ],
+        "title": "SessionCompactResponse"
       },
       "SessionCostResponse": {
         "properties": {
@@ -5997,6 +7297,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Updatedat"
+          },
+          "durationSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6058,8 +7368,633 @@
         "title": "SessionNotFoundError",
         "description": "Error response when a session is not found"
       },
+      "BrowserAccessTokenRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Printable ASCII."
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "Life of the token in seconds. A restricted credential: 60 by default and at most 300. An unrestricted key: no end by default."
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean",
+            "default": false,
+            "description": "Close the connections of the token at its end."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "browser:read",
+                "browser:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "default": [
+              "browser:write"
+            ],
+            "description": "A restricted credential sends only browser:write."
+          },
+          "allowedCidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Source addresses that can use the token. For a restricted credential, each item is inside the list of the credential."
+          }
+        }
+      },
+      "BrowserAccessToken": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "scopes",
+          "allowedCidrs",
+          "createdAt",
+          "expiresAt",
+          "closeConnectionsOnExpiry",
+          "lastUsedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "browser:read",
+                "browser:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "allowedCidrs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BrowserAccessTokenCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "scopes",
+          "allowedCidrs",
+          "createdAt",
+          "expiresAt",
+          "closeConnectionsOnExpiry",
+          "token",
+          "cdpBaseUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "browser:read",
+                "browser:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "allowedCidrs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closeConnectionsOnExpiry": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "description": "The token value. Only this answer holds it."
+          },
+          "cdpBaseUrl": {
+            "type": "string",
+            "description": "CDP URL with no token. Connect to its wss form with the header Authorization: Bearer and the token."
+          },
+          "cdpUrl": {
+            "type": "string",
+            "description": "CDP URL with the token. A restricted credential does not get it."
+          },
+          "liveUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Live view URL with the token. A restricted credential does not get it."
+          }
+        }
+      },
+      "BrowserAccessTokenList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserAccessToken"
+            }
+          }
+        }
+      },
+      "BrowserAccessTokenRevoked": {
+        "type": "object",
+        "required": [
+          "effectiveBy"
+        ],
+        "properties": {
+          "effectiveBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time by which each connection is closed, or null while the browser host did not confirm it."
+          }
+        }
+      },
+      "BrowserAccessEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "createdAt",
+          "browserId",
+          "tokenId",
+          "tokenKind",
+          "tokenScopes",
+          "actor",
+          "request",
+          "connection"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "browserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tokenId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokenKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokenScopes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BrowserAccessEventList": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserAccessEvent"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "credentialId",
+          "credentialKind",
+          "secretId",
+          "actorUserId",
+          "createdAt",
+          "type",
+          "sourceIp",
+          "userAgent",
+          "requestId",
+          "operation",
+          "resourceId",
+          "status",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credentialId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentialKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secretId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actorUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string"
+          },
+          "sourceIp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userAgent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resourceId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AuditEventListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditExport": {
+        "type": "object",
+        "required": [
+          "day",
+          "url",
+          "expiresInSeconds",
+          "rowCount",
+          "sha256"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "url": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "integer"
+          },
+          "rowCount": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
       "SessionShareInfo": {
         "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the link. A share has it when its create named ttlSeconds or when it has an owner credential."
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6095,12 +8030,10 @@
         "type": "object",
         "required": [
           "id",
-          "shareToken",
           "sessionId",
           "isActive",
           "viewCount",
-          "createdAt",
-          "shareUrl"
+          "createdAt"
         ],
         "title": "SessionShareInfo",
         "description": "A session's public share-link state (share modal reads/writes this)."
@@ -6569,6 +8502,254 @@
         },
         "type": "object",
         "title": "WorkspaceUpdateRequest"
+      },
+      "BrowserProxyUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "direct",
+              "custom"
+            ]
+          },
+          "country": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "rotate": {
+            "type": "boolean"
+          },
+          "customProxy": {
+            "$ref": "#/components/schemas/CustomProxy"
+          }
+        },
+        "title": "BrowserProxyUpdateRequest"
+      },
+      "BrowserProxyView": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "direct",
+              "custom"
+            ]
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exitIp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "country",
+          "exitIp"
+        ],
+        "title": "BrowserProxyView"
+      },
+      "NetworkPolicyDomainList": {
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "title": "Domains",
+            "description": "Domains such as example.com; each entry also matches its subdomains."
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "title": "NetworkPolicyDomainList",
+        "description": "A list of domains."
+      },
+      "NetworkPolicyCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "defaultAction": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "title": "Defaultaction",
+            "description": "Action for a domain that no list entry matches.",
+            "default": "allow"
+          },
+          "allow": {
+            "$ref": "#/components/schemas/NetworkPolicyDomainList",
+            "description": "Domains to allow."
+          },
+          "block": {
+            "$ref": "#/components/schemas/NetworkPolicyDomainList",
+            "description": "Domains to block."
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "title": "NetworkPolicyCreateRequest",
+        "description": "Request body for creating a network policy."
+      },
+      "NetworkPolicyUpdateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "defaultAction": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "title": "Defaultaction",
+            "description": "Action for a domain that no list entry matches."
+          },
+          "allow": {
+            "$ref": "#/components/schemas/NetworkPolicyDomainList",
+            "description": "Replaces the allowed domains."
+          },
+          "block": {
+            "$ref": "#/components/schemas/NetworkPolicyDomainList",
+            "description": "Replaces the blocked domains."
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "title": "NetworkPolicyUpdateRequest",
+        "description": "Request body for updating a network policy; omitted fields keep their values."
+      },
+      "NetworkPolicyView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "defaultAction": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "title": "Defaultaction",
+            "description": "Action for a domain that no list entry matches."
+          },
+          "allow": {
+            "$ref": "#/components/schemas/NetworkPolicyDomainList"
+          },
+          "block": {
+            "$ref": "#/components/schemas/NetworkPolicyDomainList"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Starts at 1 and increases by 1 with each update."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "defaultAction",
+          "allow",
+          "block",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "NetworkPolicyView",
+        "description": "A network policy with normalized domains."
+      },
+      "NetworkPolicyListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkPolicyView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "totalItems": {
+            "type": "integer",
+            "title": "Total Items"
+          },
+          "pageNumber": {
+            "type": "integer",
+            "title": "Page Number"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "totalItems",
+          "pageNumber",
+          "pageSize"
+        ],
+        "title": "NetworkPolicyListResponse",
+        "description": "A page of network policies."
+      },
+      "NetworkPolicyNotFoundError": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": "Network policy not found"
+          }
+        },
+        "type": "object",
+        "title": "NetworkPolicyNotFoundError",
+        "description": "Error response when a network policy is not found"
       }
     },
     "securitySchemes": {
