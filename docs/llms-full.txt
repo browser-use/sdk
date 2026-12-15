@@ -9664,7 +9664,7 @@ Paths are under `/api/v4`.
 | `browsers:list` | See which browsers exist: ID, status, and times only | `GET /browsers` |
 | `browsers:read` | See the detail of a browser, its downloads, and its recording | `GET /browsers/{id}`, `GET /browsers/{id}/downloads` |
 | `browsers:create` | Start a browser | `POST /browsers` |
-| `browsers:stop` | Stop a browser | `PATCH /browsers/{id}` |
+| `browsers:stop` | Stop a browser, and purge a stopped standalone browser in a [zero data retention](/cloud/zero-data-retention#purge-data-now) project | `PATCH /browsers/{id}`, `POST /browsers/{id}/purge` |
 | `browsers:update` | Read and change the proxy of a running browser, and upload a file to it | `GET /browsers/{id}/proxy`, `PATCH /browsers/{id}/proxy`, `POST /browsers/{id}/files` |
 | `browsers:connect` | Get a ticket or a token to control a browser, or a live view link | `POST /browsers/{id}/access-tokens`, `POST /browsers/{id}/live-links` |
 | `browsers:access-read` | See the tokens of a browser and who connected to it | `GET /browsers/{id}/access-tokens`, `GET /browsers/{id}/access-events` |
@@ -10829,6 +10829,27 @@ Save the results you need in your own system.
 Older APIs use different result-delivery and cleanup paths.
 Do not assume the V4 retrieval window applies to V2 or V3.
 Contact support to confirm coverage for an existing legacy workflow.
+
+### Purge data now
+
+You do not have to wait for the next cleanup check.
+To erase an agent session at once, [purge the session](/cloud/agent/sessions#purge-data-zero-data-retention-projects).
+To erase a stopped standalone browser from `POST /api/v4/browsers`, purge the browser:
+
+```bash
+curl -i -X POST "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/purge" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+Browser purge erases the browser's details and downloads, and its recording unless your project retains recordings.
+
+| Response | Meaning |
+| --- | --- |
+| `204` | The browser is purged, or was already purged. |
+| `202` with `Retry-After: 60` | The browser is still running, or its profile is still in use. Stop the browser, wait, and call again. |
+| `409` | The browser belongs to an agent session. Purge the session instead. |
+| `404` | No browser with this ID in your project. |
+| `403` | The project does not have Zero Data Retention, or the API key lacks `browsers:stop`. |
 
 ## Browser profiles and saved logins
 
