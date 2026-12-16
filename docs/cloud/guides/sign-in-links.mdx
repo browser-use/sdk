@@ -19,9 +19,10 @@ Use [secrets](/cloud/guides/secrets) instead when you hold the credential yourse
 - The run sets `flags: ["login-requests"]`. A follow-up in the same session keeps the flag, and can add it.
 - The run browser uses a profile (`browserSettings.profileId`). The sign-in is saved to that profile.
 - The run browser has no `customProxy` and is not an Agentic Autofill browser.
+- The project is on a paid plan. The separate sign-in browser needs a paid plan.
 - The key that makes the link has the `runs:create` permission. A read-only key can see the event, but cannot make the link.
 
-If a run does not meet these, the agent does not ask for a sign-in link and continues without the sign-in.
+If a run with the flag does not meet these, the agent still tries to ask for a sign-in. The request is refused, no event is sent, and the agent says that the sign-in to that site was not completed.
 
 ## Step by step
 
@@ -67,7 +68,7 @@ curl -X POST "https://api.browser-use.com/api/v4/runs/$RUN_ID/login-requests/$RE
 
 **4. Send `url` to your user**, and only to them. Treat it like a password-reset link.
 
-**5. The user signs in.** A `login` request asks for the username and password. If the site then asks for a one-time code, the agent asks again with a `code` request: you get a new event, and you make and send a new link. If the site asks for approval in its phone app instead, the user approves there and the sign-in finishes. The user can also decline.
+**5. The user signs in.** A `login` request asks for the username and password. If the site then asks for a one-time code, the agent asks again with a `code` request: you get a second event, and you make and send a new link. Instead of typing the code, the user can approve the sign-in in the site's phone app; the code request then ends as `resolved` and the sign-in finishes. The user can also decline.
 
 **6. The run continues** signed in. If the request is declined, fails or expires, the agent says that the sign-in did not finish.
 
@@ -82,9 +83,10 @@ curl -X POST "https://api.browser-use.com/api/v4/runs/$RUN_ID/login-requests/$RE
 
 | Status | Meaning |
 | --- | --- |
-| `403` | Sign-in links are not available for this run, for example on a zero data retention project. |
+| `403` | The key lacks the `runs:create` permission, or sign-in links are not available for this run, for example on a zero data retention project. |
 | `404` | The request does not exist, is not a sign-in link request, or the run has ended. |
 | `409` | The request is no longer open, or the separate sign-in browser is no longer available. |
+| `502` | The call could not reach Browser Use's sign-in service. Try again. |
 | `503` | Try again shortly. |
 
 ## In the dashboard chat
