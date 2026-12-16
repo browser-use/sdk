@@ -3292,12 +3292,15 @@ A run can send more than one, for example a second one for a `code` request. Han
 import time
 
 after = None
-while client.runs.status(run.id).status.value not in {"completed", "failed", "cancelled"}:
+while True:
+    status = client.runs.status(run.id).status.value
     page = client.runs.events(run.id, after=after)
     for event in page.events:
         if event.type == "login_request.created":
             send_sign_in_link(run.id, event.data["id"])  # your code: steps 3 and 4
     after = page.next_after if page.next_after is not None else after
+    if status in {"completed", "failed", "cancelled"} and not page.has_more:
+        break
     time.sleep(2)
 ```
 
