@@ -110,7 +110,7 @@ A missing environment variable fails before creation. On `401`, replace the inva
 
 Source: https://docs.browser-use.com/cloud/browser/quickstart
 
-> Create a stealth cloud browser, connect Playwright or Puppeteer to its cdpUrl, and stop it when done. Lifetime, billing and Selenium notes.
+> Connect Playwright or Puppeteer to hosted Chrome over CDP. Capture screenshots on a server, reuse logins with persistent profiles and stop the browser to end billing.
 
 Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 
@@ -199,21 +199,22 @@ try {
 }
 ```
 ```bash curl
+unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
 browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us","timeout":10}')
-
-export BROWSER_SESSION_ID=$(echo "$browser" | jq -er .id)
-export BROWSER_USE_CDP_URL=$(echo "$browser" | jq -er .cdpUrl)
-echo "$browser" | jq -r .liveUrl   # open it to watch
+  -d '{"proxyCountryCode":"us","timeout":10}') &&
+  BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id // empty') &&
+  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') &&
+  export BROWSER_SESSION_ID BROWSER_USE_CDP_URL &&
+  printf '%s' "$browser" | jq -r .liveUrl
 ```
 
 With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, for example Playwright's `chromium.connect_over_cdp(os.environ["BROWSER_USE_CDP_URL"])`. Stop the browser when your script is done:
 
 ```bash
 curl --fail-with-body -sS -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
+  "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}'
@@ -267,7 +268,9 @@ Source: https://docs.browser-use.com/cloud/browser/live-preview
 
 > Embed a cloud browser's liveUrl in an iframe, make it read-only, and record the session to video. Works for browsers and agent runs.
 
-Every browser returns a `liveUrl` when you create it (a restricted key asks for a [live link](/cloud/guides/restricted-api-keys#live-view) instead). Open it to watch and
+With a full-access key, browser creation returns a `liveUrl`. Restricted keys receive `null`, and [live link requests](/cloud/guides/restricted-api-keys#live-view) currently return `409 live_view_not_available`.
+
+Open the URL to watch and
 control the browser, or embed it in your app.
 
 ```html
@@ -435,6 +438,8 @@ while the site's cookies are valid.
 - **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
 then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
 
+Before handing control to a person, set [keepAlive](/cloud/agent/sessions#keep-the-browser-open-between-runs) on the run to allow enough time. Free and zero data retention projects always use 120 seconds.
+
 For a fresh challenge, have the agent stop at the login page. Open the private live view yourself, complete the site's prompt, then send a follow-up using the **same** `sessionId` before the browser expires. If it expired, start a new browser and verify the account again. [Python and TypeScript handoff](/cloud/agent/sessions#human-in-the-loop).
 
 Never put passwords or TOTP secrets in a prompt. Use [Secrets](/cloud/guides/secrets).
@@ -476,7 +481,9 @@ Source: https://docs.browser-use.com/cloud/browser/proxies
 Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 Every browser goes out through a US residential proxy by default, so sites see
 a real local user, not a datacenter. V4 runs on `bu-ultrafast` and `bu-fast`
-start without a proxy unless you set `browserSettings.proxyCountryCode`.
+start without a proxy unless you set `browserSettings.proxyCountryCode` to a country code.
+
+Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can send images outside the [EU region](/cloud/eu-deployment).
 
 | | |
 | --- | --- |
@@ -520,8 +527,8 @@ const run = await client.runs.create({
 });
 ```
 
-The TypeScript SDK type requires `proxyCountryCode` whenever `browserSettings`
-is present: send `"us"` to keep the default or `null` for no proxy.
+To select a proxy explicitly in TypeScript, set `browserSettings.proxyCountryCode`
+to `"us"` for a US proxy or `null` for no proxy.
 
 ## Change the proxy of a running browser
 
@@ -562,7 +569,7 @@ console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any
 const cdp = await browser.target().createCDPSession();
 console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any));
 ```
-```python cdp-use
+```python cdp-use (pseudocode)
 # cdp-use needs the browser's WebSocket URL: GET {cdpUrl}/json/version
 async with CDPClient(version["webSocketDebuggerUrl"]) as cdp:
     print(await cdp.send_raw("BrowserUse.setProxy", {"rotate": True}))
@@ -795,7 +802,7 @@ async def main():
 asyncio.run(main())
 ```
 ```typescript TypeScript
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 
 const cdpUrl = process.env.BROWSER_USE_CDP_URL!;
 
@@ -903,7 +910,7 @@ security blocklist always applies.
 
 Traffic bills per GB to the key's project and counts toward the key's monthly
 spend limit. The proxy checks the key, balance and spend limit when a
-connection opens; connections already open keep running, and billing, until
+connection opens. Existing connections keep running and billing continues until
 they close.
 
 ## Python
@@ -1211,7 +1218,7 @@ To drive it from code, connect Playwright or Puppeteer to its `cdpUrl`: [Connect
 
 - **Hardened Chromium fork.** Stealth is on by default, with no setting to turn on.
 - **A realistic fingerprint per browser.** A [profile](/cloud/browser/sticky-identity) keeps the same fingerprint across browsers, and usually the same exit IP with the same `proxyCountryCode`.
-- **Residential proxies by country**, on by default (V4 runs on `bu-ultrafast` and `bu-fast` start without one). See [Proxies](/cloud/browser/proxies).
+- **Residential proxies by country**, on by default (V4 runs on `bu-ultrafast` and `bu-fast` start without one). See [Proxies](/cloud/browser/proxies). Avoid both presets if CAPTCHA images must stay in the [EU](/cloud/eu-deployment).
 - **CAPTCHA solving**, on by default. See [CAPTCHA solving](/cloud/browser/captcha-handling).
 - **No stealth tier or upsell.** Every browser gets all of it at $0.06 per browser-hour.
 
@@ -1642,7 +1649,7 @@ second = run(
         ),
     }
 )
-print(second["status"], second["result"] or second["error"])
+print(second["status"], second["result"] if second["result"] is not None else second["error"])
 ```
 ```typescript TypeScript
 const SITE = "the-internet.herokuapp.com";
@@ -1806,7 +1813,7 @@ while True:
     if result["status"] in ("completed", "failed", "cancelled"):
         break
     time.sleep(5)
-print(result["status"], result["result"] or result["error"])
+print(result["status"], result["result"] if result["result"] is not None else result["error"])
 ```
 ```typescript TypeScript
 const SITE = "the-internet.herokuapp.com";
@@ -2502,7 +2509,7 @@ Other models are on [browser-use.com/pricing](https://browser-use.com/pricing).
 `bu-ultrafast` runs GPT-6 Luna with low reasoning on OpenAI's priority tier. `bu-fast` uses medium reasoning on the standard tier.
 
 - Presets take no `modelParams` (422).
-- Presets ignore `solveCaptchas`, so in the EU some CAPTCHA images can leave the region. See [EU region](/cloud/eu-deployment).
+- V4 runs reject `browserSettings.solveCaptchas`. Avoid these presets if CAPTCHA images must stay in the EU. See [EU region](/cloud/eu-deployment).
 - The preset sticks to the [session](/cloud/agent/sessions). A follow-up that sets another `model` or `modelParams` returns 422.
 - Preset sessions start without the residential proxy. Set `browserSettings.proxyCountryCode` (for example `"us"`) to add it.
 - Presets also reject `mode` and `harness: "browsercode"` (422).
@@ -2522,7 +2529,7 @@ Using the open-source library instead? Point `ChatOpenAI` at `https://api.firewo
 | Models | Path | Values |
 | --- | --- | --- |
 | `bu-4.0-mini`, `bu-4.0`, `bu-4.0-pro` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh` |
-| `gpt-6-luna`, `gpt-6-sol`, `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `gpt-6.1-terra`, `gpt-6-luna`, `gpt-6-sol`, `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` | `reasoning.effort` | `low`, `medium`, `high`, `xhigh`, `max` |
 | `gpt-5.5` | `reasoning.effort` | `none`, `low`, `medium`, `high`, `xhigh` |
 | The `gpt-*` models above except `gpt-6.2-astra` | `service_tier` | `default`, `fast`, `priority` |
@@ -2537,15 +2544,15 @@ Using the open-source library instead? Point `ChatOpenAI` at `https://api.firewo
 
 GLM, Grok, Kimi, MiniMax, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values, for example `Model "gemini-3.1-pro" does not support modelParams.thinkingConfig.thinkingLevel='minimal'. Supported values: high, low, medium`.
 
-**Defaults when you omit `modelParams`:** BU 4.0 models and `gpt-6-luna` use `high`. `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` and both GPT-6.2 models use `xhigh`. `claude-opus-5`, `claude-sonnet-5` and `claude-opus-5-5` use `thinking: {type: adaptive, display: summarized}`. MiMo and `deepseek-v4.1-flash` use `thinking.type: disabled`.
+**Defaults when you omit `modelParams`:** BU 4.0 models and `gpt-6-luna` use `high`. `gpt-6.1-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` and both GPT-6.2 models use `xhigh`. `claude-opus-5`, `claude-sonnet-5` and `claude-opus-5-5` use `thinking: {type: adaptive, display: summarized}`. MiMo and `deepseek-v4.1-flash` use `thinking.type: disabled`.
 
-```bash OpenAI
+```bash OpenAI (curl body fragment)
 -d '{"task":"...","model":"gpt-5.6-luna","modelParams":{"reasoning":{"effort":"high"}}}'
 ```
-```bash Anthropic
+```bash Anthropic (curl body fragment)
 -d '{"task":"...","model":"claude-opus-5","modelParams":{"output_config":{"effort":"high"}}}'
 ```
-```bash Google
+```bash Google (curl body fragment)
 -d '{"task":"...","model":"gemini-3.6-flash","modelParams":{"thinkingConfig":{"thinkingLevel":"high"}}}'
 ```
 
@@ -2716,7 +2723,7 @@ run = client.runs.create(
 )
 ```
 
-Model choice is still rolling out. Until it is on for your project (and on projects whose routing cannot use `gpt-6.1-terra`), `judge: {}` uses `gemini-3-flash` and a non-null `judge.model` or `judge.modelParams` returns 422. `judgement.model` names the model that judged.
+Model choice is still rolling out. Until it is enabled, `judge: {}` uses `gemini-3-flash` and a non-null `judge.model` or `judge.modelParams` returns 422. Once enabled, the default still falls back to `gemini-3-flash` if your route cannot use `gpt-6.1-terra`. `judgement.model` names the model that judged.
 
 - The judge's tokens bill to the run at the judge model's prices.
 - The judge does not run on [zero data retention](/cloud/zero-data-retention) or Bedrock-only projects; `judgement` stays `null`. In the [EU region](/cloud/eu-deployment), `judge` returns 422.
@@ -2956,7 +2963,7 @@ later = client.runs.create(
     workspace_id=workspace.id,
 )
 done = client.runs.wait_for_completion(later.id)
-print(done.result or done.error)
+print(done.result if done.result is not None else done.error)
 ```
 ```typescript TypeScript
 const workspace = await client.workspaces.create({ name: "live-hn-data" });
@@ -3053,7 +3060,7 @@ Run events describe what the agent did, not the browser's HTTP traffic. To log r
 
 ## Find the browser
 
-Watch the run's events for `browser.ready` or `browser.reattached` and read `data.browser_session_id` (see [Events](/cloud/agent/observability#browser-events)). Or list a session's browsers with `GET /api/v4/browsers?agentSessionId=SESSION_ID`. Then get its CDP URL:
+Watch the run's events for `browser.ready` or `browser.reattached` and read `data.browser_session_id` (see [Events](/cloud/agent/observability#browser-events)). Or list a session's browsers with `GET /api/v4/browsers?agentSessionId=SESSION_ID`. The example below requires a full-access key. Restricted keys return a null `cdpUrl`; use a [connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead.
 
 ```bash
 BROWSER_SESSION_ID=browser_session_id_from_above
@@ -3219,7 +3226,7 @@ Three ways to log in with 1Password:
 2. In 1Password, **Developer > Service Accounts**: create one with **read access** to that vault ([guide](https://developer.1password.com/docs/service-accounts/get-started/)).
 3. Paste the token in [Settings > Secrets](https://cloud.browser-use.com/settings?tab=secrets) > **Connect 1Password**.
 
-Then pass `opVaultId` on a V4 run:
+To use `opVaultId`, your project needs exactly one active 1Password integration. Pass the vault ID on a V4 run:
 
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
@@ -3286,6 +3293,9 @@ In V4, a question written only in a non-Latin script gets `<item>_answer`; with 
 ### V2 tasks
 
 ```python
+from browser_use_sdk import AsyncBrowserUse
+
+client = AsyncBrowserUse()
 result = await client.run(
     "Log into Jira and create a ticket for the Q4 release",
     op_vault_id="your-vault-id",
@@ -4389,7 +4399,7 @@ Separate from Vault: a project wallet lets the Browser Use hosted agent pay with
 - Only runs started in the [Cloud app](https://cloud.browser-use.com) can spend: pick a wallet in the chat composer. A queued follow-up keeps it while it stays active; an interrupt drops it.
 - API runs cannot pay yet: a run created with an API key is not given the wallet.
 - Not available in the [EU region](/cloud/eu-deployment).
-- API keys need the [permission](/cloud/guides/permissions) `wallets:use` for runs that name a wallet.
+- The `wallets:use` permission alone does not enable payments for API runs.
 
 ## Send feedback
 
@@ -4984,7 +4994,7 @@ Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and
 ## Differences from the US region
 
 - Agents are V4 only. Legacy agent endpoints return an error and never fall back to the US.
-- OpenAI models and BU 4.0 Mini only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
+- BU 4.0 Mini and supported OpenAI models only. `gpt-6.2-sol` and `gpt-6.2-astra` are US-only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
 - Managed proxies default to Germany (`de`). Pick another country or `null`. When the agent changes its proxy mid-run, it can only pick EU member states.
 - No [proxy endpoint](/cloud/browser/proxy-endpoint), no browser response caching.
 - Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password and secret bindings, judge and hosted web search.
@@ -6722,7 +6732,7 @@ With your own model key (BYOK), your provider bills the tokens; Browser Use stil
 
 ## The dashboard works, but my API integration does not
 
-Check the API key's project, the model, profile, proxy settings and API version. A connected integration in the dashboard does not grant every API run access to it: pass the run-level bindings, for example [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
+Check the API key's project, the model, profile, proxy settings and API version. API-key runs cannot use dashboard-connected apps. For credentials, use run-level bindings such as [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
 
 ## Restricted API keys
 
@@ -6734,11 +6744,11 @@ The payment field may be inside a provider's iframe. For `domain_not_allowed`, a
 
 ## Does a new browser get a new IP or skip CAPTCHAs?
 
-No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). For a new IP in a running browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
+No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). Rotation requires a managed residential proxy. If you use a custom proxy or none, first switch to managed mode with `{"mode":"managed"}`. For a new IP in a managed browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
 
 ## How do I get a V4 judge verdict?
 
-Pass `judge: {}` when you create the run, then fetch the run until `judgement` is set; `waitForCompletion` can return before it lands. Example and model options: [Judge](/cloud/agent/structured-output#judge).
+EU projects reject `judge` with 422. Elsewhere, pass `judge: {}` when you create the run. After `waitForCompletion`, poll the run for a limited time (for example, 30 seconds). If `judgement` is still null, treat it as unavailable. Example and model options: [Judge](/cloud/agent/structured-output#judge).
 
 ## Playwright, Puppeteer or Selenium?
 
@@ -6930,7 +6940,7 @@ from browser_use_sdk.v4 import BrowserUse
 client = BrowserUse()
 run = client.runs.create("Find the top Hacker News story")
 run = client.runs.wait_for_completion(run.id)
-print(run.status.value, run.result or run.error)
+print(run.status.value, run.result if run.result is not None else run.error)
 ```
 ```typescript TypeScript
 // V2: (await new BrowserUse().run("...")).output
@@ -7093,7 +7103,7 @@ console.log(run.result?.output);  // final result after iteration
 | `session_settings` | `SessionSettings` | Proxy, profile, browser config. See [Browser settings](/cloud/browser/settings). |
 | `flash_mode` | `bool` | Faster but less careful navigation. |
 | `thinking` | `bool` | Enable legacy agent thinking behavior. This does not set model reasoning depth. |
-| `thinkingLevel` (REST) | `str` | Provider reasoning depth. REST only. See [Thinking levels (V2/V3)](/cloud/legacy/thinking-levels). |
+| `thinking_level` (Python), `thinkingLevel` (Node and REST) | `str` | Provider reasoning depth. See [Thinking levels (V2/V3)](/cloud/legacy/thinking-levels). |
 | `vision` | `bool \| str` | Enable screenshots for the agent. |
 | `highlight_elements` | `bool` | Highlight interactive elements on the page. |
 | `system_prompt_extension` | `str` | Append custom instructions to the system prompt. |
@@ -7138,7 +7148,8 @@ Aliases resolve first: `bu-mini` is `gemini-3-flash`, `bu-max` is `claude-sonnet
 | `gpt-5.2`, `gpt-5.4-mini`, `gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Yes | Yes | Yes | Yes |
 | `gpt-5-mini` | - | Yes | Yes | Yes |
 | `gemini-3-pro`, `gemini-3.1-pro` | - | Yes | - | Yes |
-| `glm-5.2` | Yes | - | - | Yes |
+| `grok-4.6` | - | Yes | Yes | Yes |
+| `glm-5.2`, `glm-5.3-flash` | Yes | - | - | Yes |
 | `minimax-m3` | - | - | - | - |
 
 Follow-up tasks on an existing V3 session:
@@ -7158,7 +7169,7 @@ V2 cannot configure GLM thinking and cannot turn on fixed-budget thinking for ol
 | `browser-use-llm`, `browser-use-2.0`, `gemini-2.5-flash`, `gemini-3-flash-preview`, `gemini-3.5-flash`, `gemini-flash-latest`, `gemini-flash-lite-latest` | Yes | Yes | Yes | Yes |
 | `gemini-2.5-pro` | - | Yes | Yes | Yes |
 | `gemini-3-pro-preview`, `gemini-3.1-pro-preview` | - | Yes | - | Yes |
-| `o3`, `o4-mini` | - | Yes | Yes | Yes |
+| `grok-4.6`, `o3`, `o4-mini` | - | Yes | Yes | Yes |
 | `gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` | Yes | Yes | Yes | Yes |
 | `claude-sonnet-5`, `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` | Yes | Yes | Yes | Yes |
 | `claude-sonnet-4-20250514`, `claude-sonnet-4-5-20250929`, `claude-opus-4-5-20251101` | Yes | - | - | - |
@@ -7451,7 +7462,11 @@ const key = process.env.BROWSER_USE_X402_PRIVATE_KEY! as `0x${string}`;
 const x402 = new x402Client();
 x402.register("eip155:8453", new ExactEvmScheme(privateKeyToAccount(key)));
 x402.registerPolicy((_version, requirements) =>
-  requirements.filter(({ amount }) => BigInt(amount) <= 1_000_000n),
+  requirements.filter((requirement) => {
+    const fields = requirement as { amount?: string; maxAmountRequired?: string };
+    const amount = fields.amount ?? fields.maxAmountRequired;
+    return amount != null && /^\d+$/.test(amount) && BigInt(amount) <= 1_000_000n;
+  }),
 );
 const client = new BrowserUse({ x402 });
 ```

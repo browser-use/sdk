@@ -60,7 +60,7 @@ With your own model key (BYOK), your provider bills the tokens; Browser Use stil
 
 ## The dashboard works, but my API integration does not
 
-Check the API key's project, the model, profile, proxy settings and API version. A connected integration in the dashboard does not grant every API run access to it: pass the run-level bindings, for example [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
+Check the API key's project, the model, profile, proxy settings and API version. API-key runs cannot use dashboard-connected apps. For credentials, use run-level bindings such as [1Password](/cloud/guides/1password) or [Secrets](/cloud/guides/secrets). A site can also challenge a fresh browser that it accepts when already logged in: reuse a [profile](/cloud/browser/sticky-identity).
 
 ## Restricted API keys
 
@@ -72,11 +72,11 @@ The payment field may be inside a provider's iframe. For `domain_not_allowed`, a
 
 ## Does a new browser get a new IP or skip CAPTCHAs?
 
-No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). For a new IP in a running browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
+No. A proxy country picks a location, not a city. A browser without a profile gets its own proxy session; browsers with the same profile and country share one, so they usually get the same exit IP (best effort). Rotation requires a managed residential proxy. If you use a custom proxy or none, first switch to managed mode with `{"mode":"managed"}`. For a new IP in a managed browser, send `{"rotate": true}` to [the proxy API](/cloud/browser/proxies#change-the-proxy-of-a-running-browser). Sites can still block or challenge; let the [CAPTCHA solver](/cloud/browser/captcha-handling) work first.
 
 ## How do I get a V4 judge verdict?
 
-Pass `judge: {}` when you create the run, then fetch the run until `judgement` is set; `waitForCompletion` can return before it lands. Example and model options: [Judge](/cloud/agent/structured-output#judge).
+EU projects reject `judge` with 422. Elsewhere, pass `judge: {}` when you create the run. After `waitForCompletion`, poll the run for a limited time (for example, 30 seconds). If `judgement` is still null, treat it as unavailable. Example and model options: [Judge](/cloud/agent/structured-output#judge).
 
 ## Playwright, Puppeteer or Selenium?
 

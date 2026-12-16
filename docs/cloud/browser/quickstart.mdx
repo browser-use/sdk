@@ -1,7 +1,7 @@
 ---
 title: Playwright and Puppeteer cloud browser over CDP
 sidebarTitle: "Playwright and Puppeteer"
-description: "Create a stealth cloud browser, connect Playwright or Puppeteer to its cdpUrl, and stop it when done. Lifetime, billing and Selenium notes."
+description: "Connect Playwright or Puppeteer to hosted Chrome over CDP. Capture screenshots on a server, reuse logins with persistent profiles and stop the browser to end billing."
 icon: "plug"
 ---
 
@@ -106,14 +106,15 @@ try {
 }
 ```
 ```bash curl
+unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
 browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us","timeout":10}')
-
-export BROWSER_SESSION_ID=$(echo "$browser" | jq -er .id)
-export BROWSER_USE_CDP_URL=$(echo "$browser" | jq -er .cdpUrl)
-echo "$browser" | jq -r .liveUrl   # open it to watch
+  -d '{"proxyCountryCode":"us","timeout":10}') &&
+  BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id // empty') &&
+  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') &&
+  export BROWSER_SESSION_ID BROWSER_USE_CDP_URL &&
+  printf '%s' "$browser" | jq -r .liveUrl
 ```
 </CodeGroup>
 
@@ -121,7 +122,7 @@ With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, for example Playwright
 
 ```bash
 curl --fail-with-body -sS -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
+  "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}'
