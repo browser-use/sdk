@@ -5607,7 +5607,10 @@ Good to know:
 If your program loses the answer of `POST /browsers`, it does not know whether
 a browser started. Send an `Idempotency-Key`: a repeat with the same key and
 the same body returns the first browser and starts no second one. If you
-stopped that browser in between, the repeat returns the stopped browser.
+stopped that browser in between, the repeat returns the stopped browser. This
+works for a restricted credential, and for an API key with no restriction in the
+US region. In the EU region, an API key with no restriction ignores the header,
+and none of the rules below apply to it.
 
 The SDKs send a new key with each `browsers.create()` call. To repeat a create
 safely after an error, pass your own key and use it again:
@@ -5625,7 +5628,7 @@ again = client.browsers.create(timeout=30, idempotency_key=key)
 print(first.id == again.id)  # True for a restricted key, and for an API key in the US
 
 client.browsers.stop(first.id)
-if again.id != first.id:  # an API key in the EU started a second browser
+if again.id != first.id:  # the key ignored the header and started a second browser
     client.browsers.stop(again.id)
 ```
 ```typescript TypeScript
@@ -5640,13 +5643,12 @@ const again = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
 console.log(first.id === again.id); // true for a restricted key, and for an API key in the US
 
 await client.browsers.stop(first.id);
-if (again.id !== first.id) await client.browsers.stop(again.id); // an API key in the EU started a second browser
+if (again.id !== first.id) await client.browsers.stop(again.id); // the key ignored the header and started a second browser
 ```
 
 - The same key with a different body answers `422`.
 - A repeat while the first create still runs answers `409` with the code `create_in_progress`. Repeat after a moment.
-- An API key with no restriction gets the same replay in the US region, for 24 hours after the first create. Only the same API key gets the first browser back: another API key of the project that sends the same `Idempotency-Key` gets `422`.
-- In the EU region, an API key with no restriction ignores the header and starts a new browser each time.
+- For a US API key with no restriction, the replay lasts 24 hours after the first create. Only the same API key gets the first browser back: another API key of the project that sends the same `Idempotency-Key` gets `422`.
 
 ## Live view
 
