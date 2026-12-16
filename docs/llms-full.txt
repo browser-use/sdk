@@ -3257,7 +3257,7 @@ Use [secrets](/cloud/guides/secrets) instead when you hold the credential yourse
 - The project is on a paid plan. The separate sign-in browser needs a paid plan.
 - The key reads run events with `runs:read` and makes the link with `runs:create`. A read-only key can see the event, but cannot make the link.
 
-If a run with the flag does not meet these, the agent still tries to ask for a sign-in. The request is refused, no event is sent, and the agent says that the sign-in to that site was not completed.
+If a run with the flag misses one of these, or the project is on the EU deployment or has zero data retention, the agent still tries to ask for a sign-in. The request is refused, no event is sent, and the agent says that the sign-in to that site was not completed.
 
 ## Step by step
 
@@ -3286,9 +3286,19 @@ The Python SDK passes `flags` through as an extra field. Other flags are ignored
 
 **2. Wait for a `login_request.created` event** in `GET /api/v4/runs/{id}/events` or the run stream. Its `data` has the request `id`, `domain`, `kind` (`login` or `code`) and `expiresAt`. It holds no link.
 
+A run can send more than one, for example a second one for a `code` request. Handle each:
+
 ```python
-event = client.runs.wait_for_event(run.id, "login_request.created", timeout=1800)
-request_id = event.data["id"]
+import time
+
+after = None
+while client.runs.status(run.id).status.value not in {"completed", "failed", "cancelled"}:
+    page = client.runs.events(run.id, after=after)
+    for event in page.events:
+        if event.type == "login_request.created":
+            send_sign_in_link(run.id, event.data["id"])  # your code: steps 3 and 4
+    after = page.next_after if page.next_after is not None else after
+    time.sleep(2)
 ```
 
 **3. Make the link.**
@@ -3316,7 +3326,7 @@ curl -X POST "https://api.browser-use.com/api/v4/runs/$RUN_ID/login-requests/$RE
 
 | Status | Meaning |
 | --- | --- |
-| `403` | The key lacks the `runs:create` permission, or sign-in links are not available for this run, for example on a zero data retention project. |
+| `403` | The key lacks the `runs:create` permission, or sign-in links are not available for this run. |
 | `404` | The request does not exist, is not a sign-in link request, or the run has ended. |
 | `409` | The request is no longer open, or the separate sign-in browser is no longer available. |
 | `502` | The call could not reach Browser Use's sign-in service. Try again. |
