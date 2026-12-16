@@ -18,4 +18,6 @@ After publishing, check the normal public URLs (without relying only on a previe
 
 For each docs change, ask Gemini for a visual critique of the current pages before editing and of the rendered Mintlify preview before signoff. Include desktop and phone screenshots with no private data. Check the first screen, navigation, diagram accuracy and setup friction. Record the findings and fixes, and run the copyable examples from a clean setup. A passing build is not visual review.
 
+If a required local service such as the Go credential stack is unavailable, name the unrun examples, the missing dependency and the checks actually performed in the PR. Do not report an integration pass for a fixture or a static check.
+
 Run `npx mint validate` and `npx mint broken-links` from this directory. Run `python3 scripts/check_webhook_example.py` from the repository root for the webhook verifier's production-signer fixtures and malformed-input checks.
