@@ -10,17 +10,17 @@ Sign-in links are in beta. They are not available on the
 [EU deployment](/cloud/eu-deployment) or for zero data retention projects.
 </Note>
 
-When the agent reaches a sign-in page, it can ask for a sign-in instead of a password. You get a run event, make a link, and send it to your user. The user types the username, password and one-time code on a Browser Use page. A separate browser of the same profile signs in with them, and the agent's browser gets the session. The agent never sees the values.
+When the agent reaches a sign-in page, it can ask for a sign-in instead of a password. You get a run event, make a link, and send it to your user. The user types the username and password on a Browser Use page, and a one-time code on a second link if the site asks for one. A separate browser of the same profile signs in with them, and the agent's browser gets the session. The agent never sees the values.
 
 Use [secrets](/cloud/guides/secrets) instead when you hold the credential yourself. Use sign-in links when only your user knows it.
 
 ## Requirements
 
 - The run sets `flags: ["login-requests"]`. A follow-up in the same session keeps the flag, and can add it.
-- The run browser uses a profile (`browserSettings.profileId`). The sign-in is saved to that profile.
+- The run browser uses a profile (`browserSettings.profileId`). The sign-in is saved to that profile, so use one profile per end user. If the site's session later expires, the next run asks for a sign-in again.
 - The run browser has no `customProxy` and is not an Agentic Autofill browser.
 - The project is on a paid plan. The separate sign-in browser needs a paid plan.
-- The key that makes the link has the `runs:create` permission. A read-only key can see the event, but cannot make the link.
+- The key reads run events with `runs:read` and makes the link with `runs:create`. A read-only key can see the event, but cannot make the link.
 
 If a run with the flag does not meet these, the agent still tries to ask for a sign-in. The request is refused, no event is sent, and the agent says that the sign-in to that site was not completed.
 
@@ -54,7 +54,7 @@ The Python SDK passes `flags` through as an extra field. Other flags are ignored
 **2. Wait for a `login_request.created` event** in `GET /api/v4/runs/{id}/events` or the run stream. Its `data` has the request `id`, `domain`, `kind` (`login` or `code`) and `expiresAt`. It holds no link.
 
 ```python
-event = client.runs.wait_for_event(run.id, "login_request.created")
+event = client.runs.wait_for_event(run.id, "login_request.created", timeout=1800)
 request_id = event.data["id"]
 ```
 
