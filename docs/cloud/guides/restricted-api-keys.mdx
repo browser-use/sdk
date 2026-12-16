@@ -224,10 +224,10 @@ key = str(uuid.uuid4())  # store it before the first try
 
 first = client.browsers.create(timeout=30, idempotency_key=key)
 again = client.browsers.create(timeout=30, idempotency_key=key)
-print(first.id == again.id)  # True for a restricted key
+print(first.id == again.id)  # True for a restricted key, and for an API key in the US
 
 client.browsers.stop(first.id)
-if again.id != first.id:  # an API key with no restriction started a second browser
+if again.id != first.id:  # an API key in the EU started a second browser
     client.browsers.stop(again.id)
 ```
 ```typescript TypeScript
@@ -239,16 +239,17 @@ const idempotencyKey = randomUUID(); // store it before the first try
 
 const first = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
 const again = await client.browsers.create({ timeout: 30 }, { idempotencyKey });
-console.log(first.id === again.id); // true for a restricted key
+console.log(first.id === again.id); // true for a restricted key, and for an API key in the US
 
 await client.browsers.stop(first.id);
-if (again.id !== first.id) await client.browsers.stop(again.id); // an API key with no restriction started a second browser
+if (again.id !== first.id) await client.browsers.stop(again.id); // an API key in the EU started a second browser
 ```
 </CodeGroup>
 
 - The same key with a different body answers `422`.
 - A repeat while the first create still runs answers `409` with the code `create_in_progress`. Repeat after a moment.
-- The header has an effect only for a restricted credential. An API key with no restriction starts a new browser each time.
+- An API key with no restriction gets the same replay in the US region, for 24 hours after the first create. Only the same API key gets the first browser back: another API key of the project that sends the same `Idempotency-Key` gets `422`.
+- In the EU region, an API key with no restriction ignores the header and starts a new browser each time.
 
 ## Live view
 
