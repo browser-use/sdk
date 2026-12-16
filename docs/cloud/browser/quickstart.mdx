@@ -106,15 +106,25 @@ try {
 }
 ```
 ```bash curl
-unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
-browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us","timeout":10}') &&
-  BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id // empty') &&
-  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') &&
-  export BROWSER_SESSION_ID BROWSER_USE_CDP_URL &&
+start_browser() {
+  local browser new_id new_url
+  if [ -n "${BROWSER_SESSION_ID:-}" ]; then
+    echo "Stop the previous browser first." >&2
+    return 1
+  fi
+  browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+    -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"proxyCountryCode":"us","timeout":10}') || return 1
+  new_id=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
+  new_url=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
+    echo "No direct CDP URL. Stop browser $new_id in the dashboard." >&2
+    return 1
+  }
+  export BROWSER_SESSION_ID="$new_id" BROWSER_USE_CDP_URL="$new_url"
   printf '%s' "$browser" | jq -r .liveUrl
+}
+start_browser
 ```
 </CodeGroup>
 
@@ -125,7 +135,7 @@ curl --fail-with-body -sS -X PATCH \
   "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
+  -d '{"action":"stop"}' && unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
 ```
 
 **Selenium** cannot attach to a remote WebSocket CDP URL. Use Playwright or Puppeteer.
