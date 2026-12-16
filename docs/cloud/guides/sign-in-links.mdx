@@ -1,0 +1,94 @@
+---
+title: "Sign-in links for user logins (Beta)"
+sidebarTitle: "Sign-in links"
+description: "Let your end user sign in to a site for a V4 agent run through a one-time link. The agent never sees the password."
+icon: "link"
+---
+
+<Note>
+Sign-in links are in beta. They are not available on the
+[EU deployment](/cloud/eu-deployment) or for zero data retention projects.
+</Note>
+
+When the agent reaches a sign-in page, it can ask for a sign-in instead of a password. You get a run event, make a link, and send it to your user. The user types the username, password and one-time code on a Browser Use page. A separate browser of the same profile signs in with them, and the agent's browser gets the session. The agent never sees the values.
+
+Use [secrets](/cloud/guides/secrets) instead when you hold the credential yourself. Use sign-in links when only your user knows it.
+
+## Requirements
+
+- The run sets `flags: ["login-requests"]`. A follow-up in the same session keeps the flag, and can add it.
+- The run browser uses a profile (`browserSettings.profileId`). The sign-in is saved to that profile.
+- The run browser has no `customProxy` and is not an Agentic Autofill browser.
+- The key that makes the link has the `runs:create` permission. A read-only key can see the event, but cannot make the link.
+
+If a run does not meet these, the agent does not ask for a sign-in link and continues without the sign-in.
+
+## Step by step
+
+**1. Start the run** with the flag and a profile.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+run = client.runs.create(
+    "Open https://portal.example.com and download my latest invoice",
+    browser_settings={"profileId": "YOUR_PROFILE_ID"},
+    flags=["login-requests"],
+)
+```
+```bash cURL
+curl -X POST https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Open https://portal.example.com and download my latest invoice",
+       "browserSettings": {"profileId": "YOUR_PROFILE_ID"},
+       "flags": ["login-requests"]}'
+```
+</CodeGroup>
+
+The Python SDK passes `flags` through as an extra field. Other flags are ignored for API keys.
+
+**2. Wait for a `login_request.created` event** in `GET /api/v4/runs/{id}/events` or the run stream. Its `data` has the request `id`, `domain`, `kind` (`login` or `code`) and `expiresAt`. It holds no link.
+
+```python
+event = client.runs.wait_for_event(run.id, "login_request.created")
+request_id = event.data["id"]
+```
+
+**3. Make the link.**
+
+```bash
+curl -X POST "https://api.browser-use.com/api/v4/runs/$RUN_ID/login-requests/$REQUEST_ID/link" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+# {"url": "https://.../login-request#...", "expiresAt": "..."}
+```
+
+**4. Send `url` to your user**, and only to them. Treat it like a password-reset link.
+
+**5. The user signs in.** A `login` request asks for the username and password. If the site then asks for a one-time code, the agent asks again with a `code` request: you get a new event, and you make and send a new link. If the site asks for approval in its phone app instead, the user approves there and the sign-in finishes. The user can also decline.
+
+**6. The run continues** signed in. If the request is declined, fails or expires, the agent says that the sign-in did not finish.
+
+## Limits
+
+- A request stays open for 10 minutes (`expiresAt`).
+- Each link works for one sign-in. Making a new link turns off the earlier one.
+- Up to 3 open requests per run.
+- The second browser is billed per started minute at the agent browser rate.
+
+## Errors
+
+| Status | Meaning |
+| --- | --- |
+| `403` | Sign-in links are not available for this run, for example on a zero data retention project. |
+| `404` | The request does not exist, is not a sign-in link request, or the run has ended. |
+| `409` | The request is no longer open, or the separate sign-in browser is no longer available. |
+| `503` | Try again shortly. |
+
+## In the dashboard chat
+
+In the [dashboard](https://cloud.browser-use.com) chat, the sign-in card works the same way when the run browser uses a profile. The values you type go to a separate browser the agent cannot reach.
+
+Problem with sign-in links? [Send feedback](/cloud/guides/feedback), no API key needed.
