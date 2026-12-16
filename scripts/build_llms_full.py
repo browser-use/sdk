@@ -99,6 +99,17 @@ def clean_body(body: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+SNIPPET_IMPORT = re.compile(r"""^import\s+(\w+)\s+from\s+['"](/snippets/[^'"]+)['"];?\s*$""", re.M)
+
+
+def inline_snippets(body: str) -> str:
+    """Replace <Name /> with the text of the snippet imported as Name, as Mintlify renders it."""
+    for name, src in SNIPPET_IMPORT.findall(body):
+        snippet = (DOCS / src.lstrip("/")).read_text().strip()
+        body = re.sub(rf"^\s*<{name}\s*/>\s*$", lambda _m: snippet, body, flags=re.M)
+    return body
+
+
 def build() -> str:
     config = json.loads((DOCS / "docs.json").read_text())
     seen: set[str] = set()
@@ -119,7 +130,7 @@ def build() -> str:
         parts = [f"# {title}", f"Source: {SITE}/{page}"]
         if meta.get("description"):
             parts.append(f"> {meta['description']}")
-        cleaned = clean_body(body)
+        cleaned = clean_body(inline_snippets(body))
         if cleaned:
             parts.append(cleaned)
         sections.append("\n\n".join(parts))
