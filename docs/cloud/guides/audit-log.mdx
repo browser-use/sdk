@@ -113,7 +113,7 @@ FROM=$(date -u -d "5 minutes ago" +%FT%TZ 2>/dev/null || date -u -v-5M +%FT%TZ) 
 count_reads() {
   cursor="" count=0
   while :; do
-    page=$(curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=api.request&from=$FROM&limit=1000&cursor=$cursor" \
+    page=$(curl -sS --fail-with-body "https://api.browser-use.com/api/v4/audit-events?type=api.request&from=$FROM&limit=1000${cursor:+&cursor=$cursor}" \
       -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY") || { echo "$page"; return 1; }
     count=$((count + $(echo "$page" | jq '[.items[] | select(.operation == "list_audit_events")] | length')))
     [ "$(echo "$page" | jq -r .hasMore)" = "true" ] || break
