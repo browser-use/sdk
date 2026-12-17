@@ -51,6 +51,7 @@ def frontmatter(text: str) -> tuple[dict[str, str], str]:
 def clean_body(body: str) -> str:
     out: list[str] = []
     in_code = False
+    indent = 0  # indent of the last prose line, which JSX nesting adds before a list
     open_tag: list[str] | None = None  # lines of a JSX tag that spans several lines
     for line in body.splitlines():
         if open_tag is not None:
@@ -84,8 +85,12 @@ def clean_body(body: str) -> str:
         line = INLINE_SELF_CLOSING.sub("", line)
         line = INLINE_TAG.sub("", line)
         line = line.replace("\\$", "$").rstrip()
-        # JSX children are indented; keep list nesting, drop the indent that would make prose a code block
-        if not re.match(r"^\s*([-*+]|\d+\.)\s", line):
+        # JSX children are indented; keep list nesting, drop the indent that would make prose or a list a code block
+        item = re.match(r"^(\s*)([-*+]|\d+\.)\s", line)
+        if item:
+            line = line[min(len(item.group(1)), indent):]
+        elif line:
+            indent = len(line) - len(line.lstrip())
             line = line.lstrip()
         out.append(line)
     text = "\n".join(out)
