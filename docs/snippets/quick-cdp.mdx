@@ -1,0 +1,64 @@
+For scripted navigation without a model, pick one client below. These examples require a full-access key. For restricted access use the [one-use ticket flow](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead. For EU use an EU key and change `baseUrl` or `base_url` to `https://api.eu.browser-use.com/api/v4`. Already have a CDP URL? Skip creation and let its owner stop the session.
+
+### Playwright or Puppeteer on Node.js
+
+Node 22.12+. Save as `main.mjs`. Run `npm install --save-exact browser-use-sdk@3.15.0 playwright-core@1.66.0 && node main.mjs`. For Puppeteer, replace `playwright-core@1.66.0` with `puppeteer-core@26.2.0` and run `node main.mjs puppeteer`. No browser download.
+
+```js
+import { BrowserUse } from "browser-use-sdk/v4";
+import assert from "node:assert/strict";
+
+const client = new BrowserUse({baseUrl: "https://api.browser-use.com/api/v4"});
+const session = await client.browsers.create({timeout: 5});
+try {
+  const url = session.cdpUrl;
+  if (!url) throw Error("Missing CDP URL");
+  const pup = process.argv[2] === "puppeteer";
+  const browser = pup
+    ? await (await import("puppeteer-core")).default.connect(
+        url.startsWith("http") ? {browserURL: url} : {browserWSEndpoint: url})
+    : await (await import("playwright-core")).chromium.connectOverCDP(url);
+  try {
+    const page = pup ? await browser.newPage() : await browser.contexts()[0].newPage();
+    await page.goto("https://example.com");
+    const title = await page.title();
+    assert.equal(title, "Example Domain");
+    console.log(title);
+  } finally {
+    if (pup) await browser.disconnect();
+    else await browser.close();
+  }
+} catch {
+  console.error("Browser check failed. Check connectivity and the expected title.");
+  process.exitCode = 1;
+} finally {
+  await client.browsers.stop(session.id);
+}
+```
+
+### Playwright on Python
+
+Save as `main.py`. Run `uv venv .venv && uv pip install --python .venv/bin/python browser-use-sdk==3.15.0 playwright==1.66.0 && .venv/bin/python main.py`.
+
+```python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+    session = client.browsers.create(timeout=5)
+    try:
+        if not session.cdp_url:
+            raise SystemExit("Missing CDP URL")
+        with sync_playwright() as pw:
+            browser = pw.chromium.connect_over_cdp(session.cdp_url)
+            page = browser.contexts[0].new_page()
+            page.goto("https://example.com")
+            title = page.title()
+            if title != "Example Domain":
+                raise SystemExit("Unexpected page title")
+            print(title)
+    except Exception:
+        raise SystemExit("Browser check failed. Check connectivity and the expected title.") from None
+    finally:
+        client.browsers.stop(session.id)
+```

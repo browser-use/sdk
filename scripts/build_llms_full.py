@@ -123,11 +123,16 @@ def build() -> str:
         parts = [f"# {title}", f"Source: {SITE}/{page}"]
         if meta.get("description"):
             parts.append(f"> {meta['description']}")
-        # Only this page has a separate digest. Do not drop agent-only material on other pages.
+        # Prefer the complete guide over its shorter agent view in llms-full.txt.
         if page == "cloud/guides/credentials":
             human, marker, digest = body.partition('<Visibility for="agents">')
             if not marker or set(re.findall(r"^## .+", human, re.M)) != set(re.findall(r"^## .+", digest, re.M)):
                 raise ValueError("Keep the credential digest and full guide headings in sync")
+            body = human
+        elif page in {"cloud/quickstart", "cloud/browser/quickstart", "cloud/agent/quickstart", "open-source/quickstart"}:
+            human, marker, digest = body.partition('<Visibility for="agents">')
+            if not marker or "<QuickAuth />" not in digest:
+                raise ValueError(f"Missing standalone recipe for {page}")
             body = human
         cleaned = clean_body(inline_snippets(body))
         if cleaned:
@@ -208,11 +213,11 @@ def build_index() -> str:
         "",
         config["description"],
         "",
-        "[Python library](/open-source/quickstart.md): install only `browser-use`. "
+        "[Python library](/open-source/quickstart.md): `browser-use==1.0.6` alone. "
         "`from browser_use import Agent, Browser`. `Agent(task, browser=Browser(live_view=False)).run_sync()` "
-        "starts hosted Chrome, hides its control URL and stops it when the run ends. "
-        "[Keep it open](/open-source/browsers.md) only with `keep_alive=True`.",
-        "[Manual CDP sessions](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. "
+        "starts hosted Chrome (US), hides the control URL and stops it on exit. "
+        "That guide includes install, verification and cleanup. "
+        "[Manual CDP](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. "
         "[Hosted Agent API](/cloud/agent/quickstart.md): POST /runs.",
         "",
         "US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. "
