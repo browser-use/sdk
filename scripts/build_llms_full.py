@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""Build docs/llms-full.txt: every navigable docs page in one Markdown file, in docs.json order.
+"""Generate the route index and full guides from docs.json, public pages and OpenAPI.
 
-Mintlify stopped serving its managed /llms-full.txt for this site (404 on Dec 8 2026, while every
-page still advertises it in its Link header). A root llms-full.txt in the repo overrides the managed
-one, so this script writes it from the same sources Mintlify uses: docs.json navigation order (Cloud
-first), each page's title, description and body. CI runs it with --check so the file can never go
-stale: a docs change that is not regenerated fails the pull request.
-
-    python3 scripts/build_llms_full.py          # write docs/llms-full.txt
-    python3 scripts/build_llms_full.py --check  # exit 1 if docs/llms-full.txt is out of date
+Run python3 scripts/build_llms_full.py to refresh both files, or add --check in CI.
 """
 
 from __future__ import annotations
@@ -130,6 +123,12 @@ def build() -> str:
         parts = [f"# {title}", f"Source: {SITE}/{page}"]
         if meta.get("description"):
             parts.append(f"> {meta['description']}")
+        # Only this page has a separate digest. Do not drop agent-only material on other pages.
+        if page == "cloud/guides/credentials":
+            human, marker, digest = body.partition('<Visibility for="agents">')
+            if not marker or set(re.findall(r"^## .+", human, re.M)) != set(re.findall(r"^## .+", digest, re.M)):
+                raise ValueError("Keep the credential digest and full guide headings in sync")
+            body = human
         cleaned = clean_body(inline_snippets(body))
         if cleaned:
             parts.append(cleaned)
@@ -142,7 +141,7 @@ def build() -> str:
             "# Browser Use",
             f"> {config['description']}",
             f"> ## Agent Instructions\n{instructions}" if instructions else "",
-            f"Every page of {SITE} in navigation order, Cloud first. Index with one line per page: {SITE}/llms.txt. "
+            f"Every page of {SITE} in navigation order, Cloud first. Page index: {SITE}/llms.txt. "
             f"Any page as Markdown: add .md to its URL. API reference pages are generated from the OpenAPI specs linked in llms.txt.",
         ]
         if part
@@ -150,17 +149,133 @@ def build() -> str:
     return head + "\n\n" + "\n\n---\n\n".join(sections) + "\n"
 
 
+INDEX = DOCS / "llms.txt"
+
+# The sidebar supplies labels by default. Expand short labels that lose their parent context here.
+TOPICS = {
+    "cloud/quickstart": "Cloud quickstart",
+    "cloud/browser/quickstart": "CDP with Browser Use, Playwright, Puppeteer",
+    "cloud/browser/sticky-identity": "Profiles, login reuse, fingerprint and IP",
+    "cloud/browser/live-preview": "Live view and video recording",
+    "cloud/browser/settings": "Timeout, screen, proxy, recording",
+    "cloud/browser/proxies": "Residential proxies, rotation and BYO",
+    "cloud/guides/secure-tokens": "Secure tokens",
+    "cloud/guides/secure-tokens-quickstart": "Secure token login",
+    "cloud/guides/secure-tokens-reference": "Secure token reference",
+    "cloud/agent/quickstart": "Hosted Agent API runs",
+    "cloud/agent/observability": "Run events and tracing",
+    "cloud/guides/credentials": "API keys & OAuth, create, test, rotate, revoke, errors",
+    "cloud/guides/credential-security": "Production credentials",
+    "cloud/guides/billing": "Pricing, credits and spend limits",
+    "cloud/guides/permissions": "Permissions, ready sets and scopes",
+    "cloud/guides/oauth-client-credentials": "OAuth client credentials, JWT, access tokens",
+    "cloud/guides/secrets": "Website logins and secrets",
+    "cloud/recording-storage": "Recordings in your S3 bucket",
+    "cloud/tutorials/integrations/evervault": "Evervault card tokens",
+    "cloud/api-v4-overview": "REST v4",
+    "cloud/api-reference": "Legacy v3",
+    "cloud/api-v2-overview": "Legacy v2",
+    "open-source/quickstart": "Browser Use Python library quickstart",
+    "open-source/output": "Structured output",
+}
+
+
+def schema_groups(node: object):
+    if isinstance(node, dict):
+        if isinstance(node.get("openapi"), dict) and "directory" in node["openapi"]:
+            yield node["openapi"]
+        for value in node.values():
+            yield from schema_groups(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from schema_groups(value)
+
+
+def slug(text: str) -> str:
+    return re.sub("[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def build_index() -> str:
+    config = json.loads((DOCS / "docs.json").read_text())
+    nav = config["navigation"]
+    lines = [
+        "# Browser Use",
+        "",
+        f"> Resolve paths against {SITE}. Read only the relevant Markdown. "
+        f"[Full guides](/llms-full.txt). Use v4 for new Cloud code.",
+        "",
+        "## Start here",
+        "",
+        config["description"],
+        "",
+        "Python browser-use runs your agent. Browser() manages a hosted browser automatically. "
+        "For direct control, POST /browsers and connect to cdpUrl via CDP. "
+        "Hosted Agent API runs tasks for you via POST /runs.",
+        "",
+        "US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. "
+        "Same project and billing, separate keys and workload data. "
+        "Create a key in [US](https://cloud.browser-use.com/settings?tab=api-keys&new=1) or "
+        "[EU](https://cloud.eu.browser-use.com/settings?tab=api-keys&new=1). "
+        "Copy once to a secret manager as BROWSER_USE_API_KEY. Never print or commit it. "
+        "Test with GET /browsers (browsers:list, free, starts nothing). "
+        "200 valid, 401 check key/region/expiry/revocation, 403 check permission or IP policy.",
+        "",
+        *config["markdown"]["instructions"],
+    ]
+    seen: set[str] = set()
+
+    def link(label: str, path: str) -> None:
+        if path in seen:
+            raise ValueError(f"Duplicate index route {path}")
+        seen.add(path)
+        lines.append(f"- [{label}](/{path})")
+
+    section = None
+    for page in dict.fromkeys(nav_pages(nav, [])):
+        path = DOCS / f"{page}.mdx"
+        if not path.exists():
+            path = DOCS / f"{page}.md"
+        meta, _ = frontmatter(path.read_text())
+        if meta.get("noindex") == "true" or meta.get("hidden") == "true":
+            continue
+        group = "Open source" if page.startswith("open-source/") else (
+            "Legacy APIs" if page in ("cloud/api-reference", "cloud/api-v2-overview") else "Cloud"
+        )
+        if group != section:
+            lines.extend(["", f"## {group}", ""])
+            section = group
+        link(TOPICS.get(page) or meta.get("sidebarTitle") or meta["title"], page + ".md")
+
+    for group in schema_groups(nav):
+        source = group["source"]
+        version = Path(source).stem
+        lines.extend(["", f"## REST {version}" + (" (legacy)" if version != "v4" else ""), ""])
+        link("OpenAPI", source)
+        alias = "openapi/" + Path(source).name
+        if (DOCS / alias).is_file():
+            link("Spec mirror", alias)
+        spec = json.loads((DOCS / source).read_text())
+        for ops in spec["paths"].values():
+            for method, op in ops.items():
+                if method not in ("get", "post", "put", "patch", "delete", "options", "head", "trace"):
+                    continue
+                page = f"{group['directory']}/{slug(op['tags'][0])}/{slug(op['summary'])}.md"
+                link(op["summary"], page)
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
-    text = build()
-    if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_text() != text:
-            print("docs/llms-full.txt is out of date: run python3 scripts/build_llms_full.py and commit it", file=sys.stderr)
-            return 1
-        print(f"docs/llms-full.txt is current ({len(text):,} characters)")
-        return 0
-    OUT.write_text(text)
-    print(f"wrote docs/llms-full.txt ({len(text):,} characters)")
-    return 0
+    result = 0
+    for path, text in [(INDEX, build_index()), (OUT, build())]:
+        if "--check" in sys.argv:
+            if not path.exists() or path.read_text() != text:
+                print(f"Regenerate docs/{path.name} with python3 scripts/build_llms_full.py", file=sys.stderr)
+                result = 1
+                continue
+        else:
+            path.write_text(text)
+        print(f"docs/{path.name} ({len(text):,} characters)")
+    return result
 
 
 if __name__ == "__main__":

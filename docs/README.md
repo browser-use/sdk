@@ -4,9 +4,11 @@ The public site is built from this directory on `main`.
 
 ## AI exports
 
-Mintlify generates `/llms.txt` from the documentation and navigation. Site-wide AI guidance lives in `markdown.instructions` in `docs.json`. Put detailed guidance in navigable MDX pages so it appears in both human docs and AI exports.
+Generate both exports after editing navigation, pages or OpenAPI specs. Run `python3 scripts/build_llms_full.py` from the repository root and commit both outputs. CI checks for drift with `--check`.
 
-`/llms-full.txt` is checked in: Mintlify's managed copy returned 404 on Dec 8 2026 (root and `.well-known`) while every page still advertised it in its `Link` header. `scripts/build_llms_full.py` writes `docs/llms-full.txt` from `docs.json` navigation order (Cloud first) and each page's title, description and body. CI (`docs-llms-full`) runs it with `--check`, so a docs change that is not regenerated fails the pull request. After changing any page or `docs.json`, run `python3 scripts/build_llms_full.py` from the repository root and commit the result.
+- `/llms.txt` maps public guides and every operation to Markdown using site-relative paths. Keep labels short and unambiguous in context. New pages inherit their sidebar title or page title. Use `TOPICS` for exceptions. When a tag or summary changes, verify the generated slug against Mintlify.
+- `/llms-full.txt` keeps the complete guides in navigation order, Cloud first, including the full human credential reference. The individual credentials Markdown uses a condensed `Visibility` block. Keep its headings, links, examples and constraints in sync with the full version.
+- Mintlify adds `markdown.instructions` from `docs.json` to every Markdown response. Put detailed instructions in the guides to keep repeat reads small.
 
 Do not restore `/cloud/llms*.txt` or `/open-source/llms*.txt` as static files. This site uses Mintlify Pro, while static `.txt` asset publishing requires Enterprise. Preview assets can work even though production retains a legacy asset. Page redirects also bypass these static routes. Old scoped URLs still serving historical files require Mintlify-side cleanup; neither a normal deploy nor the manual rebuild on September 9 refreshed them. The supported managed exports avoid this limitation without a plan change.
 
