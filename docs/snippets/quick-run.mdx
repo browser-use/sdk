@@ -1,6 +1,7 @@
-For a hosted agent, send a task to [POST /runs](/cloud/api-v4/runs/create-run). No CDP or local browser. Save as `main.py` and run `uv venv .venv && uv pip install --python .venv/bin/python browser-use-sdk==3.15.0 && .venv/bin/python main.py`. For EU use `https://api.eu.browser-use.com/api/v4`.
+For a hosted agent, send a task to [POST /runs](/cloud/api-v4/runs/create-run). No CDP or local browser. Save as `main.py` and run `uv venv .venv && uv pip install --python .venv/bin/python browser-use-sdk==3.15.0 && .venv/bin/python main.py`. For EU use an EU key and set `base_url="https://api.eu.browser-use.com/api/v4"`.
 
 ```python
+from contextlib import suppress
 from browser_use_sdk.v4 import BrowserUse
 
 with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
@@ -8,11 +9,12 @@ with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
     try:
         result = client.runs.wait_for_completion(run.id, timeout=120)
     except BaseException:
-        client.runs.cancel(run.id)
+        with suppress(Exception):
+            client.runs.cancel(run.id)
         raise
     if result.status.value != "completed" or str(result.result).strip() != "Example Domain":
         raise SystemExit("Unexpected result or failed run")
     print(result.result)
 ```
 
-Wait for a terminal result. If polling fails, check the existing run before resubmitting. The [session](/cloud/agent/sessions) keeps its browser about two minutes after the last run and bills during that interval. Reuse `session_id=run.session_id` for follow-ups. Inspect cost with `client.sessions.cost(run.session_id)` inside the client context.
+Interrupted or failed polling attempts cancellation. Check the existing run before resubmitting. The [session](/cloud/agent/sessions) keeps its browser about two minutes after the last run and bills during that interval. Free and zero data retention projects always use 120 seconds. Reuse `session_id=run.session_id` for follow-ups. Inspect cost with `client.sessions.cost(run.session_id)` inside the client context.

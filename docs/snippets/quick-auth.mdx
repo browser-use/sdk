@@ -3,10 +3,15 @@ This page is self-contained. Skip the index and extra setup. Reuse configured pr
 Only for a new setup, load a matching [US](https://cloud.browser-use.com/settings?tab=api-keys&new=1) or [EU](https://cloud.eu.browser-use.com/settings?tab=api-keys&new=1) key from a secret manager into `BROWSER_USE_API_KEY`. Check it once with a free `GET /browsers` (`browsers:list`). Print only the status. Keep keys, CDP and live URLs private.
 
 ```bash
-# US. For EU use https://api.eu.browser-use.com/api/v4/browsers
+# Set BROWSER_USE_REGION=eu for an EU key. Defaults to US.
+case "${BROWSER_USE_REGION:-us}" in
+  us) url=https://api.browser-use.com/api/v4/browsers ;;
+  eu) url=https://api.eu.browser-use.com/api/v4/browsers ;;
+  *) exit 2 ;;
+esac
 : "${BROWSER_USE_API_KEY:?missing key}"
 printf 'X-Browser-Use-API-Key: %s\n' "$BROWSER_USE_API_KEY" |
-  curl -sS -H @- -o /dev/null -w '%{http_code}\n' https://api.browser-use.com/api/v4/browsers
+  curl -sS -H @- -o /dev/null -w '%{http_code}\n' "$url"
 ```
 
 200 ready. 401 check key and region. 403 check [scopes and IP rules](/cloud/guides/credentials#new-answer-codes).

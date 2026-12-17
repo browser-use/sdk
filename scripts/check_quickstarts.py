@@ -15,13 +15,18 @@ def recipes(page: str) -> str:
     endpoints = {urlsplit(url).hostname for url in re.findall(r"https://[\w.-]+/api/v4/browsers", agents)}
     assert endpoints == {"api.browser-use.com", "api.eu.browser-use.com"}, page
     assert "<Quick" not in agents, page
-    for kind, code in re.findall(r"^```(\w+)\n(.*?)\n```", agents, re.M | re.S):
+    blocks = re.findall(r"^```([^\n]*)\n(.*?)\n```$", agents, re.M | re.S)
+    assert blocks and len(blocks) * 2 == agents.count("```"), page
+    for info, code in blocks:
+        kind = info.split()[0] if info.strip() else ""
         if kind == "python":
             compile(code, page, "exec")
         elif kind == "js":
             subprocess.run(["node", "--input-type=module", "--check"], input=code, text=True, check=True)
         elif kind == "bash":
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+        else:
+            raise ValueError(f"{page}: no syntax check for {info!r}")
     return agents
 
 
@@ -30,7 +35,7 @@ cloud = recipes("cloud")
 browser = recipes("cloud/browser")
 agent = recipes("cloud/agent")
 for page in (library, cloud, browser):
-    first = page.split("```python\n", 1)[1].split("```", 1)[0]
+    first = re.findall(r"^```python[^\n]*\n(.*?)\n```$", page, re.M | re.S)[0]
     assert "from browser_use import Agent, Browser" in first and "browser_use_sdk" not in first
     assert "live_view=False" in first and "cloud_timeout=5" in first
     assert "is_done()" in first and 'title != "Example Domain"' in first
