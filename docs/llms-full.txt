@@ -10,23 +10,34 @@
 
 Every page of https://docs.browser-use.com in navigation order, Cloud first. Index with one line per page: https://docs.browser-use.com/llms.txt. Any page as Markdown: add .md to its URL. API reference pages are generated from the OpenAPI specs linked in llms.txt.
 
-# Run Chrome in the cloud
+# Quick start
 
 Source: https://docs.browser-use.com/cloud/quickstart
 
-> Browser Use hosts Chrome for your code or AI agent. Use it when you need a real browser on a server without installing or managing Chrome.
+> Stealth browser infrastructure for AI agents. Launch a cloud browser or run a hosted agent.
 
-**Use your own code** with Playwright below, [give an agent a task](/cloud/agent/quickstart), or [run the CLI locally](/open-source/browser-use-cli).
+**Browser Infrastructure**
+Launch a cloud browser and connect to it from your code.
+**Browser Use Agents**
+Give an agent a task and get the result.
 
-This example opens `example.com`, prints `Example Domain`, saves `page.png` and prints `stopped` after cleanup.
+Browser Use scored 97.6% on
+[Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026),
+and ranked #1 on the public [BrowserArena](https://www.browserarena.ai/stealth) and
+[ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites)
+stealth leaderboards.
 
-**Hand off to a coding agent:** share this URL or select **Copy page**. Give it your target URL, not your API key.
+Both paths use API V4. With Browser Infrastructure, your code controls Chrome
+over CDP. With Browser Use Agents, you send a task and get the result. To run
+locally, use the [open-source library](/open-source/quickstart) or the [CLI](/open-source/browser-use-cli).
 
-## Implementation
+Create a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and set `BROWSER_USE_API_KEY` in your environment. Keep your key and CDP URL out of code, logs and chat.
 
-Cloud API v4 · `browser-use-sdk` 3.15.0. Supply a [full-access key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) through `BROWSER_USE_API_KEY`. Keep the key and CDP URL out of source and logs.
+**Let a coding agent run the example**
 
-Run one block in an empty directory (Bash or Zsh). Replace `https://example.com` with the target URL. Each capture overwrites `page.png`.
+Share [this page as Markdown](https://docs.browser-use.com/cloud/quickstart.md) and the target URL. Supply the key through the environment.
+
+Run one block in an empty directory with Bash or Zsh. It opens `https://example.com`, prints the title, saves `page.png` and stops the browser. Replace the URL in the last command to capture another page. Each run overwrites `page.png`.
 
 ```bash Python 3.10+
 (
@@ -43,6 +54,8 @@ url = sys.argv[1]
 with BrowserUse() as client:
     session = client.browsers.create(timeout=10)
     try:
+        if not session.cdp_url:
+            raise RuntimeError("Missing CDP URL")
         with sync_playwright() as pw:
             browser = pw.chromium.connect_over_cdp(session.cdp_url)
             page = browser.contexts[0].new_page()
@@ -72,7 +85,8 @@ if (!url) throw new Error("Expected a URL");
 const client = new BrowserUse();
 const session = await client.browsers.create({ timeout: 10 });
 try {
-  const browser = await chromium.connectOverCDP(session.cdpUrl!);
+  if (!session.cdpUrl) throw new Error("Missing CDP URL");
+  const browser = await chromium.connectOverCDP(session.cdpUrl);
   const page = await browser.contexts()[0].newPage();
   await page.goto(url);
   console.log(await page.title());
@@ -87,22 +101,136 @@ npx tsx index.ts https://example.com
 )
 ```
 
-**Success:** exit code 0, a new `page.png` and these final lines for `https://example.com`:
+For `example.com`, check for exit code 0, a new `page.png` and these final lines.
 
 ```text
 Example Domain
 stopped
 ```
 
-## Cleanup and errors
+## Check your key (no install)
 
-Billing continues until the cloud browser stops. Closing Playwright alone does not stop it. `finally` requests a stop even after a connection or navigation error, so `stopped` alone does not mean the capture succeeded. If the process dies or stop fails, check the [dashboard](https://cloud.browser-use.com) and stop the browser by ID. `timeout=10` limits this session to 10 minutes, not a fixed price. See [pricing](/cloud/pricing).
+This request starts a billable browser with a five-minute timeout. Open its
+`liveUrl` privately to watch it. Keep the response out of shared logs.
 
-A missing environment variable fails before creation. On `401`, replace the invalid key. A restricted key needs a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of the direct CDP URL. On a connection error, confirm cleanup before creating another browser.
+```bash
+curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"timeout": 5}'
+```
 
-## Related guides
+To stop it early, put the returned `id` in place of `BROWSER_ID`:
 
-[Browser lifecycle and curl](/cloud/browser/quickstart) · [Reuse a login](/cloud/browser/sticky-identity) · [Live preview](/cloud/browser/live-preview) · [Open-source quickstart](/open-source/quickstart)
+```bash
+curl --fail-with-body -sS -X PATCH https://api.browser-use.com/api/v4/browsers/BROWSER_ID \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}'
+```
+
+A `401` means the key is wrong or not exported in this shell.
+
+## Install the SDK
+
+Use Python 3.10 or newer for the Python SDK. Skip installation if you use curl.
+
+```bash Python
+python3 -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
+```
+```bash TypeScript
+npm install browser-use-sdk@3.15.0 playwright-core@1.66.0
+```
+
+## Run Browser Use Agents
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+with BrowserUse() as client:
+    run = client.runs.create("Find the top Hacker News story")
+    result = client.runs.wait_for_completion(run.id)
+    print(result.result)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const run = await client.runs.create({
+  task: "Find the top Hacker News story",
+});
+const result = await client.runs.waitForCompletion(run.id);
+console.log(result.result);
+```
+```bash curl
+curl --fail-with-body -sS https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task":"Find the top Hacker News story"}'
+```
+
+The SDKs wait for the answer. With curl, use the returned run ID to [check the result](/cloud/agent/quickstart). These examples use your project's [default model](/cloud/agent/models).
+
+## Use Browser Infrastructure
+
+These examples connect to the managed browser's existing context and stop it
+in `finally`, including when connecting or navigating fails.
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse() as client:
+    session = client.browsers.create(proxy_country_code="us")
+    try:
+        if not session.cdp_url:
+            raise RuntimeError("The browser did not return a CDP URL")
+        with sync_playwright() as p:
+            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            context = browser.contexts[0]
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto("https://example.com")
+            print(page.title())
+    finally:
+        client.browsers.stop(session.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+import { chromium } from "playwright-core";
+
+const client = new BrowserUse();
+const session = await client.browsers.create({ proxyCountryCode: "us" });
+try {
+  if (!session.cdpUrl) throw new Error("The browser did not return a CDP URL");
+  const browser = await chromium.connectOverCDP(session.cdpUrl);
+  try {
+    const context = browser.contexts()[0];
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.goto("https://example.com");
+    console.log(await page.title());
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await client.browsers.stop(session.id);
+}
+```
+
+Disconnecting CDP does not stop the managed browser. Use
+`client.browsers.stop(session.id)` as above, or call
+`PATCH /api/v4/browsers/{id}` with `{"action":"stop"}`.
+
+For curl and additional connection options, follow the
+[Browser Infrastructure quickstart](/cloud/browser/quickstart#launch-and-connect).
+
+If a script exits before cleanup or the stop request fails, stop the browser in the [dashboard](https://cloud.browser-use.com) before retrying. Billing continues until it stops. A restricted key requires a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser).
+
+## Send feedback
+
+[Report an integration issue](/cloud/guides/feedback) with the SDK version and the step that failed. Leave out keys, private URLs and customer data.
+
+**Copy for an LLM**
+Give your coding agent the compact API V4 context.
 
 ---
 
