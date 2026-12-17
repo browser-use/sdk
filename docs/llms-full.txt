@@ -323,7 +323,7 @@ accepts it from its direct parent page, and `readOnly` must be a boolean. The
 `readOnly` URL parameter is the starting value.
 
 ```javascript
-iframe.contentWindow.postMessage({ type: "browser-use:read-only", readOnly: true }, "*");
+iframe.contentWindow.postMessage({ type: "browser-use:read-only", readOnly: true }, new URL(liveUrl).origin);
 ```
 
 **Show the connection state.** The viewer posts
@@ -335,7 +335,7 @@ listening, so send `browser-use:read-only` after it.
 
 ```javascript
 window.addEventListener("message", (event) => {
-  if (event.source !== iframe.contentWindow) return;
+  if (event.origin !== new URL(liveUrl).origin || event.source !== iframe.contentWindow) return;
   if (event.data?.type === "browser-use:connection") {
     showStatus(event.data.status);
   }
