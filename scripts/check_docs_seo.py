@@ -31,7 +31,7 @@ class Audit:
 
 
 def words(text):
-    return re.findall(r"\w+", text.casefold().replace("quick start", "quickstart"))
+    return re.findall(r"\w+", re.sub(r"\bquick[\s-]+start\b", "quickstart", text.casefold()))
 
 
 def duplicates(audit, pages):

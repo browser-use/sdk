@@ -32,7 +32,7 @@ class DocsSEO(unittest.TestCase):
         audit = Audit()
         body = " ".join(f"word{i}" for i in range(60))
         a = dict(title="Quick start", description="Start a browser", body=body)
-        duplicates(audit, {"/a": a, "/b": dict(a, title="Quickstart"), "/c": dict(a, body=body + " more")})
+        duplicates(audit, {"/a": a, "/b": dict(a, title="Quickstart"), "/c": dict(a, title="Quick-start", body=body + " more")})
         self.assertEqual(audit.errors, [])
         self.assertEqual(audit.counts["identical guide pairs"], 1)
         self.assertEqual(audit.counts["similar guide pairs"], 2)
@@ -49,18 +49,25 @@ class DocsSEO(unittest.TestCase):
         html = f'<title>Guide</title><link rel="canonical" href="{SITE}/guide">'
         fixture = {
             "/robots.txt": (200, {}, f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml"),
-            "/sitemap.xml": (200, {}, f"<urlset><url><loc>{SITE}/guide</loc></url></urlset>"),
+            "/sitemap.xml": (200, {}, f"<urlset><url><loc>{SITE}/guide</loc></url><url><loc>{SITE}/api/get</loc></url></urlset>"),
             "/guide": (200, {"Content-Type": "text/html"}, html),
             "/legacy": (200, {"Content-Type": "text/html"}, '<meta name="robots" content="noindex">'),
             "/guide.md": (200, {"Content-Type": "text/markdown", "X-Robots-Tag": "noindex"}, "# Guide"),
             "/old": (308, {"Location": "/guide"}, ""),
+            "/x/docs-route-check": (301, {"Location": "/guide"}, ""),
+            "/api": (307, {"Location": "/api/get"}, ""),
+            "/api/get": (200, {"Content-Type": "text/html"}, html.replace("/guide", "/api/get")),
+            "/api/get.md": (200, {"Content-Type": "text/markdown", "X-Robots-Tag": "noindex"}, "# Get"),
         }
 
         def run(overrides):
             audit = Audit()
             data = fixture | overrides
-            live(audit, {"/guide"}, {"/guide"}, {}, {"/old": "/guide"}, {"/legacy"}, set(),
-                 lambda p: (p, *data[p]))
+            pages = {"/guide", "/api/get"}
+            live(audit, pages, pages, {}, {"/old": "/guide", "/x/*": "/guide"},
+                 {"/legacy"}, {"/api"}, lambda p: (p, *data[p]))
+            self.assertEqual(audit.counts["redirect checks"], 2)
+            self.assertEqual(audit.counts["API directories"], 1)
             return audit.errors
 
         self.assertEqual(run({}), [])
@@ -73,6 +80,9 @@ class DocsSEO(unittest.TestCase):
             ("/guide.md", (200, {"Content-Type": "text/html", "X-Robots-Tag": "noindex"}, html)),
             ("/guide.md", (503, {}, "")),
             ("/legacy", (200, {"Content-Type": "text/html"}, html)),
+            ("/x/docs-route-check", (302, {"Location": "/guide"}, "")),
+            ("/api", (307, {"Location": "/guide"}, "")),
+            ("/api", (307, {"Location": "/api/missing"}, "")),
             ("/old", (308, {"Location": "/wrong"}, "")),
             ("/robots.txt", (200, {}, f"User-agent: *\nDisallow: /\nSitemap: {SITE}/sitemap.xml")),
         ]:
