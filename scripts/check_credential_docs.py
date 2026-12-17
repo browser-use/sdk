@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["credentials", "api-keys", "restricted-api-keys", "oauth-client-credentials", "permissions", "audit-log"]
+PAGES = ["credentials", "restricted-api-keys", "oauth-client-credentials", "permissions", "audit-log"]
 RUNNERS = {"python": "example.py", "typescript": "example.mts", "bash": "example.sh"}
 PERMISSION = re.compile(r"`([a-z-]+:[a-z-]+)`")
 # An example with one of these texts needs a part that the local stack does not have, so it is listed and not run.
@@ -40,9 +40,12 @@ def examples() -> list[tuple[str, int, str, str]]:
 
 
 def localize(language: str, code: str, env: dict[str, str]) -> str:
-    """Point an example at the local stack: the 2 production origins, and the default API URL and issuer of the SDK clients."""
+    """Point an example at the local stack: the production origins, and the default API URL and issuer of the SDK clients."""
     api_origin = env["apiBaseUrl"].removesuffix("/api/v4")
-    code = code.replace("https://api.browser-use.com", api_origin).replace("https://auth.browser-use.com", env["issuer"])
+    for origin in ("https://api.browser-use.com", "https://api.eu.browser-use.com"):
+        code = code.replace(origin, api_origin)
+    for origin in ("https://auth.browser-use.com", "https://auth.eu.browser-use.com"):
+        code = code.replace(origin, env["issuer"])
     if language == "python":
         if "base_url" not in code:
             code = code.replace("BrowserUse(", f'BrowserUse(base_url="{env["apiBaseUrl"]}", ')
