@@ -1,6 +1,6 @@
 """FIG 1.0 browser-cdp, paper-technical style.
 
-Run: python3 -I scripts/diagrams/browser-cdp.py   (writes docs/cloud/images/browser-cdp-{light,dark}[-mobile].svg)
+Run: python3 -I scripts/diagrams/browser-cdp.py   (writes docs/cloud/images/browser-cdp-{light,dark}[-mobile]-v2.svg)
 
 Projection: oblique. Readable faces stay upright (real <text>), depth recedes up-right at 30 deg.
 """
@@ -366,7 +366,7 @@ def build(theme):
     assert ly + 20 <= H
 
     story(d, t)
-    d.save(f"browser-cdp-{theme}")
+    d.save(f"browser-cdp-{theme}-v2")
 
 
 # ---------------------------------------------------------------- mobile (360, drawn 1:1)
@@ -438,7 +438,7 @@ def build_mobile(theme):
     d.text(24, ly, "Cloud browser", 12.5, ink, 600)
 
     story(d, t)
-    d.save(f"browser-cdp-{theme}-mobile")
+    d.save(f"browser-cdp-{theme}-mobile-v2")
 
 
 if __name__ == "__main__":

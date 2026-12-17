@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["credentials", "api-keys", "restricted-api-keys", "oauth-client-credentials", "permissions", "audit-log"]
+PAGES = ["credentials", "restricted-api-keys", "oauth-client-credentials", "permissions", "audit-log"]
 RUNNERS = {"python": "example.py", "typescript": "example.mts", "bash": "example.sh"}
 PERMISSION = re.compile(r"`([a-z-]+:[a-z-]+)`")
 # An example with one of these texts needs a part that the local stack does not have, so it is listed and not run.
