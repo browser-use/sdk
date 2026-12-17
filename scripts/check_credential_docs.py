@@ -44,7 +44,8 @@ def localize(language: str, code: str, env: dict[str, str]) -> str:
     api_origin = env["apiBaseUrl"].removesuffix("/api/v4")
     for origin in ("https://api.browser-use.com", "https://api.eu.browser-use.com"):
         code = code.replace(origin, api_origin)
-    code = code.replace("https://auth.browser-use.com", env["issuer"])
+    for origin in ("https://auth.browser-use.com", "https://auth.eu.browser-use.com"):
+        code = code.replace(origin, env["issuer"])
     if language == "python":
         if "base_url" not in code:
             code = code.replace("BrowserUse(", f'BrowserUse(base_url="{env["apiBaseUrl"]}", ')
