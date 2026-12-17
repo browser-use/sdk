@@ -1,49 +1,43 @@
 ---
 title: Quick start
 sidebarTitle: Quickstart
-description: "Stealth browser infrastructure for AI agents. Launch a cloud browser or run a hosted agent."
+description: "Browser Use hosts stealth Chrome browsers for your code and AI agents."
 icon: "rocket"
 ---
 
 <CardGroup cols={2}>
   <Card title="Browser Infrastructure" icon="globe" href="/cloud/browser/quickstart">
-    Launch a cloud browser and connect to it from your code.
+    Control Chrome with Playwright or Puppeteer over CDP.
   </Card>
   <Card title="Browser Use Agents" icon="bot" href="/cloud/agent/quickstart">
     Give an agent a task and get the result.
   </Card>
 </CardGroup>
 
-Browser Use scored 97.6% on
-[Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026),
-and ranked #1 on the public [BrowserArena](https://www.browserarena.ai/stealth) and
-[ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites)
-stealth leaderboards.
-
-Both paths use API V4. With Browser Infrastructure, your code controls Chrome
-over CDP. With Browser Use Agents, you send a task and get the result. To run
-locally, use the [open-source library](/open-source/quickstart) or the [CLI](/open-source/browser-use-cli).
-
 <picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-light-mobile.svg" />
-  <img src="/cloud/images/quickstart-two-paths-light.svg" alt="Your code sends a task to POST /api/v4/runs and the V4 agent drives a cloud browser and returns the result, or your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl." noZoom />
+  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-session-light-mobile.svg" />
+  <img src="/cloud/images/quickstart-session-light.svg" alt="Playwright controls hosted Chrome over CDP. Chrome reaches the website through a residential proxy. Reusing a profile preserves cookies and the browser fingerprint across sessions." noZoom />
 </picture>
 <picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-dark-mobile.svg" />
-  <img src="/cloud/images/quickstart-two-paths-dark.svg" alt="Your code sends a task to POST /api/v4/runs and the V4 agent drives a cloud browser and returns the result, or your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl." noZoom />
+  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-session-dark-mobile.svg" />
+  <img src="/cloud/images/quickstart-session-dark.svg" alt="Playwright controls hosted Chrome over CDP. Chrome reaches the website through a residential proxy. Reusing a profile preserves cookies and the browser fingerprint across sessions." noZoom />
 </picture>
 
-<span id="launch-browser-guide" /><span id="1-set-up" />
+A browser fingerprint is the combination of details a site sees, like screen size and browser version. A [profile](/cloud/browser/sticky-identity) keeps it consistent between sessions. The [proxy](/cloud/browser/proxies) sets the IP address separately.
 
-Create a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and set `BROWSER_USE_API_KEY` in your environment. Keep your key and CDP URL out of code, logs and chat.
+**Coding agents** should read [llms.txt](https://docs.browser-use.com/llms.txt) first to find the right Markdown guide.
 
-<span id="implementation" /><span id="2-run-the-script" />
+<span id="launch-browser-guide" /><span id="1-set-up" /><span id="implementation" /><span id="use-browser-infrastructure" />
 
-<Accordion title="Let a coding agent run the example" icon="terminal">
+## Launch a browser
 
-Share [this page as Markdown](https://docs.browser-use.com/cloud/quickstart.md) and the target URL. Supply the key through the environment.
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL out of code, logs and chat.
 
-Run one block in an empty directory with Bash or Zsh. It opens `https://example.com`, prints the title, saves `page.png` and stops the browser. Replace the URL in the last command to capture another page. Each run overwrites `page.png`.
+The example opens a [billable browser](/cloud/guides/billing) with a 10-minute timeout. It requests a stop in `finally`, even if navigation fails.
+
+<Accordion title="Run with a coding agent" icon="terminal">
+
+Run one block in an empty directory with Bash or Zsh. It opens `https://example.com`, prints the title, saves `page.png` and stops the browser. Replace the URL in the last command to capture another page. Each run overwrites `page.png`. Skip the manual steps below.
 
 <CodeGroup>
 ```bash Python 3.10+
@@ -94,11 +88,14 @@ const session = await client.browsers.create({ timeout: 10 });
 try {
   if (!session.cdpUrl) throw new Error("Missing CDP URL");
   const browser = await chromium.connectOverCDP(session.cdpUrl);
-  const page = await browser.contexts()[0].newPage();
-  await page.goto(url);
-  console.log(await page.title());
-  await page.screenshot({ path: "page.png" });
-  await browser.close();
+  try {
+    const page = await browser.contexts()[0].newPage();
+    await page.goto(url);
+    console.log(await page.title());
+    await page.screenshot({ path: "page.png" });
+  } finally {
+    await browser.close();
+  }
 } finally {
   const result = await client.browsers.stop(session.id);
   console.log(result.status);
@@ -118,77 +115,26 @@ stopped
 
 </Accordion>
 
-## Check your key (no install)
+<span id="install-the-sdk" />
 
-This request starts a billable browser with a five-minute timeout. Open its
-`liveUrl` privately to watch it. Keep the response out of shared logs.
-
-```bash
-curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"timeout": 5}'
-```
-
-To stop it early, put the returned `id` in place of `BROWSER_ID`:
-
-```bash
-curl --fail-with-body -sS -X PATCH https://api.browser-use.com/api/v4/browsers/BROWSER_ID \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
-```
-
-A `401` means the key is wrong or not exported in this shell.
-
-## Install the SDK
-
-Use Python 3.10 or newer for the Python SDK. Skip installation if you use curl.
+In an empty directory, install the V4 SDK and Playwright. Chrome runs in the cloud, so you can skip the local browser download.
 
 <CodeGroup>
-```bash Python
-python3 -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
+```bash Python 3.10+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 ```
-```bash TypeScript
-npm install browser-use-sdk@3.15.0 playwright-core@1.66.0
+```bash TypeScript · Node.js 20+
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 ```
 </CodeGroup>
 
-## Run Browser Use Agents
+<span id="2-run-the-script" />
 
-<CodeGroup>
-```python Python
-from browser_use_sdk.v4 import BrowserUse
-
-with BrowserUse() as client:
-    run = client.runs.create("Find the top Hacker News story")
-    result = client.runs.wait_for_completion(run.id)
-    print(result.result)
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
-
-const client = new BrowserUse();
-const run = await client.runs.create({
-  task: "Find the top Hacker News story",
-});
-const result = await client.runs.waitForCompletion(run.id);
-console.log(result.result);
-```
-```bash curl
-curl --fail-with-body -sS https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}'
-```
-</CodeGroup>
-
-The SDKs wait for the answer. With curl, use the returned run ID to [check the result](/cloud/agent/quickstart). These examples use your project's [default model](/cloud/agent/models).
-
-## Use Browser Infrastructure
-
-These examples connect to the managed browser's existing context and stop it
-in `finally`, including when connecting or navigating fails.
+Save the script as `main.py` or `index.ts`. Playwright connects to the running browser over the Chrome DevTools Protocol (CDP).
 
 <CodeGroup>
 ```python Python
@@ -196,14 +142,13 @@ from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(proxy_country_code="us")
+    session = client.browsers.create(timeout=10)
     try:
         if not session.cdp_url:
-            raise RuntimeError("The browser did not return a CDP URL")
+            raise RuntimeError("Missing CDP URL")
         with sync_playwright() as p:
             browser = p.chromium.connect_over_cdp(session.cdp_url)
-            context = browser.contexts[0]
-            page = context.pages[0] if context.pages else context.new_page()
+            page = browser.contexts[0].new_page()
             page.goto("https://example.com")
             print(page.title())
     finally:
@@ -214,13 +159,12 @@ import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
 const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
+const session = await client.browsers.create({ timeout: 10 });
 try {
-  if (!session.cdpUrl) throw new Error("The browser did not return a CDP URL");
+  if (!session.cdpUrl) throw new Error("Missing CDP URL");
   const browser = await chromium.connectOverCDP(session.cdpUrl);
   try {
-    const context = browser.contexts()[0];
-    const page = context.pages()[0] ?? await context.newPage();
+    const page = await browser.contexts()[0].newPage();
     await page.goto("https://example.com");
     console.log(await page.title());
   } finally {
@@ -232,25 +176,16 @@ try {
 ```
 </CodeGroup>
 
+Run `python main.py` or `npx tsx index.ts`. You should see `Example Domain`.
+
 <span id="cleanup-and-errors" />
 
-<Warning>
-  Disconnecting CDP does not stop the managed browser. Use
-  `client.browsers.stop(session.id)` as above, or call
-  `PATCH /api/v4/browsers/{id}` with `{"action":"stop"}`.
-</Warning>
+If the script exits early or the stop request fails, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
 
-For curl and additional connection options, follow the
-[Browser Infrastructure quickstart](/cloud/browser/quickstart#launch-and-connect).
+<span id="related-guides" /><span id="run-browser-use-agents" />
 
-If a script exits before cleanup or the stop request fails, stop the browser in the [dashboard](https://cloud.browser-use.com) before retrying. Billing continues until it stops. A restricted key requires a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser).
+## Next steps
 
-<span id="related-guides" />
-
-## Send feedback
-
-[Report an integration issue](/cloud/guides/feedback) with the SDK version and the step that failed. Leave out keys, private URLs and customer data.
-
-<Card title="Copy for an LLM" icon="sparkles" href="https://docs.browser-use.com/llms.txt">
-  Give your coding agent the compact API V4 context.
-</Card>
+- [Connect with Puppeteer or curl](/cloud/browser/quickstart#launch-and-connect).
+- [Use a restricted key](/cloud/guides/restricted-api-keys#connect-to-a-browser) with a one-use connection ticket.
+- [Run a hosted agent](/cloud/agent/quickstart) with a task in plain English.
