@@ -1,0 +1,41 @@
+"""Exercise the standalone Markdown recipes without Cloud credentials or network access."""
+
+import re
+import subprocess
+from pathlib import Path
+
+from build_llms_full import DOCS, inline_snippets
+
+
+def recipes(page: str) -> str:
+    source = (DOCS / page / "quickstart.mdx").read_text()
+    humans, agents = inline_snippets(source).split('<Visibility for="agents">')
+    assert "live_view=False, cloud_timeout=5" not in humans, page
+    assert "BROWSER_USE_API_KEY" in agents and "api.eu.browser-use.com" in agents, page
+    assert "<Quick" not in agents, page
+    for kind, code in re.findall(r"^```(\w+)\n(.*?)\n```", agents, re.M | re.S):
+        if kind == "python":
+            compile(code, page, "exec")
+        elif kind == "js":
+            subprocess.run(["node", "--input-type=module", "--check"], input=code, text=True, check=True)
+        elif kind == "bash":
+            subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+    return agents
+
+
+library = recipes("open-source")
+cloud = recipes("cloud")
+browser = recipes("cloud/browser")
+agent = recipes("cloud/agent")
+for page in (library, cloud, browser):
+    first = page.split("```python\n", 1)[1].split("```", 1)[0]
+    assert "from browser_use import Agent, Browser" in first and "browser_use_sdk" not in first
+    assert "live_view=False" in first and "cloud_timeout=5" in first
+    assert "is_done()" in first and 'title != "Example Domain"' in first
+    assert "--python .venv/bin/python browser-use==" in page
+
+assert "finally:\n        client.browsers.stop(session.id)" in browser
+assert "finally {\n  await client.browsers.stop(session.id)" in browser
+assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
+assert "result.status.value" in agent and "Example Domain" in agent
+print("Checked all four standalone quickstarts")

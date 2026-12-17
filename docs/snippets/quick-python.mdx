@@ -1,0 +1,23 @@
+Run a Python agent on hosted Chrome with just `browser-use` (Python 3.11+, US). No SDK or local Chrome needed. The default model and browser use the same key and bill separately. For EU use the [regional SDK](/cloud/eu-deployment) instead.
+
+In an empty project, save as `main.py`. Adapt the URL and expected title together. The result must come from the page.
+
+```python
+from browser_use import Agent, Browser
+
+browser = Browser(live_view=False, cloud_timeout=5)
+task = "Open https://example.com and return only the page title."
+result = Agent(task, browser=browser).run_sync()
+title = (result.final_result() or "").strip()
+if not result.is_done() or result.is_successful() is False or title != "Example Domain":
+    raise SystemExit("Unexpected page title or failed run")
+print(title)
+```
+
+```bash
+uv venv .venv && uv pip install --python .venv/bin/python browser-use==1.0.6 && .venv/bin/python main.py
+```
+
+Without uv, use `python3 -m venv .venv && .venv/bin/python -m pip install browser-use==1.0.6 && .venv/bin/python main.py`. Rerun only `.venv/bin/python main.py`.
+
+The run stops its browser on success or failure by default. The five-minute timeout bounds an interrupted run. Leave `keep_alive` off. In async code use `await Agent(task, browser=browser).run()`.
