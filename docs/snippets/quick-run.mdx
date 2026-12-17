@@ -12,8 +12,11 @@ with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
         with suppress(Exception):
             client.runs.cancel(run.id)
         raise
-    if result.status.value != "completed" or str(result.result).strip() != "Example Domain":
-        raise SystemExit("Unexpected result or failed run")
+    if result.status.value != "completed":
+        hint = " Inspect result.error privately." if result.error else ""
+        raise SystemExit(f"Run {result.status.value}.{hint}")
+    if (result.result or "").strip() != "Example Domain":
+        raise SystemExit("Unexpected page title")
     print(result.result)
 ```
 
