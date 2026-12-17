@@ -208,9 +208,10 @@ def build_index() -> str:
         "",
         config["description"],
         "",
-        "Python browser-use runs your agent. Browser() manages a hosted browser automatically. "
-        "For direct control, POST /browsers and connect to cdpUrl via CDP. "
-        "Hosted Agent API runs tasks for you via POST /runs.",
+        "For the [open-source Python library](/open-source/quickstart.md), start with "
+        "`from browser_use import Agent, Browser`. `Browser()` manages hosted Chrome automatically. "
+        "For [explicit CDP control](/cloud/browser/quickstart.md), POST /browsers and connect to cdpUrl. "
+        "For the [hosted Agent API](/cloud/agent/quickstart.md), POST /runs.",
         "",
         "US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. "
         "Same project and billing, separate keys and workload data. "
