@@ -208,14 +208,17 @@ def build_index() -> str:
         "",
         config["description"],
         "",
-        "For the [open-source Python library](/open-source/quickstart.md), start with "
-        "`from browser_use import Agent, Browser`. `Browser()` manages hosted Chrome automatically. "
-        "For [explicit CDP control](/cloud/browser/quickstart.md), POST /browsers and connect to cdpUrl. "
-        "For the [hosted Agent API](/cloud/agent/quickstart.md), POST /runs.",
+        "[Python library](/open-source/quickstart.md): install only `browser-use`. "
+        "`from browser_use import Agent, Browser`. `Agent(task, browser=Browser(live_view=False)).run_sync()` "
+        "starts hosted Chrome, hides its control URL and stops it when the run ends. "
+        "[Keep it open](/open-source/browsers.md) only with `keep_alive=True`.",
+        "[Manual CDP sessions](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. "
+        "[Hosted Agent API](/cloud/agent/quickstart.md): POST /runs.",
         "",
         "US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. "
         "Same project and billing, separate keys and workload data. "
-        "Create a key in [US](https://cloud.browser-use.com/settings?tab=api-keys&new=1) or "
+        "Reuse configured project authentication. Skip key setup and testing if already authenticated. "
+        "If needed, create a key in [US](https://cloud.browser-use.com/settings?tab=api-keys&new=1) or "
         "[EU](https://cloud.eu.browser-use.com/settings?tab=api-keys&new=1). "
         "Copy once to a secret manager as BROWSER_USE_API_KEY. Never print or commit it. "
         "Test with GET /browsers (browsers:list, free, starts nothing). "
