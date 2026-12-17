@@ -14,11 +14,11 @@ C30, S30 = math.cos(math.radians(30)), 0.5
 
 TITLE = "Create a cloud browser, connect over CDP, stop it"
 DESC = ("Your code calls client.browsers.create() on the API in Browser Use Cloud, which provisions a live cloud browser. "
-        "Your code connects to that browser over CDP with connect_over_cdp(session.cdp_url), shown in orange, "
+        "Browser Use, Playwright or Puppeteer connects over CDP, shown in orange, "
         "and the browser loads sites on the web. client.browsers.stop(session.id) stops it through the same API.")
 CODE = [  # (step, text, accent)
     (1, "session = client.browsers.create()", False),
-    (2, "connect_over_cdp(session.cdp_url)", True),
+    (2, "Browser(cdp_url=session.cdp_url)", True),
     (3, "client.browsers.stop(session.id)", False),
 ]
 LOOP = 10  # seconds, SMIL story loop
@@ -319,7 +319,7 @@ def build(theme):
 
     # --- your code
     cc = code_card(d, 40, 136, 252, lh=22, ghosts=False, gutter=False, bands={0: "b1", 2: "b3"})
-    yc = cc["lines"][1]                     # the connect_over_cdp line drives the cable
+    yc = cc["lines"][1]                     # the Browser line drives the cable
     code_port = (cc["x"] + cc["w"] + 4, yc)
 
     # --- Browser Use Cloud group
@@ -360,7 +360,7 @@ def build(theme):
 
     # --- names
     ly = 276
-    d.text(cc["x"] + cc["w"] / 2, ly, "Your code", 13, ink, 600, anchor="middle")
+    d.text(cc["x"] + cc["w"] / 2, ly, "Browser Use · Playwright · Puppeteer", 13, ink, 600, anchor="middle")
     d.text(bx + bw / 2 + 8, ly, "Cloud browser", 13, ink, 600, anchor="middle")
     d.text(gx, ly, "Web", 13, ink, 600, anchor="middle")
     assert ly + 20 <= H
@@ -391,7 +391,7 @@ def build_mobile(theme):
 
     cc = code_card(d, 24, cy0, 252, lh=22, ghosts=False, gutter=False, bands={0: "b1", 2: "b3"})
     assert cc["y"] + cc["h"] == cbot
-    d.text(24, 54, "Your code", 12.5, ink, 600)
+    d.text(24, 54, "Browser Use · Playwright · Puppeteer", 12.5, ink, 600)
 
     cloud_group(d, gx0, gy0, gx1, gy1)
 
