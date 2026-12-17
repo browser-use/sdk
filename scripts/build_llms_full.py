@@ -214,9 +214,10 @@ def build_index() -> str:
         config["description"],
         "",
         "[Python library](/open-source/quickstart.md): `browser-use==1.0.6` alone. "
-        "`from browser_use import Agent, Browser`. `Agent(task, browser=Browser(live_view=False)).run_sync()` "
+        "`from browser_use import Agent, Browser`. `result = Agent(task, browser=Browser(live_view=False)).run_sync()` "
         "starts hosted Chrome (US), hides the control URL and stops it on exit. "
-        "That guide includes install, verification and cleanup. "
+        "Check `result.is_done() and result.is_successful() is not False` and verify `result.final_result()` "
+        "on that same result. Each rerun starts another browser. "
         "[Manual CDP](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. "
         "[Hosted Agent API](/cloud/agent/quickstart.md): POST /runs.",
         "",
