@@ -6620,7 +6620,14 @@ The stack output `RoleArn` is the role ARN for step 3:
       --output text
 ```
 
-To use Terraform instead, copy the filled snippet on the **Terraform** tab of the card. For a first setup, you can also use the file below. Replace the values in `locals` with the values that the card shows. The principal ARN is in the trust policy on the **JSON** tab. If the bucket uses your own KMS key, add the KMS statement from the **JSON** tab to the policy. If your configuration already has a default `aws` provider for the bucket account, remove the `provider` block.
+**Terraform instead of CloudFormation:** copy the filled snippet on the **Terraform** tab of the card. For a first setup, you can also use the file below. Replace each value in `locals`:
+
+    - `role_name`: `<id>` is the first 8 characters of your project ID, as in the commands above.
+    - `external_id`: the **External ID** on the card.
+    - `principal_arn`: the value of `aws:PrincipalArn` in the trust policy on the **JSON** tab.
+    - `objects`: your bucket and key prefix, such as `arn:aws:s3:::my-recordings/browser-use/*`. Without a prefix, use `arn:aws:s3:::my-recordings/*`.
+
+If the bucket uses your own KMS key, add the KMS statement from the **JSON** tab to the policy. If your configuration already has a default `aws` provider for the bucket account, remove the `provider` block.
 
 ```hcl main.tf
     provider "aws" {
@@ -6657,9 +6664,17 @@ To use Terraform instead, copy the filled snippet on the **Terraform** tab of th
       policy = jsonencode({
         Version = "2012-10-17"
         Statement = [
-          { Effect = "Allow", Action = ["s3:PutObject", "s3:AbortMultipartUpload"], Resource = local.objects },
+          {
+            Effect   = "Allow"
+            Action   = ["s3:PutObject", "s3:AbortMultipartUpload"]
+            Resource = local.objects
+          },
           # Remove this statement to turn off playback in the dashboard.
-          { Effect = "Allow", Action = "s3:GetObject", Resource = local.objects },
+          {
+            Effect   = "Allow"
+            Action   = "s3:GetObject"
+            Resource = local.objects
+          },
         ]
       })
     }
