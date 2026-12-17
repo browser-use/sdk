@@ -10,23 +10,30 @@
 
 Every page of https://docs.browser-use.com in navigation order, Cloud first. Index with one line per page: https://docs.browser-use.com/llms.txt. Any page as Markdown: add .md to its URL. API reference pages are generated from the OpenAPI specs linked in llms.txt.
 
-# Run Chrome in the cloud
+# Quick start
 
 Source: https://docs.browser-use.com/cloud/quickstart
 
-> Browser Use hosts Chrome for your code or AI agent. Use it when you need a real browser on a server without installing or managing Chrome.
+> Browser Use hosts stealth Chrome browsers for your code and AI agents.
 
-**Use your own code** with Playwright below, [give an agent a task](/cloud/agent/quickstart), or [run the CLI locally](/open-source/browser-use-cli).
+**Browser Infrastructure**
+Control Chrome with Playwright or Puppeteer over CDP.
+**Browser Use Agents**
+Give an agent a task and get the result.
 
-This example opens `example.com`, prints `Example Domain`, saves `page.png` and prints `stopped` after cleanup.
+A browser fingerprint is the combination of details a site sees, like screen size and browser version. A [profile](/cloud/browser/sticky-identity) keeps it consistent between sessions. The [proxy](/cloud/browser/proxies) sets the IP address separately.
 
-**Hand off to a coding agent:** share this URL or select **Copy page**. Give it your target URL, not your API key.
+**Coding agents** should read [llms.txt](https://docs.browser-use.com/llms.txt) first to find the right Markdown guide.
 
-## Implementation
+## Launch a browser
 
-Cloud API v4 · `browser-use-sdk` 3.15.0. Supply a [full-access key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) through `BROWSER_USE_API_KEY`. Keep the key and CDP URL out of source and logs.
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL out of code, logs and chat.
 
-Run one block in an empty directory (Bash or Zsh). Replace `https://example.com` with the target URL. Each capture overwrites `page.png`.
+The example opens a [billable browser](/cloud/guides/billing) with a 10-minute timeout. It requests a stop in `finally`, even if navigation fails.
+
+**Run with a coding agent**
+
+Run one block in an empty directory with Bash or Zsh. It opens `https://example.com`, prints the title, saves `page.png` and stops the browser. Replace the URL in the last command to capture another page. Each run overwrites `page.png`. Skip the manual steps below.
 
 ```bash Python 3.10+
 (
@@ -43,6 +50,8 @@ url = sys.argv[1]
 with BrowserUse() as client:
     session = client.browsers.create(timeout=10)
     try:
+        if not session.cdp_url:
+            raise RuntimeError("Missing CDP URL")
         with sync_playwright() as pw:
             browser = pw.chromium.connect_over_cdp(session.cdp_url)
             page = browser.contexts[0].new_page()
@@ -72,12 +81,16 @@ if (!url) throw new Error("Expected a URL");
 const client = new BrowserUse();
 const session = await client.browsers.create({ timeout: 10 });
 try {
-  const browser = await chromium.connectOverCDP(session.cdpUrl!);
-  const page = await browser.contexts()[0].newPage();
-  await page.goto(url);
-  console.log(await page.title());
-  await page.screenshot({ path: "page.png" });
-  await browser.close();
+  if (!session.cdpUrl) throw new Error("Missing CDP URL");
+  const browser = await chromium.connectOverCDP(session.cdpUrl);
+  try {
+    const page = await browser.contexts()[0].newPage();
+    await page.goto(url);
+    console.log(await page.title());
+    await page.screenshot({ path: "page.png" });
+  } finally {
+    await browser.close();
+  }
 } finally {
   const result = await client.browsers.stop(session.id);
   console.log(result.status);
@@ -87,22 +100,75 @@ npx tsx index.ts https://example.com
 )
 ```
 
-**Success:** exit code 0, a new `page.png` and these final lines for `https://example.com`:
+For `example.com`, check for exit code 0, a new `page.png` and these final lines.
 
 ```text
 Example Domain
 stopped
 ```
 
-## Cleanup and errors
+In an empty directory, install the V4 SDK and Playwright. Chrome runs in the cloud, so you can skip the local browser download.
 
-Billing continues until the cloud browser stops. Closing Playwright alone does not stop it. `finally` requests a stop even after a connection or navigation error, so `stopped` alone does not mean the capture succeeded. If the process dies or stop fails, check the [dashboard](https://cloud.browser-use.com) and stop the browser by ID. `timeout=10` limits this session to 10 minutes, not a fixed price. See [pricing](/cloud/pricing).
+```bash Python 3.10+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
+```
+```bash TypeScript · Node.js 20+
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
+```
 
-A missing environment variable fails before creation. On `401`, replace the invalid key. A restricted key needs a [one-use connection ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead of the direct CDP URL. On a connection error, confirm cleanup before creating another browser.
+Save the script as `main.py` or `index.ts`. Playwright connects to the running browser over the Chrome DevTools Protocol (CDP).
 
-## Related guides
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
 
-[Browser lifecycle and curl](/cloud/browser/quickstart) · [Reuse a login](/cloud/browser/sticky-identity) · [Live preview](/cloud/browser/live-preview) · [Open-source quickstart](/open-source/quickstart)
+with BrowserUse() as client:
+    session = client.browsers.create(timeout=10)
+    try:
+        if not session.cdp_url:
+            raise RuntimeError("Missing CDP URL")
+        with sync_playwright() as p:
+            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            page = browser.contexts[0].new_page()
+            page.goto("https://example.com")
+            print(page.title())
+    finally:
+        client.browsers.stop(session.id)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+import { chromium } from "playwright-core";
+
+const client = new BrowserUse();
+const session = await client.browsers.create({ timeout: 10 });
+try {
+  if (!session.cdpUrl) throw new Error("Missing CDP URL");
+  const browser = await chromium.connectOverCDP(session.cdpUrl);
+  try {
+    const page = await browser.contexts()[0].newPage();
+    await page.goto("https://example.com");
+    console.log(await page.title());
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await client.browsers.stop(session.id);
+}
+```
+
+Run `python main.py` or `npx tsx index.ts`. You should see `Example Domain`.
+
+If the script exits early or the stop request fails, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
+
+## Next steps
+
+- [Connect with Puppeteer or curl](/cloud/browser/quickstart#launch-and-connect).
+- [Use a restricted key](/cloud/guides/restricted-api-keys#connect-to-a-browser) with a one-use connection ticket.
+- [Run a hosted agent](/cloud/agent/quickstart) with a task in plain English.
 
 ---
 
