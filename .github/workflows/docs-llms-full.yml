@@ -8,8 +8,12 @@ on:
       - 'docs/**'
       - 'scripts/build_llms_full.py'
       - 'scripts/check_quickstarts.py'
+      - 'scripts/check_docs_seo.py'
+      - 'scripts/test_docs_seo.py'
       - '.github/workflows/docs-llms-full.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '31 7 * * 1'
 
 permissions:
   contents: read
@@ -24,3 +28,16 @@ jobs:
         run: python3 scripts/build_llms_full.py --check
       - name: Check standalone quickstart examples
         run: python3 scripts/check_quickstarts.py
+      - name: Check SEO rules and guide duplication offline
+        run: |
+          python3 scripts/test_docs_seo.py
+          python3 scripts/check_docs_seo.py
+
+  production:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the published docs against main
+        run: python3 scripts/check_docs_seo.py --live

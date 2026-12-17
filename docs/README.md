@@ -16,6 +16,20 @@ Bux is retired; its old documentation routes redirect to the current product gui
 
 After publishing, check the normal public URLs (without relying only on a preview): `/llms.txt`, `/llms-full.txt`, the Bux redirects, and the changed `.md` pages. Mintlify or CDN caches can delay visibility.
 
+## Search, readers and agents
+
+Every change should help a person find the right product and help an agent finish the task correctly. Give each search intent one primary page. Link to it from related guides. When two products need a quickstart, name the product and outcome in the search title and description. Keep useful versioned references and old links working. Avoid extra pages for keyword variations or different facts for crawlers.
+
+Before merging, run these checks from the repository root.
+
+- Run `python3 scripts/test_docs_seo.py` and `python3 scripts/check_docs_seo.py`. The docs pull request job runs both offline. Fix missing routes, broken internal links, redirect loops and other technical errors.
+- Review repeated metadata, similar prose and competing guide titles. Similarity compares five-word sequences outside code and shared imports. It flags identical prose or at least 40 shared sequences covering 75% of the shorter guide. Matching normalized titles or at least four shared topic words covering half the combined vocabulary suggest overlapping intent. These are review prompts. Check what each reader wants to accomplish before consolidating pages.
+- Check the human layout on phone and desktop in both themes. Keep the first working example easy to find. For agent-facing changes compare matched cold tasks on the same model and environment. Record verified output, cleanup, retries, time to success, calls, total tokens and repeated context. Separate installation time, simulated runs and real hosted trials. Preserve edge cases, authentication guidance, feedback and full references.
+
+After Mintlify publishes, run `python3 scripts/check_docs_seo.py --live` against the matching main checkout. The same check runs Mondays and on manual runs of `docs-llms-full` on main. It verifies the sitemap, robots, one self-canonical HTML page per public route, Markdown noindex headers, excluded HTML, internal links and redirects. Each wildcard gets one sample. External destinations are compared by URL only. Check fragment warnings in the rendered page.
+
+A passing check establishes technical eligibility. For actual search outcomes, compare the same queries and landing pages over matched weekdays in Search Console when available. Keep impressions, clicks and CTR separate from referral sessions, code copies and dashboard visits. Record missing data explicitly.
+
 ## Validation
 
 For each docs change, ask Gemini for a visual critique of the current pages before editing and of the rendered Mintlify preview before signoff. Include desktop and phone screenshots with no private data. Check the first screen, navigation, diagram accuracy and setup friction. Record the findings and fixes, and run the copyable examples from a clean setup. A passing build is not visual review.
