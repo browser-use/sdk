@@ -685,11 +685,13 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 
 Source: https://docs.browser-use.com/cloud/browser/proxies
 
-> Residential proxies in every cloud browser at $5/GB: pick a country, rotate the IP mid-session, turn proxies off, or bring your own proxy.
+> Use built-in residential proxies at $5/GB, choose a country or rotate IPs. Bring your own proxy with Enterprise.
 
 Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
-Every browser goes out through a US residential proxy by default, so sites see
-a real local user, not a datacenter. V4 runs on `bu-ultrafast` and `bu-fast`
+Standalone cloud browsers use a built-in US residential proxy by default.
+To use another country, set `proxyCountryCode`. You don't need a separate proxy provider.
+
+V4 runs on `bu-ultrafast` and `bu-fast`
 start without a proxy unless you set `browserSettings.proxyCountryCode` to a country code.
 
 Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can send images outside the [EU region](/cloud/eu-deployment).
@@ -700,7 +702,7 @@ Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can se
 | Country | `proxyCountryCode` (two-letter code). China (`cn`) is not offered. |
 | No proxy | `proxyCountryCode: null` |
 | New IP or country while running | `PATCH /api/v4/browsers/{id}/proxy`, or `BrowserUse.setProxy` over CDP |
-| Your own proxy | `customProxy` (enterprise) |
+| Your own proxy | [Contact sales about Enterprise](https://browser-use.com/enterprise#talk-to-sales) · [Custom proxy settings](#custom-proxy) |
 | From any HTTP client | [Proxy endpoint](/cloud/browser/proxy-endpoint) |
 
 ## Pick a country
@@ -751,7 +753,7 @@ Both need the [permission](/cloud/guides/permissions) `browsers:update`.
 | `{"mode": "managed", "country": "de"}` | Residential proxy in another country. |
 | `{"target": "https://shop.example.com"}` | New IP in the current country. |
 | `{"mode": "direct"}` | No proxy. |
-| `{"mode": "custom", "customProxy": {...}}` | Your proxy ([enterprise](#custom-proxy)). |
+| `{"mode": "custom", "customProxy": {...}}` | Your proxy ([Enterprise](#custom-proxy)). |
 
 ```bash
 curl -X PATCH https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/proxy \
@@ -794,18 +796,21 @@ Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
 
 ## Custom proxy
 
-Bring your own proxy with `customProxy` (top level on `POST /api/v4/browsers`,
-`browserSettings.customProxy` on a run). It overrides `proxyCountryCode`. This
-is an enterprise feature: [sales@browser-use.com](mailto:sales@browser-use.com).
-Projects created before 13 November 2026, and new projects of accounts that
-existed before then, keep access. Others get `403` "Custom proxies are an
-enterprise feature. Contact sales@browser-use.com to enable them for this
-project."
+**Bringing your own proxy is an Enterprise feature.**
+If your company requires a specific proxy provider or an inspection gateway,
+[contact sales to upgrade to Enterprise](https://browser-use.com/enterprise#talk-to-sales).
 
-For Playwright over CDP, configure the proxy on the hosted browser before
-connecting. A Playwright context's `proxy` setting does not confirm which IP
-the site sees. Check the exit IP from a page in the connected browser.
-If `customProxy` returns `403`, check project access before retrying.
+If `customProxy` returns an Enterprise `403`, retrying won't enable access.
+For self-serve projects, omit `customProxy` and [choose a built-in residential proxy](#pick-a-country).
+Projects created before 13 November 2026 and new projects under accounts
+created before that date retain access.
+
+### Configure an enabled project
+
+Set `customProxy` on `POST /api/v4/browsers` or `browserSettings.customProxy`
+on an agent run. It overrides `proxyCountryCode`. For Playwright over CDP,
+configure the hosted browser before connecting. Verify the exit IP from a
+page in the connected browser instead of relying on a context's `proxy` setting.
 
 ```bash
 curl https://api.browser-use.com/api/v4/browsers \
@@ -871,7 +876,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Screen size | `browserScreenWidth`, `browserScreenHeight` | Width 320 to 6144, height 320 to 3456. |
 | Resizing over CDP | `allowResizing` | Default `false`. See [Stealth](/cloud/browser/stealth). |
 | Proxy country | `proxyCountryCode` | Default `us`. `null` for no proxy. [Proxies](/cloud/browser/proxies). |
-| Your own proxy | `customProxy` | Enterprise. [Custom proxy](/cloud/browser/proxies#custom-proxy). |
+| Your own proxy | `customProxy` | [Contact sales to upgrade to Enterprise](https://browser-use.com/enterprise#talk-to-sales) · [Configuration](/cloud/browser/proxies#custom-proxy) |
 | Saved logins | `profileId` | [Profiles](/cloud/browser/sticky-identity). |
 | Allowed domains | `networkPolicyId` | [Network policies](/cloud/browser/network-policies). |
 | Extensions | `extensionIds` | Up to 3. [Extensions](/cloud/browser/extensions). |
@@ -6289,7 +6294,7 @@ Pay as you go. No subscription, no stealth tier.
 |---|---|
 | Cloud browser | **$0.06 per browser-hour**, billed per minute (1-minute minimum). Older plans keep their own browser rate. |
 | Residential proxy traffic | **$5/GB** |
-| Proxy off or your own proxy ([enterprise](mailto:sales@browser-use.com)) | $0.20/GB |
+| Proxy off or your own proxy | $0.20/GB. Bringing your own proxy requires [Enterprise](https://browser-use.com/enterprise#talk-to-sales). |
 | Stealth and CAPTCHA solving | Included |
 | Agent runs (V4) | Model tokens at the rates on [browser-use.com/pricing](https://browser-use.com/pricing) |
 | Bring your own model key (BYOK) | Your provider bills tokens; we charge 0.2× that token cost for orchestration, plus browser and proxy at the rates above |
