@@ -397,8 +397,12 @@ iframe.src = viewer.toString();
 Recording is off by default. Create the browser with `"enableRecording": true` (`enable_recording=True` in
 Python). After you [stop it](/cloud/browser/quickstart#lifetime-and-billing),
 poll `GET /api/v4/browsers/{id}` until `recordingUrl` is set. If
-`recordingAvailable` is `false`, there will be no video. Zero Data Retention
-projects never record.
+`recordingAvailable` is `false`, stop polling: there will be no `recordingUrl`.
+Zero Data Retention projects do not record, unless Browser Use turned on
+recordings for the project or the project sends them to your own S3 bucket with
+[recording storage](/cloud/recording-storage). With recording storage, the file
+can be in your bucket also when `recordingAvailable` is `false`, so check
+`recordingS3Uri`, and try again once after a short wait.
 
 ## Agent runs
 
@@ -4942,7 +4946,7 @@ Each project needs its own BAA.
 - It covers every member and API key in the project from the moment you sign. Earlier data is not covered.
 - Only HIPAA-eligible models served through AWS Bedrock run.
 - Integrations, web search, skill generation, voice input and your own provider keys are turned off.
-- Keep session recording off and do not send health data through the Browser Use LLM gateway.
+- Keep session recording off and do not send health data through the Browser Use LLM gateway. [Recording storage](/cloud/recording-storage) does not change this rule.
 - To turn HIPAA off, contact [support@browser-use.com](mailto:support@browser-use.com).
 
 HIPAA is US only. The [EU region](/cloud/eu-deployment) refuses the BAA, and a HIPAA project cannot run agents in the EU.
@@ -4985,6 +4989,7 @@ Without Zero Data Retention, Browser Use keeps your project's data so you can in
 
 For shorter retention, turn on Zero Data Retention.
 It turns recordings off and cleans up run content automatically after runs finish, as described in [Cleanup window](#cleanup-window).
+To keep recordings with Zero Data Retention in the US region, set up [your own S3 bucket](/cloud/recording-storage), then request recording for each browser or agent run.
 
 ## Cleanup window
 
@@ -4998,7 +5003,9 @@ Billing and account records stay. The **Active** badge confirms the policy, not 
 | --- | --- |
 | Live view | Available while the browser runs |
 | V4 results and output files | Temporary; save them promptly |
-| V4 recordings, session history, session sharing | Off |
+| V4 recordings | Off, unless Browser Use turned on recordings for the project or a browser or run that requests recording sends it to [your own S3 bucket](/cloud/recording-storage) |
+| Session history | Off. With [recording storage](/cloud/recording-storage), History lists only the sessions with a recording in your bucket, without task text or tags. |
+| Session sharing | Off |
 | Profiles, saved logins, extensions | Only with the profile exception |
 | Models that require data retention | Off |
 | Workspace and skill pages, new schedules, new integrations | Off |
@@ -5024,6 +5031,142 @@ Browser Use cleanup does not control model providers. For OpenAI:
 - In the EU, send only text to OpenAI models when this matters. `store=false` does not stop safety logging.
 
 ZDR does not sign a BAA: use [HIPAA BAA](/cloud/hipaa). Regional hosting: [EU region](/cloud/eu-deployment).
+
+---
+
+# Store session recordings in your own S3 bucket
+
+Source: https://docs.browser-use.com/cloud/recording-storage
+
+> Send browser session recordings straight to an AWS S3 bucket that you own. Set it up with CloudFormation or Terraform, and learn the IAM role, playback, safety rules and limits.
+
+Recording storage sends each session recording from the browser straight to an AWS S3 bucket that you own. New recordings then never go to Browser Use storage. Recordings from before keep the normal retention of the project. It works for [zero data retention](/cloud/zero-data-retention) projects, which do not record by default.
+
+A project owner sets it up in the US dashboard in three steps, with an IAM role in your AWS account.
+
+## Before you start
+
+- You are a **project owner**, and the project is in the US region.
+- You have an S3 bucket in any AWS commercial region, and you can create an IAM role in its account.
+- The bucket fits the [limits](#limits): for example, its name has no dots.
+
+The first setup, and each setup after you turn recording storage off, takes effect when you select **Save** in step 1. From then until **Verify** succeeds in step 3, new sessions in the project run without recording, so finish the three steps in one sitting. Sessions that already run keep the storage they started with. A later [bucket change](#change-the-bucket-or-turn-it-off) has no such gap.
+
+## Set it up
+
+**Choose the bucket**
+Open [Settings > Privacy & compliance](https://cloud.browser-use.com/settings?tab=privacy) and find the **Recording storage** card. Enter the values of your existing bucket and select **Save**. Browser Use does not create the bucket.
+
+| Field | Value |
+| --- | --- |
+| Bucket name | A valid S3 general purpose bucket name of 3 to 63 lowercase letters, digits and hyphens. No dots. |
+| Bucket region | The region of the bucket, such as `us-east-1`. |
+| Key prefix (optional) | Up to 200 characters, ends with `/`, does not start with `/`. Letters, digits and `! _ . ( ) / -`. Example: `browser-use/`. |
+| KMS key ARN (optional) | A KMS key in the bucket region, when the bucket encrypts with your own key (SSE-KMS). |
+**Create the IAM role in your AWS account**
+The card now shows an **External ID** for the project and a filled template. Select **Download** on the **CloudFormation** tab, then deploy the file. The card shows this command with your file name and stack name, which end with the first 8 characters of your project ID:
+
+```bash
+    aws cloudformation deploy \
+      --template-file browser-use-recordings-<id>.yaml \
+      --stack-name browser-use-recordings-<id> \
+      --capabilities CAPABILITY_NAMED_IAM
+```
+
+The stack output `RoleArn` is the role ARN for step 3:
+
+```bash
+    aws cloudformation describe-stacks \
+      --stack-name browser-use-recordings-<id> \
+      --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" \
+      --output text
+```
+
+Instead of CloudFormation, copy the snippet on the **Terraform** tab, or create the role by hand with the two policies on the **JSON** tab.
+**Verify the role**
+Paste the role ARN and select **Verify**. Browser Use runs the [checks](#verify-checks) against your role and bucket. When they pass, the card shows **Active** and new sessions record to your bucket.
+
+Recording stays off by default. Request it for each browser with `enableRecording: true`, or for each agent run with `browserSettings.record: true`, as in [Live view and recording](/cloud/browser/live-preview#recording).
+
+## The IAM role
+
+The template creates one role. If you write it yourself, keep these rules:
+
+| Rule | Value |
+| --- | --- |
+| Name | Starts with `browser-use-recordings-`, then 1 to 40 more characters (letters, digits and `_ + = , . @ -`), and the role has no path. The template uses `browser-use-recordings-<id>`. |
+| Account | Your own AWS account. |
+| Trust policy | Allows `sts:AssumeRole` for the Browser Use AWS account `913524915764`, with two conditions: `ArnEquals` on `aws:PrincipalArn` for the Browser Use principal, and `StringEquals` on `sts:ExternalId` for the External ID of your project. Copy it from the **JSON** tab. |
+| Upload | `s3:PutObject` and `s3:AbortMultipartUpload` on `arn:aws:s3:::<bucket>/<prefix>*`. |
+| Playback (optional) | `s3:GetObject` on the same resource. Remove it to turn off playback in the dashboard. |
+| KMS key (if set) | `kms:GenerateDataKey` and `kms:Decrypt` on the key. The key policy must also allow the role; the template does not change a key policy. |
+| `MaxSessionDuration` | At least 14700 seconds. The template sets 43200. |
+
+For each session, Browser Use assumes the role with a policy that allows the upload of only that session's file. The keys of a session therefore cannot delete, list or read objects in your bucket.
+
+## Where the file goes
+
+Each recording is one MP4 file:
+
+```text
+s3://<bucket>/<prefix>projects/<project_id>/sessions/<browser_id>/recording.mp4
+```
+
+`<browser_id>` is the `id` of the browser in the [browsers API](/cloud/api-v4/browsers/get-browser-session). For an agent run, it is the `browser_session_id` of the run's [`browser.ready` event](/cloud/agent/observability), not the agent session ID.
+
+Your bucket decides how long the file stays. Browser Use never deletes it, also when you delete the session or when zero data retention cleans up the project. Set an S3 lifecycle rule for the retention that you need.
+
+## Playback
+
+| The role allows `s3:GetObject` | Dashboard | `GET /api/v4/browsers/{id}` after the browser stops |
+| --- | --- | --- |
+| Yes | Plays the video. | `recordingUrl` is a signed link to the file in your bucket. It lasts 15 minutes from its creation, and a response can repeat one link for 5 minutes. |
+| No | Shows **Stored in your bucket** and the S3 path. | `recordingUrl` is `null` and `recordingAvailable` is `false`. Use `recordingS3Uri` to find the file. |
+
+In both cases the browser response has `"recordingStorage": "customer"`, and after the browser stops, `recordingS3Uri` with the S3 path. The two fields are in the JSON of the REST API. They are not in the API reference and the SDK models yet, so read them from the raw response.
+
+With playback, the upload ends shortly after the browser stops, so poll until `recordingUrl` is set or `recordingAvailable` is `false`. If your bucket later refuses the read, the response is the same as without playback.
+
+To turn on playback later, add `s3:GetObject` to the role, select **Change bucket**, save the same bucket, and verify again. Playback then works for new sessions. Recordings from before stay without playback in the dashboard, so read them from S3.
+
+A [share link](/cloud/agent/sessions#share-a-read-only-link) of a session does not show a recording that is in your bucket.
+
+## What cannot happen
+
+- While recording storage is on, a recording goes to your bucket or the session does not record. Browser Use storage is never a fallback.
+- If setup is not verified, or AWS refuses or does not answer when the session starts, the session still starts and runs, without recording.
+- A session that started before a change keeps the storage it started with. This is also true when you change the bucket or turn recording storage off.
+
+## Verify checks
+
+**Verify** runs these checks in order and stops at the first failure, with a hint for the fix.
+
+| Check | It fails when | Fix |
+| --- | --- | --- |
+| 1. No External ID | The role lets Browser Use in without an External ID. | Use the trust policy of the template, with its `StringEquals` condition on `sts:ExternalId`. |
+| 2. Wrong External ID | The role lets Browser Use in with any External ID. | The same. `StringLike` and `Null` conditions are not accepted. |
+| 3. Assume the role | Browser Use cannot assume the role, or AWS does not answer check 1, 2 or 3. | Check the role ARN, the External ID and the principal in the trust policy. Set `MaxSessionDuration` to at least 14700. If AWS did not answer, try again in a minute. |
+| 4. Test upload | The upload to the bucket fails, or the bucket is in another region. | Allow `s3:PutObject` and `s3:AbortMultipartUpload` on the prefix. With a KMS key, allow `kms:GenerateDataKey` and `kms:Decrypt`, and let the key policy allow the role. For a region error, save the bucket again with its real region. |
+| 5. Playback | Only when AWS does not answer. | Try again in a minute. If the role refuses the read of the test file, setup passes and playback is off. |
+
+The test upload leaves one small text file under `<prefix>.browser-use-verify/`. You can delete it.
+
+## Limits
+
+- AWS S3 only, with a bucket in an AWS commercial region.
+- US region only. The [EU region](/cloud/eu-deployment) does not have recording storage.
+- Recordings come from cloud browsers (`/browsers` in API v2, v3 and v4) and V4 agent runs. Legacy V2 sessions and tasks, V3 sessions and the MCP server do not record in a project with recording storage.
+- Not supported:
+  - Bucket names with dots.
+  - Bucket policies with `aws:SourceIp` or `aws:SourceVpce` conditions.
+  - Object Lock buckets.
+  - A default SSE-KMS key on the bucket that you did not enter in step 1.
+
+## Change the bucket or turn it off
+
+- **Change bucket** starts the three steps again. Recordings keep going to the old bucket until the new one is verified. The new template keeps the old bucket in the role, so older recordings still play.
+- If you remove an older bucket from the role, its recordings stop playing in the dashboard. The files stay in your bucket.
+- **Return recordings to Browser Use storage** turns recording storage off. New sessions record to Browser Use storage again, with the normal retention of the project, and a zero data retention project stops recording unless Browser Use turned on recordings for it. Recordings in your bucket stay there. A later setup gets a new External ID, so deploy the new template again before you verify.
 
 ---
 
