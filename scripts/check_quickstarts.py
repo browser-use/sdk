@@ -2,7 +2,7 @@
 
 import re
 import subprocess
-from pathlib import Path
+from urllib.parse import urlsplit
 
 from build_llms_full import DOCS, inline_snippets
 
@@ -11,7 +11,9 @@ def recipes(page: str) -> str:
     source = (DOCS / page / "quickstart.mdx").read_text()
     humans, agents = inline_snippets(source).split('<Visibility for="agents">')
     assert "live_view=False, cloud_timeout=5" not in humans, page
-    assert "BROWSER_USE_API_KEY" in agents and "api.eu.browser-use.com" in agents, page
+    assert "BROWSER_USE_API_KEY" in agents, page
+    endpoints = {urlsplit(url).hostname for url in re.findall(r"https://[\w.-]+/api/v4/browsers", agents)}
+    assert endpoints == {"api.browser-use.com", "api.eu.browser-use.com"}, page
     assert "<Quick" not in agents, page
     for kind, code in re.findall(r"^```(\w+)\n(.*?)\n```", agents, re.M | re.S):
         if kind == "python":
