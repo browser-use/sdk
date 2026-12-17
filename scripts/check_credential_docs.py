@@ -40,9 +40,11 @@ def examples() -> list[tuple[str, int, str, str]]:
 
 
 def localize(language: str, code: str, env: dict[str, str]) -> str:
-    """Point an example at the local stack: the 2 production origins, and the default API URL and issuer of the SDK clients."""
+    """Point an example at the local stack: the production origins, and the default API URL and issuer of the SDK clients."""
     api_origin = env["apiBaseUrl"].removesuffix("/api/v4")
-    code = code.replace("https://api.browser-use.com", api_origin).replace("https://auth.browser-use.com", env["issuer"])
+    for origin in ("https://api.browser-use.com", "https://api.eu.browser-use.com"):
+        code = code.replace(origin, api_origin)
+    code = code.replace("https://auth.browser-use.com", env["issuer"])
     if language == "python":
         if "base_url" not in code:
             code = code.replace("BrowserUse(", f'BrowserUse(base_url="{env["apiBaseUrl"]}", ')
