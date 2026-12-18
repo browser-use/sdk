@@ -128,6 +128,51 @@ print(agent.run_sync().final_result())
 - With `base_url` set to a server other than api.openai.com, `ChatOpenAI` uses chat completions and leaves out OpenAI-only request options that such servers reject.
 - These servers get no reasoning setting from `Agent(reasoning=...)`; pass `ChatOpenAI(..., reasoning_effort=...)` to send one.
 
+### Spark MaaS
+
+Use iFLYTEK's `spark-x2.6` or `spark-x2.6-4b` through the [Spark MaaS Chat Completions API](https://maas.xfyun.cn/doc/guide/3%E3%80%81API%20%E6%8E%A5%E5%8F%A3/3.1%20%E6%98%9F%E7%81%AB%E6%A8%A1%E5%9E%8B%20API/3.1.1%20Chat.html). Set `SPARKMAAS_API_KEY` to your MaaS API key, without the `Bearer ` prefix.
+
+Use a Pydantic AI model to set Spark's thinking mode and output budget. This example disables thinking and uses a local browser:
+
+```python
+import os
+
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.profiles.openai import OpenAIModelProfile
+from pydantic_ai.providers.openai import OpenAIProvider
+
+from browser_use import Agent, Browser
+
+llm = OpenAIChatModel(
+    'spark-x2.6',  # or 'spark-x2.6-4b'
+    provider=OpenAIProvider(
+        base_url='https://maas-api.cn-huabei-1.xf-yun.com/v2',
+        api_key=os.environ['SPARKMAAS_API_KEY'],
+    ),
+    profile=OpenAIModelProfile(
+        openai_chat_supports_allowed_tools=False,
+        openai_supports_strict_tool_definition=False,
+    ),
+    settings={
+        'max_tokens': 8192,
+        'extra_body': {'thinking': {'type': 'disabled'}},
+    },
+)
+agent = Agent(
+    'What is the title of https://example.com?',
+    llm=llm,
+    browser=Browser('chromium'),
+    use_vision=False,
+)
+print(agent.run_sync().final_result())
+```
+
+- Keep `use_vision=False`: these models accept text, not browser screenshots.
+- The profile preserves the compatible tool settings that `ChatOpenAI(base_url=...)` normally applies.
+- Pydantic AI sends `max_tokens` as `max_completion_tokens` for this profile. The budget covers reasoning and the final answer; increase it if responses are truncated. `8192` is an example budget, not the model's maximum.
+- To enable thinking, change `extra_body` to `{'thinking': {'type': 'enabled'}}` and allow enough output budget. `Agent(reasoning=...)` does not control Spark's thinking mode.
+- Leave `temperature` and `top_p` unset; Spark uses fixed sampling values.
+
 ### Ollama
 
 Run a local model with [Ollama](https://ollama.com) through its OpenAI-compatible API. Pull a model that supports tool calling first, for example `ollama pull qwen2.5:7b`:
