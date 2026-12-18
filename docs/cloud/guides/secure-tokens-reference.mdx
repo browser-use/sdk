@@ -81,7 +81,7 @@ Each field:
 With `browserId`:
 
 - The browser must be a running standalone browser of your project that uses
-  the Browser Use proxy. Else the create gets `422`.
+  the Browser Use proxy or a `customProxy`. Else the create gets `422`.
 - The browser must have no secrets and no other open secure link. Else the create
   gets `409`.
 - A browser that started before your project joined the beta cannot take
@@ -271,8 +271,17 @@ All categories:
 
 Other limits of the beta:
 
-- Secure Tokens need the Browser Use proxy. `customProxy` and
-  `externalBrowser` are not available with them.
+- Secure Tokens work with the Browser Use proxy and with a `customProxy`.
+  `externalBrowser` is not available with them.
+- With a `customProxy`, the request with the real value goes to the site
+  through your proxy. Your proxy sees the host name and encrypted bytes, as
+  for each other HTTPS request.
+- A `customProxy` that decrypts HTTPS with its own CA gets no request with a
+  real value. That request fails in the browser as a network error.
+- `ignoreCertErrors` of a `customProxy` is not available with Secure Tokens.
+  Give the CA of your proxy in `caBundle`.
+- A browser with secrets that started without a `customProxy` cannot change to
+  one.
 - A browser with secrets uses no HTTP/3.
 - Card numbers and card codes are not open yet. The categories `card.number`
   and `card.cvv` get `422`.
@@ -298,13 +307,19 @@ Other limits of the beta:
   A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
-  The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. Start a new standalone browser without `customProxy`.
+  The browser stopped, belongs to another project, belongs to a run, has `ignoreCertErrors` in its `customProxy`, or started before the beta. Start a new standalone browser.
 - **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
   An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
 - **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
 
-  The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`.
+  The request also has `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`.
+- **`422` `secure tokens cannot be used with customProxy.ignoreCertErrors; use caBundle for the CA of the proxy`**
+
+  The browser would accept each certificate. Remove `ignoreCertErrors`, and give the CA of your proxy in `caBundle`.
+- **`409` `A browser with secure tokens cannot change to a custom proxy`**
+
+  The browser has secrets and started without a `customProxy`. Start a new browser with the `customProxy` and the secrets.
 - **`422` `a binding with category needs an inline source`**
 
   A 1Password source has a `category`. Use an inline source, or remove `category`.
