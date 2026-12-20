@@ -54,6 +54,40 @@ Use the browser's existing context (`browser.contexts[0]`). A new context does
 not get the profile's cookies. For an [agent run](/cloud/agent/quickstart), pass
 `browserSettings.profileId` instead.
 
+### Verify persistence without a login
+
+Use a dedicated test profile and a public test page you control. Set `BROWSER_USE_PROFILE_ID`, `TEST_PAGE_URL` and `BROWSER_USE_API_KEY` in the environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install).
+
+This example starts two billable browsers in sequence. The first writes a unique localStorage marker. The second checks and removes it. Both visits must reach the same origin. For [EU projects](/cloud/eu-deployment), use the EU API endpoint and allow up to 30 seconds after stopping the first browser.
+
+```python
+import os
+import uuid
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+marker = "demo-" + uuid.uuid4().hex
+with BrowserUse() as client, sync_playwright() as p:
+    for write in (True, False):
+        session = client.browsers.create(
+            profile_id=os.environ["BROWSER_USE_PROFILE_ID"], timeout=3
+        )
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("CDP unavailable")
+            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            page = browser.contexts[0].pages[0]
+            page.goto(os.environ["TEST_PAGE_URL"], timeout=30000)
+            if write:
+                page.evaluate("k => localStorage.setItem(k, 'ok')", marker)
+            else:
+                result = page.evaluate("k => localStorage.getItem(k)", marker)
+                page.evaluate("k => localStorage.removeItem(k)", marker)
+                print("Marker restored", result == "ok")
+        finally:
+            client.browsers.stop(session.id)
+```
+
 ### Start an agent with a saved login
 
 Use a profile from the same project. With a V4 client and the profile ID, start a new session:
@@ -106,7 +140,7 @@ site's login expires or asks you to verify again. Running browsers keep their ol
 
 - **Profile.** Log in once (synced or by hand), and later browsers skip 2FA
   while the site's cookies are valid.
-- **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
+- **[Human takeover](/cloud/browser/human-takeover).** Open the browser's `liveUrl`, let a person enter the code,
   then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
 
 Before handing control to a person, set [keepAlive](/cloud/agent/sessions#keep-the-browser-open-between-runs) on the run to allow enough time. Free and zero data retention projects always use 120 seconds.

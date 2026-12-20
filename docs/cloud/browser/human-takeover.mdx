@@ -1,0 +1,49 @@
+---
+title: "Hand a Playwright browser to a person and resume"
+sidebarTitle: "Human takeover"
+description: "Pause automation, open the private live view and wait for a human action in the same Browser Use Cloud tab."
+icon: "hand"
+---
+
+Let a person approve one step while the script waits. The hosted browser stays open, so Playwright resumes on the same page.
+
+## Try a handoff
+
+Run this on your desktop with a trusted default browser. Set `BROWSER_USE_API_KEY` to a full-access key in your environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install). This creates one billable browser.
+
+Click **Approve demo** in the live view within two minutes. The script waits for the page to change and then stops the browser. This demo uses a local HTML button inside the remote tab and needs no login.
+
+```python
+import webbrowser
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse() as client, sync_playwright() as p:
+    session = client.browsers.create(timeout=5)
+    try:
+        if not session.live_url or not session.cdp_url:
+            raise RuntimeError("Live view and CDP access are required")
+        browser = p.chromium.connect_over_cdp(session.cdp_url)
+        page = browser.contexts[0].pages[0]
+        page.set_content("""
+            <button onclick="this.textContent='Approved'">
+              Approve demo
+            </button>
+        """)
+        if not webbrowser.open_new_tab(session.live_url):
+            raise RuntimeError("Could not open a local viewer")
+        page.get_by_role("button", name="Approved", exact=True).wait_for(
+            timeout=120000
+        )
+        print("Approved in the same tab")
+    finally:
+        client.browsers.stop(session.id)
+```
+
+## Use it in your app
+
+Replace the demo button with a step in your own application. Pause every process that could send input. Wait for the expected account and page state, then verify any sensitive action on your server. A button label alone does not establish authorization. On timeout, check whether the action landed before retrying.
+
+Treat both URLs as credentials. The live URL may appear in local browser history. Restrict [embedded live views](/cloud/browser/live-preview) to the authorized user. Viewer flags such as `readOnly=true` cannot secure a leaked URL. [Restricted keys](/cloud/guides/restricted-api-keys#live-view) currently receive no live URL.
+
+[Profiles](/cloud/browser/sticky-identity) can preserve browser state between sessions. For a hosted agent, use the [agent handoff flow](/cloud/agent/sessions#human-in-the-loop) to pause and resume the run.
