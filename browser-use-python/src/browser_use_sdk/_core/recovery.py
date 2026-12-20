@@ -53,14 +53,14 @@ _GUIDES = {
     "400": (
         "bad_request",
         "Compare the request with the schema for the target API version.",
-        "https://docs.browser-use.com/cloud/openapi/v4.json",
-        "curl -fsSL https://docs.browser-use.com/cloud/openapi/v4.json | python3 -c 'import json, sys; print(*json.load(sys.stdin)[\"paths\"], sep=chr(10))'",
+        "https://docs.browser-use.com/llms.txt",
+        "curl -fsSL https://docs.browser-use.com/llms.txt | grep /cloud/openapi/",
     ),
     "422": (
         "validation_failed",
         "Correct the fields named in detail using the schema for the target API version.",
-        "https://docs.browser-use.com/cloud/openapi/v4.json",
-        "curl -fsSL https://docs.browser-use.com/cloud/openapi/v4.json | python3 -c 'import json, sys; print(*json.load(sys.stdin)[\"paths\"], sep=chr(10))'",
+        "https://docs.browser-use.com/llms.txt",
+        "curl -fsSL https://docs.browser-use.com/llms.txt | grep /cloud/openapi/",
     ),
     "5xx": (
         "server_error",

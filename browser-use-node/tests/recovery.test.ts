@@ -19,3 +19,9 @@ it("prefers specific recovery guidance when available", () => {
   expect(new APIKeySpendLimitError("private", {}, { code }).recovery.cause).toBe(code);
   expect(new CredentialNotSupportedError(403, "private").recovery.cause).toBe("credential_not_supported");
 });
+
+it.each([400, 422])("points %i to a version-neutral API guide", (status) => {
+  const guide = new BrowserUseError(status, "bad request").recovery;
+  expect(guide.docs).toBe("https://docs.browser-use.com/llms.txt");
+  expect(guide.example).toContain(guide.docs);
+});

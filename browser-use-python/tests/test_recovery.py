@@ -23,3 +23,10 @@ def test_special_codes() -> None:
     err = APIKeySpendLimitError(402, "private", code=code, cap=1, spent=1)
     assert err.recovery["cause"] == code
     assert CredentialNotSupportedError(403, "private").recovery["cause"] == "credential_not_supported"
+
+
+@pytest.mark.parametrize("status", [400, 422])
+def test_request_guide_lists_all_api_versions(status: int) -> None:
+    guide = BrowserUseError(status, "bad request").recovery
+    assert guide["docs"] == "https://docs.browser-use.com/llms.txt"
+    assert guide["docs"] in guide["example"]
