@@ -14,7 +14,7 @@ const guides: Record<string, readonly [string, string, string, string]> = {
   ],
   "credential_not_supported": [
     "credential_not_supported",
-    "Check whether this API version and operation support your credential. Use a supported operation in the same project, or wait for support to become available.",
+    "Use a v4 operation that accepts your credential. If the operation and project policy allow an ordinary API key, use one for the same project and region.",
     "https://docs.browser-use.com/cloud/guides/credentials",
     "curl -fsSL https://docs.browser-use.com/cloud/guides/credentials.md | sed -n '/^## Where a restricted credential does not work/,+14p'",
   ],
