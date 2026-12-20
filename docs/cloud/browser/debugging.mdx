@@ -9,10 +9,18 @@ Use Playwright events to find the failed request and a recording to see what the
 
 ## Capture a run
 
-Set `BROWSER_USE_API_KEY` in your environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install). This example creates one billable browser and simulates a 503 response, a failed image request and a JavaScript error. Playwright intercepts both demo URLs locally. Use a project that allows recording and a test account without sensitive data.
+Set `BROWSER_USE_API_KEY` in your environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install). This example creates one billable browser and simulates a 503 response, a failed image request and a JavaScript error. Playwright intercepts both demo URLs locally. Use a project that allows recording and a test account without sensitive data. Save the example as `debug_browser.py` in a private working directory and run `python debug_browser.py`.
 
 ```python
+import argparse
+from http.client import HTTPException
+from pathlib import Path
+from shutil import copyfileobj
+from tempfile import NamedTemporaryFile
 import time
+from urllib.request import urlopen
+from uuid import UUID
+
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
@@ -24,7 +32,7 @@ def label(request):
         return request.url
     return request.resource_type
 
-with BrowserUse() as client, sync_playwright() as p:
+def capture_run(client, p):
     session = client.browsers.create(
         timeout=5, enable_recording=True,
         browser_screen_width=1440, browser_screen_height=900,
@@ -55,17 +63,56 @@ with BrowserUse() as client, sync_playwright() as p:
     finally:
         client.browsers.stop(session.id)
 
-    for _ in range(15):
-        state = client.browsers.get(session.id)
+    return session.id
+
+
+def save_video(url, session_id):
+    path = None
+    try:
+        with urlopen(url, timeout=30) as response:
+            with NamedTemporaryFile(
+                prefix=f"recording-{session_id}-", suffix=".mp4", dir=".", delete=False
+            ) as video:
+                path = Path(video.name)
+                copyfileobj(response, video)
+                size = response.headers.get("Content-Length")
+                if size is not None and video.tell() != int(size):
+                    raise OSError("Incomplete download")
+    except (HTTPException, OSError, ValueError):
+        if path is not None:
+            path.unlink(missing_ok=True)
+        raise SystemExit(
+            f"Video download failed. Retry with python debug_browser.py --session-id {session_id}"
+        ) from None
+    print(f"Video ready: saved {path.name}")
+
+
+def replay(client, session_id, attempts):
+    for attempt in range(attempts):
+        state = client.browsers.get(session_id)
         if state.recording_url:
-            print("Video ready")
-            break
+            save_video(state.recording_url, session_id)
+            return
         if state.recording_available is False:
             print("No hosted video")
-            break
-        time.sleep(2)
-    else:
-        print("Check this browser again later", session.id)
+            return
+        if attempt + 1 < attempts:
+            time.sleep(2)
+    print(f"Recording pending. Run python debug_browser.py --session-id {session_id}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--session-id", type=UUID)
+    args = parser.parse_args()
+
+    with BrowserUse() as client:
+        if args.session_id:
+            replay(client, args.session_id, attempts=1)
+        else:
+            with sync_playwright() as p:
+                session_id = capture_run(client, p)
+            replay(client, session_id, attempts=15)
 ```
 
 Expect `HTTP 503` for the page, a connection reset for `logo.png`, then `JavaScript error` after the click. When adapting this to your app, log only known-safe route labels. The example prints full URLs only for the two fixed test requests.
@@ -80,6 +127,14 @@ For REST, set `browserScreenWidth` to 1440 and `browserScreenHeight` to 900 at c
 
 ## Replay the video
 
-When the result says **Video ready**, open `state.recording_url` in a trusted viewer. The signed link grants access to the recording. Keep it out of logs and tickets. Upload starts after stop, so an empty URL in the stop response is expected.
+**Video ready** prints the name of a new local MP4. Open that file in a trusted viewer. Each download uses a unique filename. The signed URL grants access to the recording, so the script keeps it out of logs. Keep the downloaded MP4 private too.
+
+Cloud starts the upload after the browser stops. If the result says **Recording pending**, rerun the script with the browser session ID it printed and the same project's API key.
+
+```bash
+python debug_browser.py --session-id <browser-session-id>
+```
+
+This checks the existing session once and downloads the video when it is ready. If it is still pending, repeat the same command later.
 
 For uploads to your own bucket, [check the storage destination](/cloud/recording-storage) even if no hosted video is available. [Zero Data Retention](/cloud/zero-data-retention) projects normally skip recording. See [live view](/cloud/browser/live-preview) to inspect a running browser or [agent events](/cloud/agent/observability) to follow a hosted run.
