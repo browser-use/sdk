@@ -58,16 +58,22 @@ not get the profile's cookies. For an [agent run](/cloud/agent/quickstart), pass
 
 Use a dedicated test profile and a public test page you control. Set `BROWSER_USE_PROFILE_ID`, `TEST_PAGE_URL` and `BROWSER_USE_API_KEY` in the environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install).
 
-This example starts two billable browsers in sequence. The first writes a unique localStorage marker. The second checks and removes it. Both visits must reach the same origin. For [EU projects](/cloud/eu-deployment), use the EU API endpoint and allow up to 30 seconds after stopping the first browser.
+This example starts two billable browsers in sequence. The first writes a unique localStorage marker. The second checks and removes it. Both visits must reach the same origin. The example defaults to the US. For [EU projects](/cloud/eu-deployment), set `BROWSER_USE_REGION=eu` and use a key and profile from your EU project. The script selects the matching endpoint and waits 30 seconds for EU profile changes to sync.
 
 ```python
 import os
+import time
 import uuid
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
+region = os.environ.get("BROWSER_USE_REGION", "us").lower()
+base_url = {
+    "us": "https://api.browser-use.com/api/v4",
+    "eu": "https://api.eu.browser-use.com/api/v4",
+}[region]
 marker = "demo-" + uuid.uuid4().hex
-with BrowserUse() as client, sync_playwright() as p:
+with BrowserUse(base_url=base_url) as client, sync_playwright() as p:
     for write in (True, False):
         session = client.browsers.create(
             profile_id=os.environ["BROWSER_USE_PROFILE_ID"], timeout=3
@@ -83,9 +89,13 @@ with BrowserUse() as client, sync_playwright() as p:
             else:
                 result = page.evaluate("k => localStorage.getItem(k)", marker)
                 page.evaluate("k => localStorage.removeItem(k)", marker)
-                print("Marker restored", result == "ok")
+                if result != "ok":
+                    raise RuntimeError("Profile marker missing")
+                print("Marker restored")
         finally:
             client.browsers.stop(session.id)
+        if write:
+            time.sleep(30 if region == "eu" else 2)
 ```
 
 ### Start an agent with a saved login
