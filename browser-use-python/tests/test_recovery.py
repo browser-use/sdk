@@ -15,6 +15,7 @@ def test_recovery(status: int, cause: str) -> None:
     assert err.recovery["docs"].startswith("https://docs.browser-use.com/")
     assert err.recovery["example"].startswith("curl -fsSL https://docs.browser-use.com/")
     assert err.retry_after == 10
+    assert err.detail == {"detail": "private"}
     assert "private" not in json.dumps(err.recovery)
 
 
@@ -30,3 +31,13 @@ def test_request_guide_lists_all_api_versions(status: int) -> None:
     guide = BrowserUseError(status, "bad request").recovery
     assert guide["docs"] == "https://docs.browser-use.com/llms.txt"
     assert guide["docs"] in guide["example"]
+
+
+@pytest.mark.parametrize("status,path", [
+    (404, "faq"), (409, "faq"), (418, "faq"), (503, "guides/concurrency"),
+])
+def test_recovery_links_to_the_error_guide(status: int, path: str) -> None:
+    guide = BrowserUseError(status, "request failed").recovery
+    assert guide["docs"] == f"https://docs.browser-use.com/cloud/{path}#errors"
+    assert f"/cloud/{path}.md" in guide["example"]
+    assert "/^## Errors/" in guide["example"]

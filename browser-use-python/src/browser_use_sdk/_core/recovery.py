@@ -4,9 +4,9 @@ from __future__ import annotations
 _GUIDES = {
     "401": (
         "authentication_failed",
-        "Check the credential region, expiration and API version. Test with a read-only list request.",
+        "Check that the credential is valid and matches the endpoint and region. For OAuth, check the client and signing key when requesting a token, or renew an expired access token.",
         "https://docs.browser-use.com/cloud/guides/credentials",
-        "curl -fsSL https://docs.browser-use.com/cloud/guides/credentials.md | sed -n '/^## Check that it works/,+14p'",
+        "curl -fsSL https://docs.browser-use.com/cloud/guides/credentials.md | sed -n '/^## New answer codes/,+14p'",
     ),
     "403": (
         "access_denied",
@@ -16,7 +16,7 @@ _GUIDES = {
     ),
     "credential_not_supported": (
         "credential_not_supported",
-        "Use the v4 endpoint with the same credential and region.",
+        "Check whether this API version and operation support your credential. Use a supported operation in the same project, or wait for support to become available.",
         "https://docs.browser-use.com/cloud/guides/credentials",
         "curl -fsSL https://docs.browser-use.com/cloud/guides/credentials.md | sed -n '/^## Where a restricted credential does not work/,+14p'",
     ),
@@ -41,14 +41,14 @@ _GUIDES = {
     "404": (
         "resource_not_found",
         "Verify the resource ID, region and project before creating a replacement.",
-        "https://docs.browser-use.com/cloud/guides/credentials",
-        "curl -fsSL https://docs.browser-use.com/cloud/guides/credentials.md | sed -n '/^## Check that it works/,+14p'",
+        "https://docs.browser-use.com/cloud/faq#errors",
+        "curl -fsSL https://docs.browser-use.com/cloud/faq.md | sed -n '/^## Errors/,+14p'",
     ),
     "409": (
         "state_conflict",
         "Read the current resource state and reconcile it before attempting another write.",
-        "https://docs.browser-use.com/cloud/quickstart",
-        "curl -fsSL https://docs.browser-use.com/cloud/quickstart.md | sed -n '/^## Next steps/,+14p'",
+        "https://docs.browser-use.com/cloud/faq#errors",
+        "curl -fsSL https://docs.browser-use.com/cloud/faq.md | sed -n '/^## Errors/,+14p'",
     ),
     "400": (
         "bad_request",
@@ -65,14 +65,14 @@ _GUIDES = {
     "5xx": (
         "server_error",
         "Check whether the operation completed. Back off safe reads and avoid blind write retries.",
-        "https://docs.browser-use.com/cloud/guides/concurrency",
-        "curl -fsSL https://docs.browser-use.com/cloud/guides/concurrency.md | sed -n '/^## Request rate limits/,+14p'",
+        "https://docs.browser-use.com/cloud/guides/concurrency#errors",
+        "curl -fsSL https://docs.browser-use.com/cloud/guides/concurrency.md | sed -n '/^## Errors/,+14p'",
     ),
     "other": (
         "http_error",
         "Check the status, endpoint version and request parameters before retrying.",
-        "https://docs.browser-use.com/cloud/quickstart",
-        "curl -fsSL https://docs.browser-use.com/cloud/quickstart.md | sed -n '/^## Next steps/,+14p'",
+        "https://docs.browser-use.com/cloud/faq#errors",
+        "curl -fsSL https://docs.browser-use.com/cloud/faq.md | sed -n '/^## Errors/,+14p'",
     ),
 }
 

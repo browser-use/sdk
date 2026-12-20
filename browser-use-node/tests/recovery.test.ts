@@ -11,6 +11,7 @@ it.each([
   expect(error.recovery.docs).toMatch(/^https:\/\/docs\.browser-use\.com\//);
   expect(error.recovery.example).toContain("curl -fsSL https://docs.browser-use.com/");
   expect(error.retryAfter).toBe(10);
+  expect(error.detail).toEqual({ detail: "private" });
   expect(JSON.stringify(error.recovery)).not.toContain("private");
 });
 
@@ -24,4 +25,13 @@ it.each([400, 422])("points %i to a version-neutral API guide", (status) => {
   const guide = new BrowserUseError(status, "bad request").recovery;
   expect(guide.docs).toBe("https://docs.browser-use.com/llms.txt");
   expect(guide.example).toContain(guide.docs);
+});
+
+it.each([
+  [404, "faq"], [409, "faq"], [418, "faq"], [503, "guides/concurrency"],
+] as const)("points %i to the error guide", (status, path) => {
+  const guide = new BrowserUseError(status, "request failed").recovery;
+  expect(guide.docs).toBe(`https://docs.browser-use.com/cloud/${path}#errors`);
+  expect(guide.example).toContain(`/cloud/${path}.md`);
+  expect(guide.example).toContain("/^## Errors/");
 });
