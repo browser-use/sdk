@@ -1,8 +1,15 @@
+import { recovery } from "./recovery.js";
+
 export class BrowserUseError extends Error {
   readonly statusCode: number;
   readonly detail: unknown;
   /** Integer-second Retry-After header, when the server sent one. */
   readonly retryAfter: number | undefined;
+
+  /** Safe diagnostic guidance without any server-provided content. */
+  get recovery() {
+    return recovery(this.statusCode, "code" in this && typeof this.code === "string" ? this.code : undefined);
+  }
 
   constructor(statusCode: number, message: string, detail?: unknown, retryAfter?: number) {
     super(message);
