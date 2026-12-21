@@ -1477,8 +1477,8 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens
 > Let an agent or a browser log in with a secret that your code, the agent, and the page never see.
 
 Secure Tokens are a private beta. Browser Use turns the feature on for each
-project on request. Outside the beta, the routes on these pages answer `404`
-or refuse the new fields. The feature is not available on the
+project on request. Outside the beta, the routes on these pages answer `404`,
+or they refuse or ignore the new fields. The feature is not available on the
 [EU deployment](/cloud/eu-deployment).
 
 With Secure Tokens, a password or API key never enters the browser. You get a **token** in its place: a dummy value with the same shape. Your code or the agent types the token, and a **relay** on the network path swaps in the real value, only in requests to the hosts you allow.
@@ -2352,6 +2352,9 @@ starts with the text before the `*`: `/a/*` matches `/a/` and `/a/b`, but
 not `/a`.
 - The match does not read the query string.
 - No `//`, no `.` or `..` segment, and no `*` except the trailing `/*`.
+- Only ASCII letters, digits, the characters `-._~!$&'()+,=:@/`, and a
+`%XX` form. A `%XX` form of `%`, `.`, `/`, `\`, `;`, a space, or a control
+character is not allowed.
 
 **Where the relay swaps**
 
@@ -2383,13 +2386,17 @@ host gets the token.
 `text/plain`. A `multipart/form-data` body needs a boundary of at least 24
 characters, which Chrome sends. The relay refuses a request to a rule host
 that holds a token in a body of another type.
-- In a body above 1 MiB, the relay swaps only a `token` secret whose value
-keeps its length in the body: each value in `text/plain` and
-`multipart/form-data`, a value without `"` and `\` in JSON, and a value
-with only letters, digits, spaces, `-`, `.`, `_`, and `*` in a form. The
-relay refuses each other token in such a body, also a `username` or an
-`email` token. Under high load, the relay can apply this rule to a smaller
-body.
+- In a body above 1 MiB with a `Content-Length`, the relay swaps only a
+`token` secret whose value keeps its length in the body: each value in
+`multipart/form-data` and in text, a value without `"` and `\` in JSON, and
+a value with only ASCII letters, digits, spaces, `-`, `.`, `_`, and `*` in
+a form. A `text/plain` body that starts with `{` or `[` counts as JSON.
+- The relay refuses each other token in such a body: a `username` or an
+`email` token, a token in a `%XX` form, and a `token` secret whose token
+has only 12 characters from `a-z` and `0-9`.
+- A streamed body without a `Content-Length` gets its swaps at each size.
+- The relay can also refuse a token in a smaller body, when one browser sends
+several large bodies at the same time or the relay is under high load.
 - The relay does not read a compressed request body (a `Content-Encoding`
 other than `identity`). Such a body passes without a swap.
 - One request can have at most 16 swaps.
@@ -2469,10 +2476,16 @@ when the proxy may hold the values.
 RSA with at least 2048 bits, or ECDSA P-256 or P-384, and its signature
 uses SHA-256, SHA-384, or SHA-512. It is valid now and at least 1 minute
 old.
-- With a bundle that breaks one of these rules, the create still succeeds.
+- The host of the proxy is a public host name, or an IP address in its
+shortest form.
+- A bundle that is no valid PEM, or that is above 16384 bytes, gets `422`.
+With another bundle that breaks one of these rules, the create still
+succeeds.
 The relay then trusts no certificate of the bundle, and a request to a rule
 host fails. The same applies when the bundle does not fit beside the
 secrets in the [size limit](#limits) of a run or a browser.
+- The secrets of the browser end when the first certificate of the bundle
+ends, also before the browser stops.
 - `caBundleUrl` gives the relay no CA. Send the certificates in `caBundle`.
 - A run of a schedule cannot use a custom proxy, because a schedule takes no
 `customProxy`.
@@ -2583,7 +2596,8 @@ host for one of these reasons:
 - An `X-Original-URL` or `X-Rewrite-URL` header holds the token of a secret
 whose rule has a path.
 - The body with the token has a type that the relay does not read, or it is
-above 1 MiB and the token [cannot get a swap there](#swap-rules).
+above 1 MiB and the token [cannot get a swap there](#swap-rules), or the
+relay could not hold the body.
 - The site certificate is not valid for the relay, for example behind a
 [custom proxy that decrypts HTTPS](#a-proxy-that-decrypts-https).
 - The request has a form that the relay does not accept, such as a chunked
