@@ -8,16 +8,29 @@
 
 Every page of https://docs.browser-use.com in navigation order, Cloud first. Page index: https://docs.browser-use.com/llms.txt. Any page as Markdown: add .md to its URL. API reference pages are generated from the OpenAPI specs linked in llms.txt.
 
-# Quick start
+# Stealth browser infrastructure for AI agents
 
 Source: https://docs.browser-use.com/cloud/quickstart
 
-> Run the open-source Browser Use library, Playwright or Puppeteer on hosted Chrome, or send a task to the hosted Agent API.
+> Browser Use runs Chrome in the cloud with residential proxies to reduce blocks and persistent profiles to reuse valid logins.
 
-**Browser Infrastructure**
-Control hosted Chrome with Browser Use, Playwright or Puppeteer.
-**Hosted Agent API**
-Send a task to Browser Use Cloud and get the result.
+**Control Chrome with Browser Use, Playwright or Puppeteer.**
+
+[Browser quickstart →](/cloud/browser/quickstart#install) [Overview](/cloud/browser/quickstart)
+
+**Hosted agents**
+
+Send a task and get the result without running your own agent.
+
+[Run a task →](/cloud/agent/quickstart)
+
+**Open-source library**
+
+Run the Python agent yourself with a local or cloud browser.
+
+[Get started →](/open-source/quickstart)
+
+## How stealth browsers work
 
 A browser fingerprint is the combination of details a site sees, like screen size and browser version. A [profile](/cloud/browser/sticky-identity) keeps it consistent between sessions. The [proxy](/cloud/browser/proxies) sets the IP address separately.
 
@@ -672,11 +685,13 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 
 Source: https://docs.browser-use.com/cloud/browser/proxies
 
-> Residential proxies in every cloud browser at $5/GB: pick a country, rotate the IP mid-session, turn proxies off, or bring your own proxy.
+> Use built-in residential proxies at $5/GB, choose a country or rotate IPs. Bring your own proxy with Enterprise.
 
 Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
-Every browser goes out through a US residential proxy by default, so sites see
-a real local user, not a datacenter. V4 runs on `bu-ultrafast` and `bu-fast`
+Standalone cloud browsers use a built-in US residential proxy by default.
+To use another country, set `proxyCountryCode`. You don't need a separate proxy provider.
+
+V4 runs on `bu-ultrafast` and `bu-fast`
 start without a proxy unless you set `browserSettings.proxyCountryCode` to a country code.
 
 Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can send images outside the [EU region](/cloud/eu-deployment).
@@ -687,7 +702,7 @@ Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can se
 | Country | `proxyCountryCode` (two-letter code). China (`cn`) is not offered. |
 | No proxy | `proxyCountryCode: null` |
 | New IP or country while running | `PATCH /api/v4/browsers/{id}/proxy`, or `BrowserUse.setProxy` over CDP |
-| Your own proxy | `customProxy` (enterprise) |
+| Your own proxy | [Contact sales about Enterprise](https://browser-use.com/enterprise#talk-to-sales) · [Custom proxy settings](#custom-proxy) |
 | From any HTTP client | [Proxy endpoint](/cloud/browser/proxy-endpoint) |
 
 ## Pick a country
@@ -738,7 +753,7 @@ Both need the [permission](/cloud/guides/permissions) `browsers:update`.
 | `{"mode": "managed", "country": "de"}` | Residential proxy in another country. |
 | `{"target": "https://shop.example.com"}` | New IP in the current country. |
 | `{"mode": "direct"}` | No proxy. |
-| `{"mode": "custom", "customProxy": {...}}` | Your proxy ([enterprise](#custom-proxy)). |
+| `{"mode": "custom", "customProxy": {...}}` | Your proxy ([Enterprise](#custom-proxy)). |
 
 ```bash
 curl -X PATCH https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/proxy \
@@ -781,13 +796,21 @@ Reference: [Update browser proxy](/cloud/api-v4/browsers/update-browser-proxy).
 
 ## Custom proxy
 
-Bring your own proxy with `customProxy` (top level on `POST /api/v4/browsers`,
-`browserSettings.customProxy` on a run). It overrides `proxyCountryCode`. This
-is an enterprise feature: [sales@browser-use.com](mailto:sales@browser-use.com).
-Projects created before 13 November 2026, and new projects of accounts that
-existed before then, keep access. Others get `403` "Custom proxies are an
-enterprise feature. Contact sales@browser-use.com to enable them for this
-project."
+**Bringing your own proxy is an Enterprise feature.**
+If your company requires a specific proxy provider or an inspection gateway,
+[contact sales to upgrade to Enterprise](https://browser-use.com/enterprise#talk-to-sales).
+
+If `customProxy` returns an Enterprise `403`, retrying won't enable access.
+For self-serve projects, omit `customProxy` and [choose a built-in residential proxy](#pick-a-country).
+Projects created before 13 November 2026 and new projects under accounts
+created before that date retain access.
+
+### Configure an enabled project
+
+Set `customProxy` on `POST /api/v4/browsers` or `browserSettings.customProxy`
+on an agent run. It overrides `proxyCountryCode`. For Playwright over CDP,
+configure the hosted browser before connecting. Verify the exit IP from a
+page in the connected browser instead of relying on a context's `proxy` setting.
 
 ```bash
 curl https://api.browser-use.com/api/v4/browsers \
@@ -815,6 +838,13 @@ If your proxy only accepts known IPs, ask [support@browser-use.com](mailto:suppo
 to enable fixed exit IPs for your project; we send you the addresses to allow.
 The proxy host must resolve to an IPv4 address. Managed residential IPs are
 never static, so do not allowlist them.
+
+## Check proxy usage after stop
+
+Read `proxyUsedMb` and `proxyCost` from `GET /api/v4/browsers/{id}`.
+Usage can arrive after the browser stops. If either value is zero, save the
+browser ID and check again later. A zero alone cannot tell you whether
+accounting has finished. [Pricing](/cloud/guides/billing#a-browser-bills-until-it-stops)
 
 ## Blocked anyway? Tell us
 
@@ -846,7 +876,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Screen size | `browserScreenWidth`, `browserScreenHeight` | Width 320 to 6144, height 320 to 3456. |
 | Resizing over CDP | `allowResizing` | Default `false`. See [Stealth](/cloud/browser/stealth). |
 | Proxy country | `proxyCountryCode` | Default `us`. `null` for no proxy. [Proxies](/cloud/browser/proxies). |
-| Your own proxy | `customProxy` | Enterprise. [Custom proxy](/cloud/browser/proxies#custom-proxy). |
+| Your own proxy | `customProxy` | [Contact sales to upgrade to Enterprise](https://browser-use.com/enterprise#talk-to-sales) · [Configuration](/cloud/browser/proxies#custom-proxy) |
 | Saved logins | `profileId` | [Profiles](/cloud/browser/sticky-identity). |
 | Allowed domains | `networkPolicyId` | [Network policies](/cloud/browser/network-policies). |
 | Extensions | `extensionIds` | Up to 3. [Extensions](/cloud/browser/extensions). |
@@ -6264,7 +6294,7 @@ Pay as you go. No subscription, no stealth tier.
 |---|---|
 | Cloud browser | **$0.06 per browser-hour**, billed per minute (1-minute minimum). Older plans keep their own browser rate. |
 | Residential proxy traffic | **$5/GB** |
-| Proxy off or your own proxy ([enterprise](mailto:sales@browser-use.com)) | $0.20/GB |
+| Proxy off or your own proxy | $0.20/GB. Bringing your own proxy requires [Enterprise](https://browser-use.com/enterprise#talk-to-sales). |
 | Stealth and CAPTCHA solving | Included |
 | Agent runs (V4) | Model tokens at the rates on [browser-use.com/pricing](https://browser-use.com/pricing) |
 | Bring your own model key (BYOK) | Your provider bills tokens; we charge 0.2× that token cost for orchestration, plus browser and proxy at the rates above |
@@ -6293,6 +6323,11 @@ Compare `projectId` with the project selected in the dashboard, and read `totalC
 ## A browser bills until it stops
 
 Closing CDP does not stop a browser. A V4 agent browser stays open about 2 minutes after its last run, or for the run's [`keepAlive`](/cloud/agent/sessions), and that time is billed. Stop browsers you no longer need: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
+
+For a standalone browser, `GET /api/v4/browsers/{id}` can still show zero
+for `proxyUsedMb` or `proxyCost` just after stop. Save the browser ID and
+[check usage again later](/cloud/browser/proxies#check-proxy-usage-after-stop)
+before recording a final cost.
 
 ## See what a session cost
 
@@ -6607,7 +6642,71 @@ The stack output `RoleArn` is the role ARN for step 3:
       --output text
 ```
 
-Instead of CloudFormation, copy the snippet on the **Terraform** tab, or create the role by hand with the two policies on the **JSON** tab.
+**Terraform instead of CloudFormation:** copy the filled snippet on the **Terraform** tab of the card. For a first setup, you can also use the file below. Replace each value in `locals`:
+
+- `role_name`: `<id>` is the first 8 characters of your project ID, as in the commands above.
+- `external_id`: the **External ID** on the card.
+- `principal_arn`: the value of `aws:PrincipalArn` in the trust policy on the **JSON** tab.
+- `objects`: your bucket and key prefix, such as `arn:aws:s3:::my-recordings/browser-use/*`. Without a prefix, use `arn:aws:s3:::my-recordings/*`.
+
+If the bucket uses your own KMS key, add the KMS statement from the **JSON** tab to the policy. If your configuration already has a default `aws` provider for the bucket account, remove the `provider` block.
+
+```hcl main.tf
+    provider "aws" {
+      region = "us-east-1"
+    }
+
+    locals {
+      role_name     = "browser-use-recordings-<id>"
+      external_id   = "<External ID from the card>"
+      principal_arn = "<aws:PrincipalArn from the JSON tab>"
+      objects       = "arn:aws:s3:::<bucket>/<prefix>*"
+    }
+
+    resource "aws_iam_role" "browser_use_recordings" {
+      name                 = local.role_name
+      max_session_duration = 43200
+      assume_role_policy = jsonencode({
+        Version = "2012-10-17"
+        Statement = [{
+          Effect    = "Allow"
+          Principal = { AWS = "arn:aws:iam::913524915764:root" }
+          Action    = "sts:AssumeRole"
+          Condition = {
+            ArnEquals    = { "aws:PrincipalArn" = local.principal_arn }
+            StringEquals = { "sts:ExternalId" = local.external_id }
+          }
+        }]
+      })
+    }
+
+    resource "aws_iam_role_policy" "browser_use_recordings" {
+      name = "browser-use-recordings"
+      role = aws_iam_role.browser_use_recordings.id
+      policy = jsonencode({
+        Version = "2012-10-17"
+        Statement = [
+          {
+            Effect   = "Allow"
+            Action   = ["s3:PutObject", "s3:AbortMultipartUpload"]
+            Resource = local.objects
+          },
+          # Remove this statement to turn off playback in the dashboard.
+          {
+            Effect   = "Allow"
+            Action   = "s3:GetObject"
+            Resource = local.objects
+          },
+        ]
+      })
+    }
+
+    output "role_arn" {
+      value = aws_iam_role.browser_use_recordings.arn
+    }
+```
+
+Run `terraform init` and `terraform apply`. The output `role_arn` is the role ARN for step 3. For a [bucket change](#change-the-bucket-or-turn-it-off), use the filled snippet on the card, because it keeps the old bucket in the role.
 **Verify the role**
 Paste the role ARN and select **Verify**. Browser Use runs the [checks](#verify-checks) against your role and bucket. When they pass, the card shows **Active** and new sessions record to your bucket.
 
@@ -6645,12 +6744,12 @@ Your bucket decides how long the file stays. Browser Use never deletes it, also 
 
 | The role allows `s3:GetObject` | Dashboard | `GET /api/v4/browsers/{id}` after the browser stops |
 | --- | --- | --- |
-| Yes | Plays the video. | `recordingUrl` is a signed link to the file in your bucket. It lasts 15 minutes from its creation, and a response can repeat one link for 5 minutes. |
+| Yes | Plays the video. | `recordingUrl` is a signed link to the file in your bucket. It lasts 15 minutes from its creation, and a response can repeat one link for 5 minutes. For a [restricted credential](/cloud/guides/credentials), it lasts 5 minutes. |
 | No | Shows **Stored in your bucket** and the S3 path. | `recordingUrl` is `null` and `recordingAvailable` is `false`. Use `recordingS3Uri` to find the file. |
 
 In both cases the browser response has `"recordingStorage": "customer"`, and after the browser stops, `recordingS3Uri` with the S3 path. The two fields are in the JSON of the REST API. They are not in the API reference and the SDK models yet, so read them from the raw response.
 
-With playback, the upload ends shortly after the browser stops, so poll until `recordingUrl` is set or `recordingAvailable` is `false`. If your bucket later refuses the read, the response is the same as without playback.
+With playback, the upload ends shortly after the browser stops, so poll until `recordingUrl` is set or `recordingAvailable` is `false`. While the file is not in your bucket yet, `recordingUrl` is `null` and `recordingAvailable` stays `true`, for at most 10 minutes after the stop. If your bucket refuses the read, the response is the same as without playback after these 10 minutes.
 
 To turn on playback later, add `s3:GetObject` to the role, select **Change bucket**, save the same bucket, and verify again. Playback then works for new sessions. Recordings from before stay without playback in the dashboard, so read them from S3.
 
@@ -6669,19 +6768,23 @@ A [share link](/cloud/agent/sessions#share-a-read-only-link) of a session does n
 | Check | It fails when | Fix |
 | --- | --- | --- |
 | 1. No External ID | The role lets Browser Use in without an External ID. | Use the trust policy of the template, with its `StringEquals` condition on `sts:ExternalId`. |
-| 2. Wrong External ID | The role lets Browser Use in with any External ID. | The same. `StringLike` and `Null` conditions are not accepted. |
+| 2. Wrong External ID | The role lets Browser Use in with a random External ID. | The same. The check tries one random ID, so it finds a missing condition and a wildcard, such as `StringLike` with `*` or a `Null` condition. It cannot prove an exact match, so use `StringEquals`. |
 | 3. Assume the role | Browser Use cannot assume the role, or AWS does not answer check 1, 2 or 3. | Check the role ARN, the External ID and the principal in the trust policy. Set `MaxSessionDuration` to at least 14700. If AWS did not answer, try again in a minute. |
-| 4. Test upload | The upload to the bucket fails, or the bucket is in another region. | Allow `s3:PutObject` and `s3:AbortMultipartUpload` on the prefix. With a KMS key, allow `kms:GenerateDataKey` and `kms:Decrypt`, and let the key policy allow the role. For a region error, save the bucket again with its real region. |
+| 4. Test upload | The upload to the bucket fails, the bucket is in another AWS account than the role, or the bucket is in another region. | Use a bucket in the AWS account of the role. Allow `s3:PutObject` and `s3:AbortMultipartUpload` on the prefix. With a KMS key, allow `kms:GenerateDataKey` and `kms:Decrypt`, and let the key policy allow the role. For a region error, save the bucket again with its real region. |
 | 5. Playback | Only when AWS does not answer. | Try again in a minute. If the role refuses the read of the test file, setup passes and playback is off. |
 
 The test upload leaves one small text file under `<prefix>.browser-use-verify/`. You can delete it.
+
+**Verify** cannot test the `aws:PrincipalArn` condition, because every check comes from the Browser Use principal. If you write the trust policy yourself, make sure that it has this condition. Checks 1 to 3 test the External ID with three calls, so a condition other than `StringEquals` can pass them. Use `StringEquals` for an exact match.
 
 ## Limits
 
 - AWS S3 only, with a bucket in an AWS commercial region.
 - US region only. The [EU region](/cloud/eu-deployment) does not have recording storage.
 - Recordings come from cloud browsers (`/browsers` in API v2, v3 and v4) and V4 agent runs. Legacy V2 sessions and tasks, V3 sessions and the MCP server do not record in a project with recording storage.
+- **Save** and **Verify** share one limit: 10 requests in a minute for each project, and 10 requests in a minute for each user. A request over a limit gets `429`.
 - Not supported:
+  - A bucket in another AWS account than the role.
   - Bucket names with dots.
   - Bucket policies with `aws:SourceIp` or `aws:SourceVpce` conditions.
   - Object Lock buckets.
