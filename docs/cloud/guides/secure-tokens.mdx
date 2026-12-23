@@ -7,8 +7,8 @@ icon: "lock-keyhole"
 
 <Note>
 Secure Tokens are a private beta. Browser Use turns the feature on for each
-project on request. Outside the beta, the routes on these pages answer `404`
-or refuse the new fields. The feature is not available on the
+project on request. Outside the beta, the routes on these pages answer `404`,
+or they refuse or ignore the new fields. The feature is not available on the
 [EU deployment](/cloud/eu-deployment).
 </Note>
 
@@ -26,7 +26,7 @@ With Secure Tokens, a password or API key never enters the browser. You get a **
 1. A person types the value on `https://secure.browser-use.com`, or your code sends it inline.
 2. Browser Use Cloud makes one token per value and seals the value and its rules so only the relay can open them.
 3. Your code or the agent types the token. The page, its scripts, screenshots and the recording hold only the token.
-4. The Browser Use proxy routes connections to your rule hosts through the relay. Other hosts take the normal path.
+4. The Browser Use proxy routes connections to your rule hosts through the relay. Other hosts take the normal path. With a [custom proxy](/cloud/guides/secure-tokens-reference#custom-proxy), the relay reaches the site through your proxy.
 5. The relay swaps the token for the value where a rule allows it, and the site gets a normal login.
 
 ## What it protects
@@ -98,9 +98,10 @@ Only these see a value:
 - the person who types it on the secure page (or your code, inline);
 - Browser Use Cloud, which checks it and then keeps it only encrypted or sealed for the relay (for a secure link with `browserId`, sealed at once with no other copy);
 - the relay, in memory while the browser lives, logging no value, token or body;
-- your rule hosts, in the requests a rule allows.
+- your rule hosts, in the requests a rule allows;
+- your [custom proxy](/cloud/guides/secure-tokens-reference#a-proxy-that-decrypts-https), only when it decrypts HTTPS and the relay trusts its CA.
 
-The proxy carries sealed values it cannot open. No API route returns a value.
+The Browser Use proxy carries sealed values it cannot open. No API route returns a value.
 
 - **A token is not harmless inside its browser.** Anything that can make the browser send a request to a rule host can use the value there while the browser holds the secrets. In other browsers the token is only text.
 - **The relay protects the request, not the answer.** If a rule host echoes its request back, the answer holds the real value and the page, agent and CDP can read it. Set `swapRules` with the exact `path` of the login endpoint (other paths of that host then refuse the token) and use exact hosts, not wildcards. The relay swaps a token in a URL only for a rule with a `path`.
