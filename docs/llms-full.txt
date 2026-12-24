@@ -7889,6 +7889,8 @@ Source: https://docs.browser-use.com/cloud/guides/x402
 
 Legacy: x402 supports the V2 and V3 APIs only, not V4. Use an [API key](/cloud/quickstart) for V4.
 
+x402 does not cover browsers: `browsers.create` and every other V2 or V3 browser call fail on the x402 host. For browsers, use an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) on `https://api.browser-use.com`, and unset `BROWSER_USE_X402_PRIVATE_KEY`: while it is set, the SDK uses the x402 host even if you pass `api_key`.
+
 [x402](https://www.x402.org) lets code or an AI agent pay Browser Use Cloud with USDC on Base mainnet. No signup, card or API key: the wallet is the identity. You need an EVM wallet's private key and at least $1 of USDC on Base. No ETH for gas: payments use [EIP-3009](https://eips.ethereum.org/EIPS/eip-3009) and the facilitator pays gas.
 
 ## SDK
@@ -7927,19 +7929,19 @@ Python x402 is async only (`AsyncBrowserUse`). `x402_max_payment_usd` is a hard 
 
 ## Pricing and credits
 
-Each new paid request (such as creating a session) gets an x402 challenge. The SDK signs one option under your cap and retries. The payment becomes prepaid credit on a project tied to your wallet, and unused credit carries over. Polling, messages, stop, delete and follow-ups on a session the wallet created are free when they use its exact session ID.
+Each new paid request (such as creating a session) gets an x402 challenge. The SDK signs one option under your cap and retries. The payment becomes prepaid credit on a separate project tied to your wallet, and unused credit carries over. Your API-key account cannot spend it: to credit that account instead, attach its key to the paid request (see [Top up](#top-up-balance-agent-wallets)). Polling, messages, stop, delete and follow-ups on a session the wallet created are free when they use its exact session ID.
 
 A task that runs out of credit mid-run stops with `INSUFFICIENT_CREDITS`; it does not wait for another payment. Prices: [browser-use.com/pricing](https://browser-use.com/pricing).
 
 ## Top up, balance, agent wallets
 
-- **Top up an API-key account:** pass `api_key=` and `base_url="https://x402.api.browser-use.com/api/v3"`; the credit goes to that key's project. Spend it with a normal client.
+- **Top up an API-key account:** pass `api_key=` and `base_url="https://x402.api.browser-use.com/api/v3"`; the credit goes to that key's project. In raw HTTP, send the key in `X-Browser-Use-API-Key`. Spend the credit with a normal client on `https://api.browser-use.com`, browsers included.
 - **Balance:** `get_wallet_balance(private_key)` (TypeScript `getWalletBalance`) from the v3 SDK. It signs a message and moves no funds; `404` if the wallet never paid. For an API-key project, use `client.billing.account()` on a normal v3 client.
 - **Agent wallets:** [AgentCash](https://agentcash.dev) (local, MCP tools for Claude Code, Codex, Cursor) or [Coinbase Agentic Wallet](https://docs.cdp.coinbase.com/agentic-wallet/welcome) (`npx awal x402 pay https://x402.api.browser-use.com/api/v3/sessions -X POST -d '{"task": "..."}'`). Poll the session on the x402 host until `stopped`.
 
 ## Raw HTTP
 
-`https://x402.api.browser-use.com` serves every `/api/v2/*` and `/api/v3/*` route, not `/api/v4/*`. Use any [x402 client library](https://github.com/coinbase/x402#all-available-reference-sdks) to answer the `402` challenge.
+`https://x402.api.browser-use.com` serves the V2 and V3 routes for agent sessions, tasks, files, workspaces, profiles and billing. It does not serve browsers (`/api/v2/browsers`, `/api/v3/browsers`) or `/api/v4/*`. Use any [x402 client library](https://github.com/coinbase/x402#all-available-reference-sdks) to answer the `402` challenge.
 
 ## Advanced: bring your own x402 client
 
