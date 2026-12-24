@@ -8732,6 +8732,25 @@ print(agent.run_sync().final_result())
 - With `base_url` set to a server other than api.openai.com, `ChatOpenAI` uses chat completions and leaves out OpenAI-only request options that such servers reject.
 - These servers get no reasoning setting from `Agent(reasoning=...)`; pass `ChatOpenAI(..., reasoning_effort=...)` to send one.
 
+### Protoface
+
+Use [Protoface](https://docs.protoface.com/guides/llm-inference) with `ChatOpenAI`. Create an [API key](https://app.protoface.com/api-keys) and set `PROTOFACE_API_KEY` in your environment:
+
+```python
+import os
+from browser_use import Agent, Browser, ChatOpenAI
+
+llm = ChatOpenAI(
+    'deepseek/deepseek-v4.1-flash-1214',
+    base_url='https://llm.protoface.com/v1',
+    api_key=os.environ['PROTOFACE_API_KEY'],
+)
+agent = Agent('What is the title of https://example.com?', llm=llm, browser=Browser('chromium'))
+print(agent.run_sync().final_result())
+```
+
+The [models endpoint](https://llm.protoface.com/v1/models) lists the current model IDs. Choose a model that supports tool calling. `Browser('chromium')` uses a local browser.
+
 ### Ollama
 
 Run a local model with [Ollama](https://ollama.com) through its OpenAI-compatible API. Pull a model that supports tool calling first, for example `ollama pull qwen2.5:7b`:
