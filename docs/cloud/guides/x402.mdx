@@ -53,9 +53,11 @@ Python x402 is async only (`AsyncBrowserUse`). `x402_max_payment_usd` is a hard 
 
 ## Pricing and credits
 
-Each new paid request (such as creating a session) gets an x402 challenge. The SDK signs one option under your cap and retries. The payment becomes prepaid credit on a separate project tied to your wallet, and unused credit carries over. Your API-key account cannot spend it: to credit that account instead, send one top-up request with its key (see [Top up](#top-up-balance-agent-wallets)). Polling, messages, stop, delete and follow-ups on a session the wallet created are free when they use its exact session ID.
+Each new paid request (such as creating a session) gets an x402 challenge. The SDK signs one option under your cap and retries. The payment becomes prepaid credit on a separate project tied to your wallet, and unused credit carries over. Your API-key account cannot spend it: to credit that account instead, send one top-up request with its key (see [Top up](#top-up-balance-agent-wallets)). **Wallet only:** unset `BROWSER_USE_API_KEY`. The SDK reads it in x402 mode too and sends it with each request, so the credit goes to that key's project and polls of the session are charged.
 
-A task that runs out of credit mid-run stops with `INSUFFICIENT_CREDITS`; it does not wait for another payment. Prices: [browser-use.com/pricing](https://browser-use.com/pricing).
+On V3, polling, messages, stop, delete and follow-ups on a session the wallet created are free when they use its exact session ID. On V2, every status poll, stop, delete and follow-up is a new payment, and `client.run` polls every 2 seconds. Use V3.
+
+A task that runs out of credit mid-run stops; it does not wait for another payment. On V2 the task `status` is `stopped` and `output` is `Agent stopped because of insufficient credits`. V3 caps the session cost at your balance, and `output` is `Task stopped: session cost limit reached.` Prices: [browser-use.com/pricing](https://browser-use.com/pricing).
 
 ## Top up, balance, agent wallets
 
@@ -114,7 +116,7 @@ const client = new BrowserUse({ x402 });
 ## Troubleshooting
 
 - **402 never settles:** the wallet has no USDC on Base mainnet (`eip155:8453`, not Sepolia), or your HTTP client is not x402-aware.
-- **Second task paid again:** expected. Reuse the session, or top up an API-key account.
+- **Second task paid again:** expected. On V3, reuse the session. On V2, follow-ups and polls are paid too. Or top up an API-key account.
 - **503 "payment was not settled":** no USDC moved. Retry.
 - **Credits show \$0 after paying:** wait a few seconds; if it persists, contact support with your wallet address.
 
