@@ -7933,7 +7933,7 @@ Each new paid request (such as creating a session) gets an x402 challenge. The S
 
 On V3, polling, messages, stop, delete and follow-ups on a session the wallet created are free when they use its exact session ID. On V2, every status poll, stop, delete and follow-up is a new payment, and `client.run` polls every 2 seconds. Use V3.
 
-A task that runs out of credit mid-run stops; it does not wait for another payment. On V2 the task `status` is `stopped` and `output` is `Agent stopped because of insufficient credits`. V3 caps the session cost at your balance, and `output` is `Task stopped: session cost limit reached.` Prices: [browser-use.com/pricing](https://browser-use.com/pricing).
+A task that runs out of credit mid-run stops; it does not wait for another payment. On V2 the task `status` is `stopped` and `output` is `Agent stopped because of insufficient credits`. V3 caps the session cost at your balance and ends the task early, so `output` may hold a partial result or an error message. It is `Task stopped: session cost limit reached.` only when the first model call is refused. Prices: [browser-use.com/pricing](https://browser-use.com/pricing).
 
 ## Top up, balance, agent wallets
 
@@ -7990,7 +7990,7 @@ const client = new BrowserUse({ x402 });
 ## Troubleshooting
 
 - **402 never settles:** the wallet has no USDC on Base mainnet (`eip155:8453`, not Sepolia), or your HTTP client is not x402-aware.
-- **Second task paid again:** expected. On V3, reuse the session. On V2, follow-ups and polls are paid too. Or top up an API-key account.
+- **Second task paid again:** expected. On V3, reuse the session. A follow-up needs at least $0.10 of credit left; with less, make another paid request first. On V2, follow-ups and polls are paid too. Or top up an API-key account.
 - **503 "payment was not settled":** no USDC moved. Retry.
 - **Credits show $0 after paying:** wait a few seconds; if it persists, contact support with your wallet address.
 
