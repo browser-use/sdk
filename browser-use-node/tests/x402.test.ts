@@ -141,4 +141,13 @@ describe("x402 wallet token", () => {
     expect((await withWalletToken(fetch)(RUN)).status).toBe(401);
     expect(sent).toHaveLength(1);
   });
+
+  it("drops a refused token without a private key", async () => {
+    const { sent, fetch } = server([201, "t1"], [401], [200, "t2"], [200]);
+    const call = withWalletToken(fetch);
+    await call(`${BASE}/sessions`, { method: "POST" });
+    expect((await call(RUN)).status).toBe(200);
+    await call(RUN);
+    expect(sent).toEqual([null, "t1", null, "t2"]);
+  });
 });

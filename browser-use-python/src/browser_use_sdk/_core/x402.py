@@ -132,12 +132,15 @@ class WalletTokenAuth(httpx.Auth):
             request.headers[WALLET_TOKEN_HEADER] = sent
         response = yield request
         # A 401 comes before the call runs, so a repeat is safe for stop and delete too.
-        if response.status_code == 401 and self._private_key:
+        if response.status_code == 401:
             # Another call can have a new token already.
             if self._token == sent:
                 await self._sign_in()
-            if self._token:
-                request.headers[WALLET_TOKEN_HEADER] = self._token
+            if self._token != sent:
+                # Without a new token the call goes out as before, and can be paid.
+                request.headers.pop(WALLET_TOKEN_HEADER, None)
+                if self._token:
+                    request.headers[WALLET_TOKEN_HEADER] = self._token
                 response = yield request
         self._keep(response.headers.get(WALLET_TOKEN_HEADER))
 

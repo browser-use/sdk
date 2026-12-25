@@ -168,10 +168,11 @@ export function withWalletToken(payingFetch: FetchLike, privateKey?: string): Fe
     const sent = token;
     let response = await send();
     // A 401 comes before the call runs, so a repeat is safe for stop and delete too.
-    if (managed && response.status === 401 && privateKey) {
+    if (managed && response.status === 401) {
       // Another call can have a new token already.
       if (token === sent) await signIn(url);
-      if (token) {
+      // Without a new token the call goes out as before, and can be paid.
+      if (token !== sent) {
         await response.body?.cancel();
         response = await send();
       }

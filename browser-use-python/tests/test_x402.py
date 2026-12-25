@@ -169,6 +169,16 @@ async def test_without_a_private_key_a_401_reaches_the_caller() -> None:
     assert len(server.sent) == 1
 
 
+@run_async
+async def test_without_a_private_key_a_refused_token_is_dropped() -> None:
+    server = Server((201, "t1"), (401, None), (200, "t2"), (200, None))
+    async with server.client() as http:
+        await http.post("https://x402.example/api/v3/sessions")
+        assert (await http.get(RUN)).status_code == 200
+        await http.get(RUN)
+    assert [token for _, token in server.sent] == [None, "t1", None, "t2"]
+
+
 def test_the_signed_messages_are_the_ones_of_the_server() -> None:
     build = x402_helpers._build_wallet_auth_message
     head, tail = "Browser Use x402 wallet authentication\nAction: ", "\nWallet: 0xA\nIssued At: T\nNonce: N"
