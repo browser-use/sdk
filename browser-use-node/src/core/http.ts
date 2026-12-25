@@ -175,7 +175,7 @@ export class HttpClient {
         let refusal: unknown;
         let readingBody = false;
         try {
-          response = await fetchImpl(url.toString(), {
+          const init: RequestInit = {
             method,
             headers,
             body:
@@ -187,7 +187,9 @@ export class HttpClient {
             signal,
             // Never follow redirects: they would forward the API key to another origin.
             redirect: "manual",
-          });
+          };
+          // The signal of the caller replaces the timeout.
+          response = await fetchImpl(url.toString(), init, options?.signal ? undefined : this.timeout);
           // Read success bodies here so a GET cut off mid-body is retried like a reset.
           readingBody = true;
           if (response.ok && response.status !== 204) text = await response.text();

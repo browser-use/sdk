@@ -80,6 +80,9 @@ describe("x402 wallet token", () => {
   const cloud = {
     signIn: "ok" as SignInMode,
     delay: 0,
+    /** How many sign-ins get a 429 first. */
+    busy: 0,
+    retryAfter: 1,
     required: false,
     valid: new Set<string>(),
     calls: [] as { call: string; token: string | undefined }[],
@@ -104,6 +107,7 @@ describe("x402 wallet token", () => {
     if (call === "POST /api/v3/x402/token") {
       const signed = Boolean(JSON.parse(body).signature);
       if (signed) cloud.signIns.push(JSON.parse(body));
+      if (cloud.busy-- > 0) return [429, { "Retry-After": String(cloud.retryAfter) }];
       await new Promise((resolve) => setTimeout(resolve, cloud.signIn === "hang" ? 20_000 : cloud.delay).unref());
       if (cloud.signIn === "no route") return [402, price];
       if (cloud.signIn === "no secret" || (cloud.signIn === "unknown wallet" && signed)) return [404];
@@ -119,7 +123,7 @@ describe("x402 wallet token", () => {
     }
     if (FREE.test(call)) {
       const v3 = call.includes("/v3/");
-      if (token && cloud.valid.has(token)) return [200];
+      if (givesTokens && token && cloud.valid.has(token)) return [200];
       if (givesTokens && ((token && !v3) || (v3 && cloud.required))) return [401];
       if (v3) return [200];
     }
@@ -131,6 +135,8 @@ describe("x402 wallet token", () => {
     Object.assign(cloud, {
       signIn: "ok",
       delay: 0,
+      busy: 0,
+      retryAfter: 1,
       required: false,
       valid: new Set(),
       calls: [],
@@ -281,7 +287,7 @@ describe("x402 wallet token", () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     await pay(http);
     cloud.payments = [];
-    await waiting;
+    expect(await waiting).toEqual(["ok"]);
     expect(await poll(http, 2, 1)).toEqual(["ok"]);
     expect(cloud.payments).toEqual([]);
     expect(cloud.signIns).toHaveLength(1);
@@ -327,6 +333,64 @@ describe("x402 wallet token", () => {
     // One for each client.
     expect(cloud.signIns).toHaveLength(2);
   });
+
+  it.each([
+    ["no route", "live token", false],
+    ["no route", "live token", true],
+    ["no route", "new process", false],
+    ["no route", "new process", true],
+    ["no secret", "live token", false],
+    ["no secret", "live token", true],
+  ] as const)(
+    "never pays an old instance after the server showed tokens (%s, %s, own signer %s)",
+    async (old, start, signer) => {
+      const http = await client(2, signer);
+      await (start === "live token" ? pay(http) : poll(http, 2, 1));
+      Object.assign(cloud, { payments: [], signIn: old });
+      expect(await poll(http, 2, 3)).toEqual([402]);
+      expect(await poll(http, 2, 1)).toEqual([402]);
+      cloud.signIn = "ok";
+      // An own signer has no token in a new process.
+      expect(await poll(http, 2, 3)).toEqual([signer && start === "new process" ? 402 : "ok"]);
+      expect(cloud.payments).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["once", 1, 1, 5_000, "ok", 2],
+    ["twice", 2, 0, 5_000, 429, 2],
+    ["longer than the timeout", 1, 5, 5_000, 429, 1],
+  ] as const)("tries a busy sign-in once more (%s)", async (_, busy, retryAfter, timeout, outcome, signIns) => {
+    Object.assign(cloud, { busy, retryAfter });
+    const start = performance.now();
+    expect(await poll(await client(2, false, timeout), 2, 5)).toEqual([outcome]);
+    if (signIns === 2) expect(performance.now() - start).toBeGreaterThanOrEqual(retryAfter * 1000 - 5);
+    expect(cloud.signIns).toHaveLength(signIns);
+    expect(cloud.payments).toEqual([]);
+  });
+
+  it("waits no longer than 5 seconds for a busy sign-in", async () => {
+    Object.assign(cloud, { busy: 1, retryAfter: 60 });
+    const start = performance.now();
+    expect(await poll(await client(2, false, 30_000), 2, 1)).toEqual(["ok"]);
+    expect(performance.now() - start).toBeLessThan(7_000);
+  }, 10_000);
+
+  it.each([5_001, 1_234.5, 2 ** 31 - 1])("takes a timeout of %s ms", async (timeout) => {
+    expect(await poll(await client(2, false, timeout), 2, 2)).toEqual(["ok"]);
+    expect(await poll(await client(3, false, timeout), 3, 2)).toEqual(["ok"]);
+    expect(cloud.payments).toEqual([]);
+  });
+
+  it.each([0, 1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 40])(
+    "takes a timeout of %s ms with a signal of the caller",
+    async (timeout) => {
+      const http = await client(2, false, timeout);
+      const signal = AbortSignal.timeout(5_000);
+      expect(await http.request("GET", "/tasks/run-1/status", { signal })).toEqual({ detail: "test" });
+      expect(cloud.payments).toEqual([]);
+    },
+  );
 
   it("signs the message of the server", async () => {
     await poll(await client(), 2, 1);

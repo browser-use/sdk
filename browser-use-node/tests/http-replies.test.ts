@@ -72,6 +72,7 @@ describe("HttpClient replies", () => {
     expect(fetch).toHaveBeenCalledWith(
       "https://api.example.com/api/v4/browsers",
       expect.objectContaining({ method: "POST" }),
+      expect.any(Number),
     );
     expect(error).toBeInstanceOf(CredentialNotSupportedError);
     expect(error).toMatchObject({
@@ -97,6 +98,7 @@ describe("HttpClient replies", () => {
     expect(fetch).toHaveBeenLastCalledWith(
       `https://api.example.com/runs/${RUN_ID}/cancel`,
       expect.objectContaining({ method: "POST" }),
+      expect.any(Number),
     );
   });
 });

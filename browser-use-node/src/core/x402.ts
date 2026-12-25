@@ -16,6 +16,8 @@ export type X402Client = any;
 export type FetchLike = (
   input: RequestInfo | URL,
   init?: RequestInit,
+  /** The time in ms after which `init.signal` aborts, when that is known. */
+  timeout?: number,
 ) => Promise<Response>;
 
 export const X402_BASE_URL_DEFAULT = "https://x402.api.browser-use.com/api/v3";
@@ -31,6 +33,9 @@ const TOKEN_ACTION = "manage sessions for 24 hours";
 /** One hour before the token ends. */
 const TOKEN_REFRESH_MS = 23 * 3600 * 1000;
 const TOKEN_RETRY_MS = 60 * 1000;
+const MAX_SIGN_IN_WAIT_MS = 5_000;
+/** Timers take no longer time. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 /** The calls that the server makes free with a token. All others on a run, such as files, stay paid calls. */
 const FREE_WITH_TOKEN =
   /^(GET .*\/(sessions\/[^/]+(\/messages)?|tasks\/[^/]+(\/status|\/logs)?)|POST .*\/sessions\/[^/]+\/stop|PATCH .*\/(sessions|tasks)\/[^/]+|DELETE .*\/sessions\/[^/]+)$/;
@@ -136,41 +141,67 @@ interface SignIn {
   endedAt?: number;
 }
 
+/** Half the time of a call, so a call that needs no token can still finish after a sign-in that hangs. */
+function signInTime(timeout = 30_000): number {
+  return timeout > 0 ? Math.min(Math.ceil(timeout / 2), MAX_TIMER_MS) : 1;
+}
+
+function retryAfter(response: Response): number | undefined {
+  const value = response.headers.get("Retry-After")?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
 /** Get a wallet token for a signature, or without a key only ask if the server gives tokens. Never pays. */
-async function fetchWalletToken(privateKey: string | undefined, url: string, timeout: number): Promise<SignIn> {
+async function fetchWalletToken(
+  plainFetch: FetchLike,
+  privateKey: string | undefined,
+  url: string,
+  timeout: number | undefined,
+): Promise<SignIn> {
   const failed = "The wallet sign-in failed, so the call did not run and nothing was charged.";
   const unsigned = { address: "", issued_at: "", nonce: "", signature: "" };
-  // A 404 is a wallet without a payment or a server without tokens; an unsigned call tells which one.
-  const bodies = privateKey ? [await signedWalletAuth(privateKey, TOKEN_ACTION), unsigned] : [unsigned];
-  // Half the time of a call, so a call that needs no token can still finish after a sign-in that hangs.
-  const signal = AbortSignal.timeout(timeout / 2);
-  for (const body of bodies) {
-    let status: number;
-    let detail: unknown;
-    try {
+  const time = signInTime(timeout);
+  const signal = AbortSignal.timeout(time);
+  const deadline = performance.now() + time;
+  const post = async (body: unknown): Promise<Response> => {
+    const send = () =>
       // The plain fetch: an x402 fetch would pay a 402 of a server without this route.
-      const resp = await fetch(`${new URL(url).origin}/api/v3/x402/token`, {
+      plainFetch(`${new URL(url).origin}/api/v3/x402/token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         redirect: "manual",
         signal,
       });
-      const token = resp.headers.get(WALLET_TOKEN_HEADER);
-      detail = await resp.json().catch(() => undefined);
-      if (resp.ok && token) return { token, offered: true };
-      status = resp.status;
-    } catch (cause) {
-      return { offered: true, error: new Error(`${failed} ${String(cause)}`, { cause }) };
+    const response = await send();
+    if (response.status !== 429) return response;
+    const wait = Math.min((retryAfter(response) ?? 1) * 1000, MAX_SIGN_IN_WAIT_MS);
+    if (performance.now() + wait >= deadline) return response;
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    return send();
+  };
+  try {
+    let body = privateKey ? await signedWalletAuth(privateKey, TOKEN_ACTION) : unsigned;
+    let response = await post(body);
+    if (response.status === 404 && body !== unsigned) {
+      // A wallet without a payment or a server without tokens; an unsigned call tells which one.
+      await response.body?.cancel();
+      body = unsigned;
+      response = await post(body);
     }
-    if (status === 404 && body !== unsigned) continue;
+    const { status } = response;
+    const token = response.headers.get(WALLET_TOKEN_HEADER);
+    const detail: unknown = await response.json().catch(() => undefined);
+    if (response.ok && token) return { token, offered: true };
     if (status === 402 || status === 404) return { offered: false };
     if (body === unsigned && (status === 401 || status === 422)) return { offered: true };
     const reason = (detail as { detail?: unknown } | undefined)?.detail;
     const message = typeof reason === "string" ? `${failed} ${reason}` : failed;
-    return { offered: true, error: new BrowserUseError(status, message, detail) };
+    return { offered: true, error: new BrowserUseError(status, message, detail, retryAfter(response)) };
+  } catch (cause) {
+    return { offered: true, error: new Error(`${failed} ${String(cause)}`, { cause }) };
   }
-  throw new Error("Unreachable: the unsigned call always returns");
 }
 
 /** Wait for shared work, but only as long as this caller waits. */
@@ -188,39 +219,53 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal | null | undefine
  * Keep the wallet token of paid responses and send it with calls on an existing run.
  *
  * Such a call never pays when the server gives tokens: it goes out with `plainFetch`, and with
- * `payingFetch` only after the server showed that it has no token route.
+ * `payingFetch` only after the server showed that it has no token route and never showed the opposite.
  */
 export function withWalletToken(
   payingFetch: FetchLike,
   plainFetch: FetchLike,
   privateKey?: string,
-  timeout = 30_000,
 ): FetchLike {
   let token: string | undefined;
   let refreshAt = 0;
   let last: SignIn = { offered: true };
   let running: Promise<SignIn> | undefined;
+  /** During a deploy an old instance can still say that there is no token route. */
+  let givesTokens = false;
   const keep = (value: string | null | undefined) => {
     if (!value) return;
     token = value;
+    givesTokens = true;
     refreshAt = Date.now() + TOKEN_REFRESH_MS;
   };
-  /** Sign in once for all calls that wait; a call never waits for a second failure. */
-  const signIn = (url: string, started: number, signal: AbortSignal | null | undefined): Promise<SignIn> => {
-    if (!last.token && last.endedAt !== undefined && last.endedAt >= started) return Promise.resolve(last);
-    running ??= fetchWalletToken(privateKey, url, timeout)
+  const newer = (refused: string | undefined): SignIn | undefined =>
+    token && token !== refused ? { token, offered: true } : undefined;
+  /** Get another token than the refused one. Calls that wait together share one sign-in, also a failed one. */
+  const signIn = async (
+    refused: string | undefined,
+    url: string,
+    started: number,
+    signal: AbortSignal | null | undefined,
+    timeout: number | undefined,
+  ): Promise<SignIn> => {
+    const found = newer(refused);
+    if (found) return found;
+    if (!last.token && last.endedAt !== undefined && last.endedAt >= started) return last;
+    running ??= fetchWalletToken(plainFetch, privateKey, url, timeout)
       .then((result) => {
         keep(result.token);
-        const now = performance.now();
         if (!result.token && refreshAt <= Date.now()) refreshAt = Date.now() + TOKEN_RETRY_MS;
-        return (last = { ...result, endedAt: now });
+        if (result.offered && !result.error) givesTokens = true;
+        return (last = { ...result, endedAt: performance.now() });
       })
       .finally(() => {
         running = undefined;
       });
-    return untilAborted(running, signal);
+    const result = await untilAborted(running, signal);
+    // A paid call can have brought a token while the sign-in failed.
+    return newer(refused) ?? result;
   };
-  return async (input, init) => {
+  return async (input, init, timeout) => {
     const url = String(input);
     if (!FREE_WITH_TOKEN.test(`${(init?.method ?? "GET").toUpperCase()} ${new URL(url).pathname}`)) {
       const response = await payingFetch(input, init);
@@ -236,24 +281,22 @@ export function withWalletToken(
       );
     const signal = init?.signal;
     const started = performance.now();
-    const otherToken = async (refused: string | undefined): Promise<SignIn> =>
-      token && token !== refused ? { token, offered: true } : signIn(url, started, signal);
     // A new process has no token of the run that it polls, and an old token ends after 24 hours.
     // A failure does not matter yet: the server may take the old token, or none on V3.
-    if (privateKey && Date.now() >= refreshAt) await signIn(url, started, signal);
+    if (privateKey && Date.now() >= refreshAt) await signIn(token, url, started, signal, timeout);
     const sent = token;
     let response = await send(sent);
     let result: SignIn;
     if (response.status === 401) {
       // An own signer cannot sign in, but another call can have brought a new token.
-      result = privateKey || token !== sent ? await otherToken(sent) : { offered: true };
+      result = privateKey ? await signIn(sent, url, started, signal, timeout) : (newer(sent) ?? { offered: true });
       if (!result.token) {
         // A paid call can have brought a newer token in the meantime.
         if (token === sent) token = undefined;
         return response;
       }
     } else if (response.status === 402) {
-      result = await otherToken(sent);
+      result = await signIn(sent, url, started, signal, timeout);
       if (result.error) {
         await response.body?.cancel();
         throw result.error;
@@ -263,11 +306,12 @@ export function withWalletToken(
       return response;
     }
     // A 401 or 402 comes before the call runs, so a repeat is safe for stop and delete too.
-    if (result.token || !result.offered) {
+    const mayPay = !result.offered && !givesTokens;
+    if (result.token || mayPay) {
       await response.body?.cancel();
       response = result.token ? await send(result.token) : await payingFetch(input, init);
     }
-    if (response.status === 402 && result.offered) {
+    if (response.status === 402 && !mayPay) {
       await response.body?.cancel();
       throw new BrowserUseError(402, TOKEN_NEEDED);
     }

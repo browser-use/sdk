@@ -16,11 +16,12 @@ from __future__ import annotations
 import asyncio
 import importlib
 import re
+import sys
 import threading
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, localcontext
-from typing import Any, NamedTuple
+from typing import Any, Generic, NamedTuple, TypeVar
 from urllib.parse import urlsplit
 
 import httpx
@@ -47,6 +48,7 @@ _TOKEN_ACTION = "manage sessions for 24 hours"
 # One hour before the token ends.
 _TOKEN_REFRESH_SECONDS = 23 * 3600
 _TOKEN_RETRY_SECONDS = 60
+_MAX_SIGN_IN_WAIT = 5.0
 # The calls that the server makes free with a token. All others on a run, such as files, stay paid calls.
 _FREE_WITH_TOKEN = re.compile(
     r"GET .*/(sessions/[^/]+(/messages)?|tasks/[^/]+(/status|/logs)?)"
@@ -104,19 +106,21 @@ class _SignIn(NamedTuple):
     ended_at: float = 0.0
 
 
-async def fetch_wallet_token(private_key: str | None, base_url: str, timeout: float) -> _SignIn:
+async def fetch_wallet_token(
+    private_key: str | None, base_url: str, timeout: float, transport: httpx.AsyncBaseTransport
+) -> _SignIn:
     """Get a wallet token for a signature, or without a key only ask if the server gives tokens. Never pays."""
     url = urlsplit(base_url)
     bodies = [_signed_wallet_auth(private_key, _TOKEN_ACTION)] if private_key else []
     # A 404 is a wallet without a payment or a server without tokens; an unsigned call tells which one.
     bodies.append({"address": "", "issued_at": "", "nonce": "", "signature": ""})
+    # Not closed, because that would close the transport of the calls.
+    http = httpx.AsyncClient(transport=transport, timeout=timeout)
     try:
-        # A plain client: an x402 client would pay a 402 of a server without this route.
-        async with httpx.AsyncClient(timeout=timeout) as http:
-            for body in bodies:
-                resp = await http.post(f"{url.scheme}://{url.netloc}/api/v3/x402/token", json=body)
-                if resp.status_code != 404:
-                    break
+        for body in bodies:
+            resp = await _post_again_after_429(http, f"{url.scheme}://{url.netloc}/api/v3/x402/token", body)
+            if resp.status_code != 404:
+                break
     except httpx.TransportError as e:
         message = f"The wallet sign-in failed, so the call did not run and nothing was charged. {e}".strip()
         error = type(e)(message)
@@ -135,30 +139,85 @@ async def fetch_wallet_token(private_key: str | None, base_url: str, timeout: fl
         detail = None
     reason = detail.get("detail") if isinstance(detail, dict) else None
     message = f"The wallet sign-in failed, so the call did not run and nothing was charged. {reason or ''}".strip()
-    return _SignIn(error=BrowserUseError(resp.status_code, message, detail))
+    return _SignIn(error=BrowserUseError(resp.status_code, message, detail, _retry_after(resp)))
+
+
+def _retry_after(resp: httpx.Response) -> int | None:
+    raw = resp.headers.get("Retry-After", "").strip()
+    return int(raw) if raw.isascii() and raw.isdigit() else None
+
+
+async def _post_again_after_429(http: httpx.AsyncClient, url: str, body: dict[str, str]) -> httpx.Response:
+    resp = await http.post(url, json=body)
+    if resp.status_code == 429:
+        asked = _retry_after(resp)
+        wait = min(1.0 if asked is None else asked, _MAX_SIGN_IN_WAIT)
+        limit = http.timeout.read
+        if limit is None or wait < limit:
+            await _async_library().sleep(wait)
+            resp = await http.post(url, json=body)
+    return resp
+
+
+def _async_library() -> Any:
+    """The module asyncio or trio, chosen as httpcore does it: trio always loads sniffio."""
+    sniffio = sys.modules.get("sniffio")
+    return importlib.import_module("trio") if sniffio and sniffio.current_async_library() == "trio" else asyncio
+
+
+def _event_loop() -> Any:
+    library = _async_library()
+    return asyncio.get_running_loop() if library is asyncio else library.lowlevel.current_trio_token()
+
+
+def _has_ended(loop: Any) -> bool:
+    if isinstance(loop, asyncio.AbstractEventLoop):
+        return loop.is_closed()
+    try:
+        # A trio token has no other public sign of its end.
+        loop.run_sync_soon(int)
+    except RuntimeError:
+        return True
+    return False
+
+
+_T = TypeVar("_T")
+
+
+class _PerLoop(Generic[_T]):
+    """One value for each event loop, because a connection or a lock works only in the loop that made it."""
+
+    def __init__(self, make: Callable[[], _T]) -> None:
+        self._make = make
+        # One client can serve several threads, each with its own event loop.
+        self._guard = threading.Lock()
+        self._values: dict[Any, _T] = {}
+
+    def get(self) -> _T:
+        loop = _event_loop()
+        with self._guard:
+            if loop not in self._values:
+                self._values = {known: value for known, value in self._values.items() if not _has_ended(known)}
+                self._values[loop] = self._make()
+            return self._values[loop]
+
+    def pop(self) -> _T | None:
+        with self._guard:
+            return self._values.pop(_event_loop(), None)
 
 
 class LoopTransport(httpx.AsyncBaseTransport):
-    """One connection pool for each event loop, because a pooled connection works only in the loop that opened it."""
+    """One connection pool for each event loop."""
 
     def __init__(self) -> None:
-        self._ssl = httpx.create_ssl_context()
-        self._guard = threading.Lock()
-        self._pools: dict[asyncio.AbstractEventLoop, httpx.AsyncHTTPTransport] = {}
+        verify = httpx.create_ssl_context()
+        self._pools = _PerLoop(lambda: httpx.AsyncHTTPTransport(verify=verify))
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        loop = asyncio.get_running_loop()
-        with self._guard:
-            pool = self._pools.get(loop)
-            if pool is None:
-                # A pool of a closed loop has no usable connection left.
-                self._pools = {known: old for known, old in self._pools.items() if not known.is_closed()}
-                pool = self._pools[loop] = httpx.AsyncHTTPTransport(verify=self._ssl)
-        return await pool.handle_async_request(request)
+        return await self._pools.get().handle_async_request(request)
 
     async def aclose(self) -> None:
-        with self._guard:
-            pool = self._pools.pop(asyncio.get_running_loop(), None)
+        pool = self._pools.pop()
         if pool:
             await pool.aclose()
 
@@ -183,25 +242,30 @@ class WalletTokenAuth(httpx.Auth):
     """Keep the wallet token of paid responses and send it with calls on an existing run.
 
     Such a call never pays when the server gives tokens: it goes out without a payment, and may
-    pay only after the server showed that it has no token route.
+    pay only after the server showed that it has no token route and never showed the opposite.
     """
 
-    def __init__(self, private_key: str | None, base_url: str, timeout: float) -> None:
+    def __init__(
+        self, private_key: str | None, base_url: str, timeout: float, transport: httpx.AsyncBaseTransport
+    ) -> None:
         self._private_key = private_key
         self._base_url = base_url
         self._timeout = timeout
+        self._transport = transport
         self._token: str | None = None
         self._refresh_at = 0.0
         self._last = _SignIn()
-        # One client can serve several threads, each with its own event loop, so nothing here is bound to a loop.
+        # During a deploy an old instance can still say that there is no token route.
+        self._gives_tokens = False
         self._guard = threading.Lock()
-        self._running: dict[asyncio.AbstractEventLoop, asyncio.Task[_SignIn]] = {}
+        self._locks = _PerLoop(lambda: _async_library().Lock())
 
     def _keep(self, token: str | None) -> None:
         if token:
             with self._guard:
                 self._token = token
                 self._refresh_at = time.monotonic() + _TOKEN_REFRESH_SECONDS
+                self._gives_tokens = True
 
     def _drop(self, refused: str | None) -> None:
         with self._guard:
@@ -209,38 +273,40 @@ class WalletTokenAuth(httpx.Auth):
             if self._token == refused:
                 self._token = None
 
+    def _newer(self, refused: str | None) -> _SignIn | None:
+        token = self._token
+        return _SignIn(token) if token and token != refused else None
+
     async def _fetch(self) -> _SignIn:
-        result = await fetch_wallet_token(self._private_key, self._base_url, self._timeout)
+        result = await fetch_wallet_token(self._private_key, self._base_url, self._timeout, self._transport)
         self._keep(result.token)
         now = time.monotonic()
         with self._guard:
             if not result.token and self._refresh_at <= now:
                 self._refresh_at = now + _TOKEN_RETRY_SECONDS
+            if result.offered and not result.error:
+                self._gives_tokens = True
             self._last = result._replace(ended_at=now)
         return self._last
 
-    async def _sign_in(self, started: float) -> _SignIn:
-        """Sign in once for all calls of this event loop that wait; a call never waits for a second failure."""
-        last = self._last
-        if not last.token and last.ended_at >= started:
-            return last
-        loop = asyncio.get_running_loop()
-        task = self._running.get(loop)
-        if task is None:
-            task = self._running[loop] = loop.create_task(self._fetch())
-            task.add_done_callback(lambda _: self._running.pop(loop, None))
-        # A cancelled call must not end the sign-in of the others.
-        return await asyncio.shield(task)
-
-    async def _other_token(self, refused: str | None, started: float) -> _SignIn:
-        token = self._token
-        if token and token != refused:
-            return _SignIn(token)
-        return await self._sign_in(started)
+    async def _sign_in(self, refused: str | None, started: float) -> _SignIn:
+        """Get another token than the refused one. Calls that wait together share one sign-in, also a failed one."""
+        found = self._newer(refused)
+        if found:
+            return found
+        async with self._locks.get():
+            last = self._last
+            if not self._newer(refused) and (last.token or last.ended_at < started):
+                last = await self._fetch()
+        # A paid call can have brought a token while the sign-in failed.
+        return self._newer(refused) or last
 
     async def async_auth_flow(
         self, request: httpx.Request
     ) -> AsyncGenerator[httpx.Request, httpx.Response]:
+        if request.url.userinfo:
+            # httpx takes the login of a base URL only for a client without auth.
+            next(httpx.BasicAuth(request.url.username, request.url.password).auth_flow(request))
         if not _FREE_WITH_TOKEN.fullmatch(f"{request.method} {request.url.path}"):
             response = yield request
             self._keep(response.headers.get(WALLET_TOKEN_HEADER))
@@ -249,7 +315,7 @@ class WalletTokenAuth(httpx.Auth):
         # A new process has no token of the run that it polls, and an old token ends after 24 hours.
         # A failure does not matter yet: the server may take the old token, or none on V3.
         if self._private_key and started >= self._refresh_at:
-            await self._sign_in(started)
+            await self._sign_in(self._token, started)
         request.extensions[_NO_PAYMENT] = True
         sent = self._token
         if sent:
@@ -257,27 +323,27 @@ class WalletTokenAuth(httpx.Auth):
         response = yield request
         if response.status_code == 401:
             # An own signer cannot sign in, but another call can have brought a new token.
-            can_renew = self._private_key or self._token != sent
-            result = await self._other_token(sent, started) if can_renew else _SignIn()
+            result = await self._sign_in(sent, started) if self._private_key else self._newer(sent) or _SignIn()
             if not result.token:
                 self._drop(sent)
                 return
         elif response.status_code == 402:
-            result = await self._other_token(sent, started)
+            result = await self._sign_in(sent, started)
             if result.error:
                 raise result.error
         else:
             self._keep(response.headers.get(WALLET_TOKEN_HEADER))
             return
         # A 401 or 402 comes before the call runs, so a repeat is safe for stop and delete too.
+        may_pay = not result.offered and not self._gives_tokens
         if result.token:
             request.headers[WALLET_TOKEN_HEADER] = result.token
             response = yield request
-        elif not result.offered:
+        elif may_pay:
             del request.extensions[_NO_PAYMENT]
             request.headers.pop(WALLET_TOKEN_HEADER, None)
             response = yield request
-        if response.status_code == 402 and result.offered:
+        if response.status_code == 402 and not may_pay:
             raise BrowserUseError(402, _TOKEN_NEEDED)
         self._keep(response.headers.get(WALLET_TOKEN_HEADER))
 
@@ -412,5 +478,5 @@ def x402_async_httpx_client(
         transport=WalletTokenTransport(clients_pkg.x402_httpx_transport(x402_client, plain), plain),
         base_url=base_url,
         timeout=timeout,
-        auth=WalletTokenAuth(private_key, base_url, timeout),
+        auth=WalletTokenAuth(private_key, base_url, timeout, plain),
     )

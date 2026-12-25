@@ -101,11 +101,14 @@ class Cloud:
     def __init__(self) -> None:
         self.sign_in = "ok"  # or "down", "hang", "refused", "no route", "no secret", "unknown wallet"
         self.delay = 0.0
+        self.busy = 0  # How many sign-ins get a 429 first.
+        self.retry_after = 1
         self.required = False
         self.valid: set[str] = set()
         self.calls: list[tuple[str, str, str | None]] = []
         self.payments: list[str] = []
         self.sign_ins = 0
+        self.logins: set[str | None] = set()
         self.lock = threading.Lock()
         self.stopped = threading.Event()
         cloud = self
@@ -154,6 +157,9 @@ class Cloud:
             signed = bool(json.loads(body)["signature"])
             with self.lock:
                 self.sign_ins += signed
+                self.busy -= 1
+                if self.busy >= 0:
+                    return 429, {"Retry-After": str(self.retry_after)}
             if self.sign_in == "hang":
                 self.stopped.wait(20)
             time.sleep(self.delay)
@@ -169,12 +175,13 @@ class Cloud:
         gives_tokens = self.sign_in not in ("no route", "no secret")
         with self.lock:
             self.calls.append((method, path, token))
+            self.logins.add(headers.get("Authorization"))
             if paid:
                 self.payments.append(f"{method} {path}")
         if paid:
             return 200, self.new_token() if gives_tokens else {}
         if FREE.search(path):
-            if token in self.valid:
+            if gives_tokens and token in self.valid:
                 return 200, {}
             v3 = "/v3/" in path
             if gives_tokens and ((token and not v3) or (v3 and self.required)):
@@ -334,7 +341,7 @@ def test_a_failed_renewal_keeps_the_token_of_a_payment_in_the_meantime(cloud: Cl
         await asyncio.sleep(0.15)
         await pay(client)
         cloud.payments.clear()
-        await waiting
+        assert await waiting == {"ok": 1}
         assert await poll(client, 1) == {"ok": 1}
 
     asyncio.run(main())
@@ -372,7 +379,101 @@ def test_a_cancelled_call_does_not_end_the_sign_in_of_the_others(cloud: Cloud) -
     first, *others = asyncio.run(main())
     assert isinstance(first, asyncio.CancelledError)
     assert others == [{"detail": "test"}] * 3
+    # The cancelled one, and one more for all the others.
+    assert (cloud.payments, cloud.sign_ins) == ([], 2)
+
+
+@pytest.mark.parametrize("signer", [False, True], ids=["private key", "own signer"])
+@pytest.mark.parametrize("start", ["live token", "new process"])
+@pytest.mark.parametrize("old", ["no route", "no secret"])
+def test_an_old_instance_gets_no_payment_after_the_server_showed_tokens(
+    cloud: Cloud, old: str, start: str, signer: bool
+) -> None:
+    async def main() -> None:
+        client = cloud.client(2, signer)
+        await (pay(client) if start == "live token" else poll(client, 1))
+        cloud.payments.clear()
+        cloud.sign_in = old
+        assert await poll(client, 3) == {402: 3}
+        assert await poll(client, 1) == {402: 1}
+        cloud.sign_in = "ok"
+        # An own signer has no token in a new process.
+        assert await poll(client, 3) == ({402: 3} if signer and start == "new process" else {"ok": 3})
+
+    asyncio.run(main())
+    assert cloud.payments == []
+
+
+@pytest.mark.parametrize(
+    ("busy", "retry_after", "timeout", "outcome", "sign_ins"),
+    [(1, 1, 5.0, "ok", 2), (1, 60, 5.0, "ok", 2), (2, 0, 5.0, 429, 2), (1, 1, 0.9, 429, 1)],
+    ids=["once", "long wait is cut", "twice", "longer than the timeout"],
+)
+def test_a_busy_sign_in_is_tried_once_more(
+    cloud: Cloud,
+    monkeypatch: pytest.MonkeyPatch,
+    busy: int,
+    retry_after: int,
+    timeout: float,
+    outcome: Any,
+    sign_ins: int,
+) -> None:
+    cloud.busy, cloud.retry_after = busy, retry_after
+    if retry_after == 60:
+        monkeypatch.setattr(x402_helpers, "_MAX_SIGN_IN_WAIT", 0.3)
+    started = time.monotonic()
+    assert asyncio.run(poll(cloud.client(timeout=timeout), 5)) == {outcome: 5}
+    waited = time.monotonic() - started
+    assert (cloud.payments, cloud.sign_ins) == ([], sign_ins)
+    assert (waited >= min(retry_after, 0.3)) == (sign_ins == 2)
+
+
+@pytest.mark.parametrize("proxy", ["socks5://127.0.0.1:9", "http://127.0.0.1:9"])
+@pytest.mark.parametrize("version", [2, 3])
+def test_the_sign_in_ignores_the_proxy_of_the_environment_as_the_calls_do(
+    cloud: Cloud, monkeypatch: pytest.MonkeyPatch, version: int, proxy: str
+) -> None:
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("ALL_PROXY", "HTTP_PROXY", "HTTPS_PROXY", "http_proxy"):
+        monkeypatch.setenv(name, proxy)
+    assert asyncio.run(poll(cloud.client(version), 2)) == {"ok": 2}
     assert (cloud.payments, cloud.sign_ins) == ([], 1)
+
+
+def test_a_login_in_the_base_url_still_goes_with_the_calls(cloud: Cloud) -> None:
+    cloud.url = cloud.url.replace("//", "//user:pass@")
+
+    async def main() -> None:
+        client = cloud.client()
+        await pay(client)
+        assert await poll(client, 2) == {"ok": 2}
+
+    asyncio.run(main())
+    assert cloud.logins == {"Basic " + base64.b64encode(b"user:pass").decode()}
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_one_client_works_under_trio(cloud: Cloud, version: int) -> None:
+    trio = pytest.importorskip("trio")
+    client, outcomes = cloud.client(version), []
+
+    async def one() -> None:
+        await client._http.request("GET", run_path(client))
+        outcomes.append("ok")
+
+    async def main() -> None:
+        async with trio.open_nursery() as nursery:
+            for _ in range(5):
+                nursery.start_soon(one)
+
+    for _ in range(2):
+        trio.run(main)
+        cloud.valid.clear()
+        cloud.required = True
+    trio.run(client.close)
+    assert outcomes == ["ok"] * 10
+    assert (cloud.payments, cloud.sign_ins) == ([], 2)
 
 
 @pytest.mark.parametrize("sign_in", ["ok", "down", "no route"])
