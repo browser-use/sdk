@@ -109,11 +109,12 @@ assert curl_start.endswith("\nstart_browser") and curl_stop.endswith("\nstop_bro
 stub = r"""
 curl() {
   case "$*" in
-    *PATCH*browsers/b1*) echo "stop" >&3 ;;
+    *PATCH*browsers/b1\ *'{"action":"stop"}'*) echo "stop" >&3 ;;
     *) printf '%s\n' "$@" | grep Idempotency-Key >&3 ;;
   esac
-  case "$*" in *--fail\ *) ;; *) echo "curl without --fail" >&3 ;; esac
+  case "$*" in *"--fail -sS "*) ;; *) echo "curl without --fail -sS" >&3 ;; esac
   printf '%s' "$REPLY_BODY"
+  [ "${REPLY_EXIT:-0}" = 0 ] || echo "curl: ($REPLY_EXIT) status" >&2
   return "${REPLY_EXIT:-0}"
 }
 exec 3>&1
@@ -124,13 +125,14 @@ state() { echo "$1 $? ${BROWSER_SESSION_ID:-none}"; }
 created = '{"id":"b1","status":"active","cdpUrl":"SECRET-cdp","liveUrl":"SECRET-live"}'
 
 
-def curl_run(script: str) -> tuple[list[str], str]:
+def curl_run(script: str) -> tuple[list[str], list[str]]:
     outputs = []
     for shell in filter(shutil.which, ("bash", "zsh")):
         run = subprocess.run([shell, "-c", stub + script], capture_output=True, text=True, check=True)
         assert "SECRET" not in run.stdout + run.stderr, (shell, run)
-        outputs.append((run.stdout.splitlines(), run.stderr))
-    assert all(output[0][-1] == outputs[0][0][-1] for output in outputs), outputs
+        outputs.append((run.stdout.splitlines(), run.stderr.splitlines()))
+    same = [([re.sub(r"[0-9a-f]{32}", "KEY", line) for line in out], err) for out, err in outputs]
+    assert all(output == same[0] for output in same), outputs
     return outputs[0]
 
 
@@ -145,7 +147,12 @@ REPLY_BODY='{{"id":"b1","cdpUrl":null,"liveUrl":"SECRET-live"}}'; start_browser;
 start_browser; state second""")
 assert lines[0] == "no-jq 1 none" and lines[1] == lines[3] == lines[5] != "Idempotency-Key: ", lines
 assert [lines[2], lines[4], *lines[6:]] == ["failed 1 none", "malformed 1 none", "Browser b1", "restricted 1 b1", "second 1 b1"], lines
-assert "run start_browser again" in errors and "https://cloud.eu.browser-use.com" in errors and "one-use ticket" in errors, errors
+no_id = [
+    "No browser ID received. Fix any error above, then run start_browser again in this shell.",
+    "With a full-access EU key, first stop any new browser at https://cloud.eu.browser-use.com",
+]
+ticket = "No direct CDP URL. Get a one-use ticket for this browser or stop it."
+assert errors == ["curl: (22) status", *no_id, *no_id, ticket, "Stop browser b1 first."], errors
 
 stopped = created.replace("active", "stopped")
 for body, code in (
@@ -175,5 +182,10 @@ echo "cdp ${{BROWSER_USE_CDP_URL:-none}} key ${{BROWSER_CREATE_KEY:-none}}"
         "Browser b1", "stop", "unconfirmed 1 b1", "second 1 b1", "stop", "no-jq 1 b1",
         "stop", "Stopped browser b1", "retry 0 none", "cdp none key none",
     ], (body, code, lines)  # fmt: skip
-    assert all(part in errors for part in ("not confirmed for browser b1", "https://cloud.browser-use.com", "https://cloud.eu.browser-use.com")), errors
+    unconfirmed = [
+        "Stop not confirmed for browser b1. Run stop_browser again, or stop it in the dashboard:",
+        "US https://cloud.browser-use.com or EU https://cloud.eu.browser-use.com",
+    ]
+    status = [f"curl: ({code}) status"] if code else []
+    assert errors[: len(status) + 3] == [*status, *unconfirmed, "Stop browser b1 first."] and errors[-2:] == unconfirmed, (body, code, errors)
 print("Checked all four standalone quickstarts and the curl recipe")
