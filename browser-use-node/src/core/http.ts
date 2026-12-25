@@ -80,6 +80,16 @@ export interface HttpClientOptions {
 const MAX_RETRY_AFTER_MS = 10_000;
 const SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached";
 
+/** Parse a success body. Node prints the full source text of an uncaught `JSON.parse` error, and a body can hold a private `cdpUrl`. */
+function parseBody(text: string, response: Response): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const type = response.headers.get("Content-Type") ?? "no content type";
+    throw new SyntaxError(`The HTTP ${response.status} answer is not valid JSON (${type}, ${text.length} characters). It is possibly cut off.`);
+  }
+}
+
 export class HttpClient {
   // A `#` field stays out of `console.log`, `util.inspect`, and `JSON.stringify` of the client.
   readonly #apiKey: string;
@@ -222,7 +232,7 @@ export class HttpClient {
             return undefined as T;
           }
           // Bodiless 2xx replies (e.g. 202 from session purge) have no JSON to parse.
-          return (text ? JSON.parse(text) : undefined) as T;
+          return (text ? parseBody(text, response) : undefined) as T;
         }
 
         // GETs are safe to replay after a temporary upstream failure. Writes
