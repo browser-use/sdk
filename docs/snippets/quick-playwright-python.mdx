@@ -11,28 +11,38 @@ Without uv, run `.venv/bin/python -m pip install browser-use-sdk==3.15.0`. If uv
 Save this as `hosted_check.py` and run `.venv/bin/python hosted_check.py`. For an EU key, change `base_url` to `https://api.eu.browser-use.com/api/v4`.
 
 ```python
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+import asyncio
 
-with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client, sync_playwright() as p:
-    session = client.browsers.create(timeout=5)
-    try:
-        if not session.cdp_url:
-            raise SystemExit("Missing CDP URL")
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
         try:
             # Replaces p.chromium.launch()
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            browser = await p.chromium.connect_over_cdp(cdp_url)
         except Exception:
             # Playwright's own error prints the private CDP URL.
-            raise SystemExit("Could not connect to the hosted browser") from None
-        page = browser.contexts[0].new_page()
-        page.goto("https://example.com")
-        title = page.title()
-        if title != "Example Domain":
-            raise SystemExit("Unexpected page title")
-        print(title)
-    finally:
-        client.browsers.stop(session.id)
+            raise RuntimeError("Could not connect to the hosted browser") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        return await page.title()
+
+async def main():
+    async with AsyncBrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+        session = await client.browsers.create(timeout=5)
+        try:
+            if not session.cdp_url:
+                raise SystemExit("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            title = await asyncio.wait_for(read_title(session.cdp_url), 60)
+            if title != "Example Domain":
+                raise SystemExit("Unexpected page title")
+            print(title)
+        finally:
+            await client.browsers.stop(session.id)
+
+asyncio.run(main())
 ```
 
-In your own script, replace `launch()` the same way and keep the stop in `finally`. Closing Playwright does not stop the browser.
+This check is async because a stuck sync Playwright call cannot be timed out. It works next to sync scripts. In your own script, replace `launch()` the same way and keep the stop in `finally`. In a sync script, leave out `await`. If Chrome freezes there, the browser runs until its own `timeout`. Closing Playwright does not stop the browser.

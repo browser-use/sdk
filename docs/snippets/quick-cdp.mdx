@@ -8,11 +8,7 @@ Node 22.12+. Save as `main.mjs`. Run `npm install --save-exact browser-use-sdk@3
 import { BrowserUse } from "browser-use-sdk/v4";
 import assert from "node:assert/strict";
 
-const client = new BrowserUse({baseUrl: "https://api.browser-use.com/api/v4"});
-const session = await client.browsers.create({timeout: 5});
-try {
-  const url = session.cdpUrl;
-  if (!url) throw Error("Missing CDP URL");
+async function checkTitle(url) {
   const pup = process.argv[2] === "puppeteer";
   const browser = pup
     ? await (await import("puppeteer-core")).default.connect(
@@ -28,9 +24,20 @@ try {
     if (pup) await browser.disconnect();
     else await browser.close();
   }
+}
+
+const client = new BrowserUse({baseUrl: "https://api.browser-use.com/api/v4"});
+const session = await client.browsers.create({timeout: 5});
+try {
+  if (!session.cdpUrl) throw Error("Missing CDP URL");
+  await Promise.race([
+    checkTitle(session.cdpUrl),
+    // Some browser calls have no timeout. Without this one, a frozen Chrome would never reach the stop.
+    new Promise((_, reject) => setTimeout(reject, 60_000).unref()),
+  ]);
 } catch {
-  console.error("Browser check failed. Check connectivity and the expected title.");
-  process.exitCode = 1;
+  // Uncaught, so Node exits even if the connection is still frozen.
+  throw Error("Browser check failed. Check connectivity and the expected title.");
 } finally {
   await client.browsers.stop(session.id);
 }
@@ -43,24 +50,33 @@ Already have a `.venv` or `main.py`? Use [this path](#existing-python-playwright
 In an empty folder, save as `main.py`. Run `uv venv .venv && uv pip install --python .venv/bin/python browser-use-sdk==3.15.0 playwright==1.66.0 && .venv/bin/python main.py`.
 
 ```python
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+import asyncio
 
-with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
-    session = client.browsers.create(timeout=5)
-    try:
-        if not session.cdp_url:
-            raise SystemExit("Missing CDP URL")
-        with sync_playwright() as pw:
-            browser = pw.chromium.connect_over_cdp(session.cdp_url)
-            page = browser.contexts[0].new_page()
-            page.goto("https://example.com")
-            title = page.title()
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(cdp_url)
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        return await page.title()
+
+async def main():
+    async with AsyncBrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+        session = await client.browsers.create(timeout=5)
+        try:
+            if not session.cdp_url:
+                raise SystemExit("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            title = await asyncio.wait_for(read_title(session.cdp_url), 60)
             if title != "Example Domain":
                 raise SystemExit("Unexpected page title")
             print(title)
-    except Exception:
-        raise SystemExit("Browser check failed. Check connectivity and the expected title.") from None
-    finally:
-        client.browsers.stop(session.id)
+        except Exception:
+            raise SystemExit("Browser check failed. Check connectivity and the expected title.") from None
+        finally:
+            await client.browsers.stop(session.id)
+
+asyncio.run(main())
 ```

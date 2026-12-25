@@ -50,7 +50,7 @@ for page in (library, cloud, browser):
     assert "is_done()" in first and 'title != "Example Domain"' in first
     assert "--python .venv/bin/python browser-use==" in page
 
-assert "finally:\n        client.browsers.stop(session.id)" in browser
+assert browser.count("finally:\n            await client.browsers.stop(session.id)") == 2
 assert "finally {\n  await client.browsers.stop(session.id)" in browser
 assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
 assert "result.status.value" in agent and "Example Domain" in agent
@@ -64,7 +64,7 @@ for source, count in ((intro, 3), (human, 2)):
 assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
-assert "<QuickPlaywrightPython />" in human and "    finally:\n        client.browsers.stop(session.id)\n```" in existing
+assert "<QuickPlaywrightPython />" in human and "await client.browsers.stop(session.id)\n\nasyncio.run(main())\n```" in existing
 assert re.findall(r"(uv pip install|-m pip install|uv add) ([^`\n]+)", existing) == [
     ("uv pip install", "--python .venv/bin/python browser-use-sdk==3.15.0"),
     ("-m pip install", "browser-use-sdk==3.15.0"),
@@ -89,9 +89,11 @@ for page, count in (("cloud/browser", 3), ("cloud", 5)):
     connecting = [block for block in blocks if re.search(r"connect_over_cdp|connectOverCDP|puppeteer\.connect", block)]
     assert len(connecting) == count, page
     assert all(block.count("CDP connection failed: ") == 1 for block in connecting), f"{page}: hide the connection error"
-    if page == "cloud":
-        # Playwright's newPage and title have no timeout: one deadline must cover them so the stop always runs.
-        assert sum(bool(re.search(r"asyncio\.wait_for\(read_title\(.*\), 60\)$|Promise\.race\(\[\n +readTitle\(.*\),\n.*\n.*, 60_000\)\.unref\(\)\),$", block, re.M)) for block in blocks) == 4
+# Playwright's newPage and title have no timeout: one deadline must cover them so the stop always runs.
+deadline = r"asyncio\.wait_for\(read_title\(.*\), 60\)$|Promise\.race\(\[\n +(?:readTitle|checkTitle)\(.*\),\n.*\n.*, 60_000\)\.unref\(\)\),$"
+for source, count in ((intro, 4), (human, 2), (browser, 3)):
+    scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and re.search(r"chromium", block) and "base.extend" not in block]
+    assert len(scripts) == count and all(re.search(deadline, block, re.M) for block in scripts), "a frozen Chrome must not block the stop"
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''
