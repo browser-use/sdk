@@ -40,7 +40,12 @@ async def main():
                 raise SystemExit("Unexpected page title")
             print(title)
         finally:
-            await client.browsers.stop(session.id)
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
 
 asyncio.run(main())
 ```

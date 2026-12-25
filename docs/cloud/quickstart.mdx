@@ -125,8 +125,13 @@ async def main():
             # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
             await asyncio.wait_for(read_title(session.cdp_url, url), 60)
         finally:
-            result = await client.browsers.stop(session.id)
-            print(result.status.value)
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+            print(status)
 
 asyncio.run(main())
 PY
@@ -173,8 +178,11 @@ async function main() {
       new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
     ]);
   } finally {
-    const result = await client.browsers.stop(session.id);
-    console.log(result.status);
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    } else console.log(status);
   }
 }
 
@@ -266,8 +274,13 @@ async def main():
             # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
             await asyncio.wait_for(read_title(session.cdp_url), 60)
         finally:
-            result = await client.browsers.stop(session.id)
-            print(result.status.value)
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+            print(status)
 
 asyncio.run(main())
 ```
@@ -301,8 +314,11 @@ async function main() {
       new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
     ]);
   } finally {
-    const result = await client.browsers.stop(session.id);
-    console.log(result.status);
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    } else console.log(status);
   }
 }
 
@@ -336,7 +352,11 @@ async function main() {
       await browser.disconnect();
     }
   } finally {
-    await client.browsers.stop(session.id);
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
   }
 }
 
@@ -348,7 +368,7 @@ Run `python main.py` or `npx tsx index.ts`. You should see `Example Domain`. The
 
 <span id="cleanup-and-errors" />
 
-If the script exits early, the stop request fails or a Playwright script does not end with `stopped`, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
+If the script exits early or says that the stop is not confirmed, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
 
 <span id="related-guides" /><span id="run-browser-use-agents" />
 
