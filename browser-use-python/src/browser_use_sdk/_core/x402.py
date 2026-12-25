@@ -14,8 +14,14 @@ nothing in this file is imported.
 from __future__ import annotations
 
 import importlib
+import re
+import time
+from collections.abc import AsyncGenerator
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR, localcontext
 from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
 
 # Public alias for optional x402.x402Client type
 # Real class is only available when the x402 extra installed (Python 3.10+)
@@ -28,18 +34,112 @@ X402_BASE_URL_DEFAULT_V2 = "https://x402.api.browser-use.com/api/v2"
 # Balance check is served on the regular (non-x402) host
 X402_BALANCE_BASE_URL_DEFAULT = "https://api.browser-use.com/api/v3"
 
+# Each paid response carries it; sent back, it makes polls, stop and delete free for that wallet.
+WALLET_TOKEN_HEADER = "X-Browser-Use-Wallet-Token"
+
 _USDC_ATOMIC_UNITS_PER_DOLLAR = Decimal("1000000")
+_BALANCE_ACTION = "read credit balance"
+_TOKEN_ACTION = "manage sessions for 24 hours"
+# One hour before the token ends.
+_TOKEN_REFRESH_SECONDS = 23 * 3600
+_RUN_PATH = re.compile(r"/(sessions|tasks)/[^/]")
 
 
-def _build_wallet_auth_message(address: str, issued_at: str, nonce: str) -> str:
+def _build_wallet_auth_message(
+    address: str, issued_at: str, nonce: str, action: str = _BALANCE_ACTION
+) -> str:
     # MUST match the backend's build_wallet_auth_message exactly.
     return (
         "Browser Use x402 wallet authentication\n"
-        "Action: read credit balance\n"
+        f"Action: {action}\n"
         f"Wallet: {address}\n"
         f"Issued At: {issued_at}\n"
         f"Nonce: {nonce}"
     )
+
+
+def _signed_wallet_auth(private_key: str, action: str) -> dict[str, str]:
+    """Sign the wallet message for one action; no funds move."""
+    import secrets
+    from datetime import datetime, timezone
+
+    try:
+        from eth_account import Account
+        from eth_account.messages import encode_defunct
+    except ImportError as e:
+        raise _missing_x402() from e
+
+    account = Account.from_key(private_key)
+    address = account.address
+    issued_at = datetime.now(timezone.utc).isoformat()
+    nonce = secrets.token_hex(16)
+    message = _build_wallet_auth_message(address, issued_at, nonce, action)
+    signature = account.sign_message(encode_defunct(text=message)).signature.hex()
+    if not signature.startswith("0x"):
+        signature = "0x" + signature
+    return {"address": address, "issued_at": issued_at, "nonce": nonce, "signature": signature}
+
+
+async def fetch_wallet_token(private_key: str, base_url: str, timeout: float) -> str | None:
+    """Get a wallet token for a signature, or None when the server gives none. Never pays."""
+    url = urlsplit(base_url)
+    # A plain client: an x402 client would pay a 402 of a server without this route.
+    async with httpx.AsyncClient(timeout=timeout) as http:
+        try:
+            resp = await http.post(
+                f"{url.scheme}://{url.netloc}/api/v3/x402/token",
+                json=_signed_wallet_auth(private_key, _TOKEN_ACTION),
+            )
+        except httpx.TransportError:
+            return None
+    return resp.headers.get(WALLET_TOKEN_HEADER) if resp.is_success else None
+
+
+class WalletTokenAuth(httpx.Auth):
+    """Keep the wallet token of paid responses and send it with calls on an existing run."""
+
+    def __init__(self, private_key: str | None, base_url: str, timeout: float) -> None:
+        self._private_key = private_key
+        self._base_url = base_url
+        self._timeout = timeout
+        self._token: str | None = None
+        self._refresh_at = 0.0
+
+    def _keep(self, token: str | None) -> None:
+        if token:
+            self._token = token
+            self._refresh_at = time.monotonic() + _TOKEN_REFRESH_SECONDS
+
+    async def _sign_in(self) -> None:
+        self._token = None
+        # One try per period, so a server without tokens does not get a second request at each poll.
+        self._refresh_at = time.monotonic() + _TOKEN_REFRESH_SECONDS
+        if self._private_key:
+            self._keep(await fetch_wallet_token(self._private_key, self._base_url, self._timeout))
+
+    async def async_auth_flow(
+        self, request: httpx.Request
+    ) -> AsyncGenerator[httpx.Request, httpx.Response]:
+        if not _RUN_PATH.search(request.url.path):
+            response = yield request
+            self._keep(response.headers.get(WALLET_TOKEN_HEADER))
+            return
+        # A new process has no token of the run that it polls, and an old token ends after 24 hours.
+        if self._private_key and time.monotonic() >= self._refresh_at:
+            await self._sign_in()
+        sent = self._token
+        if sent:
+            request.headers[WALLET_TOKEN_HEADER] = sent
+        response = yield request
+        # A 401 comes before the call runs, so a repeat is safe for stop and delete too.
+        if response.status_code == 401 and self._private_key:
+            # Another call can have a new token already.
+            if self._token == sent:
+                await self._sign_in()
+            if self._token:
+                request.headers[WALLET_TOKEN_HEADER] = self._token
+                response = yield request
+        self._keep(response.headers.get(WALLET_TOKEN_HEADER))
 
 
 async def get_wallet_balance(
@@ -58,36 +158,9 @@ async def get_wallet_balance(
     Returns the parsed JSON: ``wallet``, ``project_id``, ``total_credits_usd``,
     ``additional_credits_usd``.
     """
-    import secrets
-    from datetime import datetime, timezone
-
-    try:
-        import httpx
-        from eth_account import Account
-        from eth_account.messages import encode_defunct
-    except ImportError as e:
-        raise _missing_x402() from e
-
-    account = Account.from_key(private_key)
-    address = account.address
-    issued_at = datetime.now(timezone.utc).isoformat()
-    nonce = secrets.token_hex(16)
-    message = _build_wallet_auth_message(address, issued_at, nonce)
-    signature = account.sign_message(encode_defunct(text=message)).signature.hex()
-    if not signature.startswith("0x"):
-        signature = "0x" + signature
-
+    body = _signed_wallet_auth(private_key, _BALANCE_ACTION)
     async with httpx.AsyncClient(timeout=timeout) as http:
-        resp = await http.post(
-            f"{base_url.rstrip('/')}/x402/balance",
-            json={
-                "address": address,
-                "issued_at": issued_at,
-                "nonce": nonce,
-                "signature": signature,
-                **extra,
-            },
-        )
+        resp = await http.post(f"{base_url.rstrip('/')}/x402/balance", json={**body, **extra})
         resp.raise_for_status()
         return resp.json()
 
@@ -172,19 +245,31 @@ def x402_async_httpx_client(
     base_url: str,
     timeout: float,
     api_key: str = "",
+    private_key: str | None = None,
 ) -> Any:
     """Return an ``httpx.AsyncClient``-compatible client wired for x402.
 
     If ``api_key`` is non-empty, the ``X-Browser-Use-API-Key`` header is sent
     on every request (top-up mode — backend credits the API key's project
-    instead of auto-creating one keyed to the wallet).
+    instead of auto-creating one keyed to the wallet). Without it, the client
+    keeps the wallet token of the paid responses for later calls on a run.
     """
     try:
         clients_pkg = importlib.import_module("x402.http.clients")
     except ImportError as e:
         raise _missing_x402() from e
 
-    headers = {"X-Browser-Use-API-Key": api_key} if api_key else None
+    if api_key:
+        # The runs belong to the project of the key, so no wallet token applies.
+        return clients_pkg.x402HttpxClient(
+            x402_client,
+            base_url=base_url,
+            timeout=timeout,
+            headers={"X-Browser-Use-API-Key": api_key},
+        )
     return clients_pkg.x402HttpxClient(
-        x402_client, base_url=base_url, timeout=timeout, headers=headers
+        x402_client,
+        base_url=base_url,
+        timeout=timeout,
+        auth=WalletTokenAuth(private_key, base_url, timeout),
     )

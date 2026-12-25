@@ -4,6 +4,7 @@ import {
   X402_BASE_URL_DEFAULT_V2,
   applyX402MaxPaymentUsd,
   type X402Client,
+  withWalletToken,
   wrapFetchWithX402,
   x402ClientFromPrivateKey,
 } from "../core/x402.js";
@@ -69,7 +70,11 @@ export class BrowserUse {
               x402PrivateKey!,
               options.x402MaxPaymentUsd ?? 1,
             );
-        return wrapFetchWithX402(globalThis.fetch, x402Client);
+        const payingFetch = await wrapFetchWithX402(globalThis.fetch, x402Client);
+        // With an API key the runs belong to the project of the key, so no wallet token applies.
+        return topupKey
+          ? payingFetch
+          : withWalletToken(payingFetch, options.x402 ? undefined : x402PrivateKey);
       })();
       // Suppress unhandled-rejection warnings if the user constructs the client
       // but never makes a request

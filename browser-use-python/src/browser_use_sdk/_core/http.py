@@ -214,6 +214,7 @@ class AsyncHttpClient:
         max_retries: int = _DEFAULT_MAX_RETRIES,
         *,
         x402_client: Any = None,
+        x402_private_key: str | None = None,
         auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
@@ -224,7 +225,11 @@ class AsyncHttpClient:
         if x402_client is not None:
             from .x402 import x402_async_httpx_client
             self._client = x402_async_httpx_client(
-                x402_client, base_url=base_url, timeout=timeout, api_key=api_key
+                x402_client,
+                base_url=base_url,
+                timeout=timeout,
+                api_key=api_key,
+                private_key=x402_private_key,
             )
         else:
             self._client = httpx.AsyncClient(

@@ -22,6 +22,14 @@ export const X402_BALANCE_BASE_URL_DEFAULT = "https://api.browser-use.com/api/v3
 
 const USDC_ATOMIC_UNITS_PER_DOLLAR = 1_000_000;
 
+/** Each paid response carries it; sent back, it makes polls, stop and delete free for that wallet. */
+export const WALLET_TOKEN_HEADER = "X-Browser-Use-Wallet-Token";
+const BALANCE_ACTION = "read credit balance";
+const TOKEN_ACTION = "manage sessions for 24 hours";
+/** One hour before the token ends. */
+const TOKEN_REFRESH_MS = 23 * 3600 * 1000;
+const RUN_PATH = /\/(sessions|tasks)\/[^/]/;
+
 export interface X402WalletBalance {
   wallet: string;
   project_id: string;
@@ -75,14 +83,102 @@ export function applyX402MaxPaymentUsd(
   return client;
 }
 
-function buildWalletAuthMessage(address: string, issuedAt: string, nonce: string): string {
+function buildWalletAuthMessage(
+  address: string,
+  issuedAt: string,
+  nonce: string,
+  action: string,
+): string {
   return (
     "Browser Use x402 wallet authentication\n" +
-    "Action: read credit balance\n" +
+    `Action: ${action}\n` +
     `Wallet: ${address}\n` +
     `Issued At: ${issuedAt}\n` +
     `Nonce: ${nonce}`
   );
+}
+
+/** Sign the wallet message for one action; no funds move. */
+async function signedWalletAuth(
+  privateKey: string,
+  action: string,
+): Promise<{ address: string; issued_at: string; nonce: string; signature: string }> {
+  let viem;
+  try {
+    // @ts-ignore - optional peer dep, may not be installed
+    viem = await import("viem/accounts");
+  } catch {
+    throw new Error(MISSING_X402);
+  }
+  const key = privateKey.startsWith("0x") ? privateKey : `0x${privateKey}`;
+  const account = viem.privateKeyToAccount(key as `0x${string}`);
+  const issuedAt = new Date().toISOString();
+  const nonce = crypto.randomUUID().replace(/-/g, "");
+  const message = buildWalletAuthMessage(account.address, issuedAt, nonce, action);
+  const signature = await account.signMessage({ message });
+  return { address: account.address, issued_at: issuedAt, nonce, signature };
+}
+
+/** Get a wallet token for a signature, or undefined when the server gives none. Never pays. */
+async function fetchWalletToken(privateKey: string, url: string): Promise<string | undefined> {
+  const body = JSON.stringify(await signedWalletAuth(privateKey, TOKEN_ACTION));
+  try {
+    // The plain fetch: an x402 fetch would pay a 402 of a server without this route.
+    const resp = await fetch(`${new URL(url).origin}/api/v3/x402/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+    await resp.body?.cancel();
+    return resp.ok ? (resp.headers.get(WALLET_TOKEN_HEADER) ?? undefined) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep the wallet token of paid responses and send it with calls on an existing run. */
+export function withWalletToken(payingFetch: FetchLike, privateKey?: string): FetchLike {
+  let token: string | undefined;
+  let refreshAt = 0;
+  const keep = (value: string | null | undefined) => {
+    if (!value) return;
+    token = value;
+    refreshAt = Date.now() + TOKEN_REFRESH_MS;
+  };
+  const signIn = async (url: string) => {
+    token = undefined;
+    // One try per period, so a server without tokens does not get a second request at each poll.
+    refreshAt = Date.now() + TOKEN_REFRESH_MS;
+    if (privateKey) keep(await fetchWalletToken(privateKey, url));
+  };
+  return async (input, init) => {
+    const url = String(input);
+    const managed = RUN_PATH.test(new URL(url).pathname);
+    const send = () =>
+      payingFetch(
+        input,
+        managed && token
+          ? { ...init, headers: { ...(init?.headers as Record<string, string>), [WALLET_TOKEN_HEADER]: token } }
+          : init,
+      );
+    // A new process has no token of the run that it polls, and an old token ends after 24 hours.
+    if (managed && privateKey && Date.now() >= refreshAt) await signIn(url);
+    const sent = token;
+    let response = await send();
+    // A 401 comes before the call runs, so a repeat is safe for stop and delete too.
+    if (managed && response.status === 401 && privateKey) {
+      // Another call can have a new token already.
+      if (token === sent) await signIn(url);
+      if (token) {
+        await response.body?.cancel();
+        response = await send();
+      }
+    }
+    keep(response.headers.get(WALLET_TOKEN_HEADER));
+    return response;
+  };
 }
 
 /**
@@ -96,26 +192,12 @@ export async function getWalletBalance(
   privateKey: `0x${string}` | string,
   opts: { baseUrl?: string; extra?: Record<string, unknown> } = {},
 ): Promise<X402WalletBalance> {
-  let viem;
-  try {
-    // @ts-ignore - optional peer dep, may not be installed
-    viem = await import("viem/accounts");
-  } catch {
-    throw new Error(MISSING_X402);
-  }
-  const key = privateKey.startsWith("0x") ? privateKey : `0x${privateKey}`;
-  const account = viem.privateKeyToAccount(key as `0x${string}`);
-
-  const issuedAt = new Date().toISOString();
-  const nonce = crypto.randomUUID().replace(/-/g, "");
-  const message = buildWalletAuthMessage(account.address, issuedAt, nonce);
-  const signature = await account.signMessage({ message });
-
+  const body = await signedWalletAuth(privateKey, BALANCE_ACTION);
   const baseUrl = (opts.baseUrl ?? X402_BALANCE_BASE_URL_DEFAULT).replace(/\/$/, "");
   const resp = await fetch(`${baseUrl}/x402/balance`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address: account.address, issued_at: issuedAt, nonce, signature, ...opts.extra }),
+    body: JSON.stringify({ ...body, ...opts.extra }),
   });
   if (!resp.ok) {
     throw new Error(`x402 balance check failed: ${resp.status} ${await resp.text()}`);

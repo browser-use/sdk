@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyX402MaxPaymentUsd } from "../src/core/x402.js";
+import { applyX402MaxPaymentUsd, WALLET_TOKEN_HEADER, withWalletToken } from "../src/core/x402.js";
 
 describe("x402 payment cap", () => {
   it("filters v2 and v1 payment requirements above the USD cap", () => {
@@ -46,5 +46,99 @@ describe("x402 payment cap", () => {
 
   it("rejects clients that cannot enforce a policy", () => {
     expect(() => applyX402MaxPaymentUsd({}, 1)).toThrow(/does not support payment policies/);
+  });
+});
+
+describe("x402 wallet token", () => {
+  const BASE = "https://x402.example/api/v3";
+  const RUN = `${BASE}/sessions/run-1`;
+  const KEY = `0x${"11".repeat(32)}`;
+
+  /** Answers with the given status and token per call and records the token that each call sent. */
+  function server(...answers: [number, string?][]) {
+    const sent: (string | null)[] = [];
+    const fetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get(WALLET_TOKEN_HEADER));
+      const [status, token] = answers.shift()!;
+      return new Response(null, { status, headers: token ? { [WALLET_TOKEN_HEADER]: token } : {} });
+    };
+    return { sent, fetch };
+  }
+
+  function signIn(...tokens: (string | undefined)[]) {
+    const plain = vi.fn(async (_url: string, _init: RequestInit) => {
+      const token = tokens.shift();
+      return token
+        ? new Response(null, { status: 204, headers: { [WALLET_TOKEN_HEADER]: token } })
+        : new Response("{}", { status: 402 });
+    });
+    vi.stubGlobal("fetch", plain);
+    return plain;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("sends the token of a paid response with calls on a run only", async () => {
+    const { sent, fetch } = server([201, "t1"], [200], [200], [201, "t2"], [200]);
+    const call = withWalletToken(fetch);
+    await call(`${BASE}/sessions`, { method: "POST" });
+    await call(RUN, { headers: { a: "b" } });
+    await call(`${BASE}/sessions?page=1`);
+    await call(`${BASE}/sessions`, { method: "POST" });
+    await call(`${RUN}/stop`, { method: "POST" });
+    expect(sent).toEqual([null, "t1", null, null, "t2"]);
+  });
+
+  it("signs in once before a new process polls, and signs the message of the server", async () => {
+    const plain = signIn("t1");
+    const { sent, fetch } = server([200], [200]);
+    const call = withWalletToken(fetch, KEY);
+    await call(RUN);
+    await call(RUN);
+    expect(sent).toEqual(["t1", "t1"]);
+    expect(plain.mock.calls.map(([url]) => url)).toEqual(["https://x402.example/api/v3/x402/token"]);
+    const body = JSON.parse(plain.mock.calls[0]![1].body as string);
+    const { verifyMessage } = await import("viem");
+    const message =
+      "Browser Use x402 wallet authentication\nAction: manage sessions for 24 hours\n" +
+      `Wallet: ${body.address}\nIssued At: ${body.issued_at}\nNonce: ${body.nonce}`;
+    expect(await verifyMessage({ address: body.address, message, signature: body.signature })).toBe(true);
+  });
+
+  it("works as before with a server without tokens", async () => {
+    const plain = signIn(undefined);
+    const { sent, fetch } = server([200], [200]);
+    const call = withWalletToken(fetch, KEY);
+    expect((await call(RUN)).status).toBe(200);
+    expect((await call(RUN)).status).toBe(200);
+    expect(sent).toEqual([null, null]);
+    expect(plain).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([200, 401])("renews a refused token and repeats the call once (%s)", async (last) => {
+    signIn("t1", "t2");
+    const { sent, fetch } = server([401], [last]);
+    expect((await withWalletToken(fetch, KEY)(RUN, { method: "DELETE" })).status).toBe(last);
+    expect(sent).toEqual(["t1", "t2"]);
+  });
+
+  it("renews an old token before the call", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    signIn("t2");
+    const { sent, fetch } = server([201, "t1"], [200]);
+    const call = withWalletToken(fetch, KEY);
+    await call(`${BASE}/sessions`, { method: "POST" });
+    vi.setSystemTime(Date.now() + 23 * 3600 * 1000);
+    await call(RUN);
+    expect(sent).toEqual([null, "t2"]);
+  });
+
+  it("gives a 401 to the caller without a private key", async () => {
+    const { sent, fetch } = server([401]);
+    expect((await withWalletToken(fetch)(RUN)).status).toBe(401);
+    expect(sent).toHaveLength(1);
   });
 });
