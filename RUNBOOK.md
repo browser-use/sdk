@@ -101,7 +101,7 @@ Follow existing patterns in the codebase. Read before writing.
 - **Pydantic regex**: `datamodel-codegen` generates `constr` patterns with lookaheads that need `ConfigDict(regex_engine="python-re")`
 - **Enum defaults**: `datamodel-codegen` (all versions) outputs string literals for enum defaults. Must patch to enum members post-generation or pyright fails.
 - **datamodel-codegen version**: Pin to 0.45.0 via `uv tool install`. Version 0.53.0 also has the enum bug + generates `Optional[]` vs `| None` inconsistently.
-- **Private values in validation errors**: each Python model inherits from `_core/models.py`, which hides input values. `gen:types:py` passes `--base-class` for the generated files; the tests fail without it.
+- **Private values in validation errors**: each Python SDK model, except a root model, inherits from `_core/models.py`, which hides input values. The `output_schema` models of a user do not. `gen:types:py` passes `--base-class` for the generated files; the tests fail without it.
 - **System python3 is 3.9**: Use `uv run python` instead of `python3` for anything needing 3.11+ features (tomllib, etc.)
 - **pnpm lockfile**: May go stale when package.json is updated. Run `pnpm install` before `pnpm install --frozen-lockfile`.
 - **openapi-typescript**: Generates `components["schemas"]["TypeName"]` pattern, not direct exports. Resource files use local type aliases.
