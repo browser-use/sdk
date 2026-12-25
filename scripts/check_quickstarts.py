@@ -88,6 +88,9 @@ for page, count in (("cloud/browser", 3), ("cloud", 5)):
     connecting = [block for block in blocks if re.search(r"connect_over_cdp|connectOverCDP|puppeteer\.connect", block)]
     assert len(connecting) == count, page
     assert all(block.count("CDP connection failed: ") == 1 for block in connecting), f"{page}: hide the connection error"
+    if page == "cloud":
+        # Playwright's newPage and title have no timeout: one deadline must cover them so the stop always runs.
+        assert sum(bool(re.search(r"asyncio\.wait_for\(read_title\(|Promise\.race\(\[\n +readTitle\(", block)) for block in blocks) == 4
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''
