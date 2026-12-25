@@ -74,6 +74,9 @@ assert re.findall(r"^```bash\n(.*?)\n```$", existing, re.M | re.S) == ["uv pip i
 hosted = browser.split("### Existing TypeScript Playwright project")[1].split("\n## ")[0]
 assert re.findall(r"^```bash\n(.*?)\n```$", hosted, re.M | re.S) == ["npx playwright test browser-use-hosted.spec.ts --retries=0 --repeat-each=1 --no-deps"]
 assert "`--list`" in hosted and "--project=" in hosted and 'stopped?.status !== "stopped"' in hosted
+owner = re.search(r"^  hostedCdpUrl: \[.*?^  \}, \{ timeout: 60_000 \}\],", hosted, re.M | re.S)
+# The fixture that stops the browser must not wait for Chrome: a hung connect, newPage or close would skip the stop.
+assert owner and "browsers.stop(" in owner[0] and not re.search(r"connectOverCDP|newPage|\.close\(", owner[0]) and not re.search(r"^(?!\s*//).*\.close\(", hosted, re.M)
 # Playwright and Puppeteer print the CDP URL, which can hold a token, when they fail to connect.
 connecting = [tab for tab in re.findall(r"^```.*?^```$", human, re.M | re.S) if re.search(r"connect_over_cdp|connectOverCDP|puppeteer\.connect", tab)]
 assert len(connecting) == 3

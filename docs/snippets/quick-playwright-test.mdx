@@ -6,27 +6,28 @@ Run only `npm install --save-dev --save-exact browser-use-sdk@3.15.0`. Keep your
 import { test as base, expect, type Page } from "@playwright/test";
 import { BrowserUse } from "browser-use-sdk/v4";
 
-const test = base.extend<{ hostedPage: Page }>({
-  hostedPage: [async ({ playwright }, use) => {
+const test = base.extend<{ hostedCdpUrl: string; hostedPage: Page }>({
+  // Creates and stops the browser. It never waits for Chrome, so a frozen connection cannot skip the stop.
+  hostedCdpUrl: [async ({}, use) => {
     const client = new BrowserUse({ baseUrl: "https://api.browser-use.com/api/v4" });
     const session = await client.browsers.create({ timeout: 5 });
     try {
       if (!session.cdpUrl) throw new Error("Missing CDP URL");
-      const browser = await playwright.chromium.connectOverCDP(session.cdpUrl).catch(() => {
-        // Playwright's own error prints the private CDP URL.
-        throw new Error("Could not connect to the hosted browser");
-      });
-      try {
-        await use(await browser.contexts()[0].newPage());
-      } finally {
-        await browser.close();
-      }
+      await use(session.cdpUrl);
     } finally {
       const stopped = await client.browsers.stop(session.id).catch(() => null);
       if (stopped?.status !== "stopped") {
         throw new Error(`Stop not confirmed for browser ${session.id}. Stop it in the dashboard.`);
       }
     }
+  }, { timeout: 60_000 }],
+  // No browser.close() here: it can hang, and the stop above ends the browser.
+  hostedPage: [async ({ playwright, hostedCdpUrl }, use) => {
+    const browser = await playwright.chromium.connectOverCDP(hostedCdpUrl).catch(() => {
+      // Playwright's own error prints the private CDP URL.
+      throw new Error("Could not connect to the hosted browser");
+    });
+    await use(await browser.contexts()[0].newPage());
   }, { timeout: 60_000 }],
 });
 
@@ -44,4 +45,4 @@ npx playwright test browser-use-hosted.spec.ts --retries=0 --repeat-each=1 --no-
 
 Each Playwright project starts its own browser. If your config has several, first add `--list` to see which ones run this file. That starts no browser. Then replace `--list` with `--project="name"`, using one name from the output.
 
-The fixture stops the browser even when a test fails or times out, and fails if the stop is not confirmed. Its own 60-second limit leaves room to connect and clean up. The file also runs with your full test suite, so remove it after this check if you do not want that.
+The fixture stops the browser even when a test fails or times out, and fails if the stop is not confirmed. The stop has its own 60-second limit and still runs when the connection to Chrome hangs. The file also runs with your full test suite, so remove it after this check if you do not want that.
