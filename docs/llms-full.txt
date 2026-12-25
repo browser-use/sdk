@@ -93,13 +93,14 @@ async def read_title(cdp_url, url):
         await page.screenshot(path="page.png")
 
 async def main():
+    url = sys.argv[1]
     async with AsyncBrowserUse() as client:
         session = await client.browsers.create(timeout=10)
         try:
             if not session.cdp_url:
                 raise RuntimeError("Missing CDP URL")
             # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
-            await asyncio.wait_for(read_title(session.cdp_url, sys.argv[1]), 60)
+            await asyncio.wait_for(read_title(session.cdp_url, url), 60)
         finally:
             result = await client.browsers.stop(session.id)
             print(result.status.value)
