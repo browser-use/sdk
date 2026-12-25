@@ -386,21 +386,29 @@ try {
 ```
 ```bash curl
 start_browser() {
-  local browser new_id new_url
+  local browser
   if [ -n "${BROWSER_SESSION_ID:-}" ]; then
     echo "Stop the previous browser first." >&2
     return 1
   fi
+  jq --version >/dev/null || return 1
+  # Kept until the ID is saved, so a retry cannot start a second browser (US).
+  : "${BROWSER_CREATE_KEY:=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+  [ -n "$BROWSER_CREATE_KEY" ] || return 1
   browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
     -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Idempotency-Key: $BROWSER_CREATE_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"proxyCountryCode":"us","timeout":10}') || return 1
-  new_id=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
-  new_url=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
-    echo "No direct CDP URL. Stop browser $new_id in the dashboard." >&2
+    -d '{"proxyCountryCode":"us","timeout":10}') || { printf '%s\n' "$browser" >&2; return 1; }
+  BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
+  export BROWSER_SESSION_ID
+  unset BROWSER_CREATE_KEY
+  echo "Browser $BROWSER_SESSION_ID"
+  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
+    echo "No direct CDP URL. Get a one-use ticket for this browser or stop it." >&2
     return 1
   }
-  export BROWSER_SESSION_ID="$new_id" BROWSER_USE_CDP_URL="$new_url"
+  export BROWSER_USE_CDP_URL
   printf '%s' "$browser" | jq -r .liveUrl
 }
 start_browser
@@ -415,6 +423,8 @@ curl --fail-with-body -sS -X PATCH \
   -H "Content-Type: application/json" \
   -d '{"action":"stop"}' && unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
 ```
+
+For an EU key, use `api.eu.browser-use.com` in both commands. If the create request loses its answer, run `start_browser` again in the same shell. A US key gets the same browser back. A full-access EU key starts another one, so first look for the lost browser in the [active list](/cloud/api-v4/browsers/list-browser-sessions) and stop it.
 
 If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
 
