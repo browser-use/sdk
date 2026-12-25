@@ -96,6 +96,7 @@ set -eu
 python3 -m venv .venv
 .venv/bin/python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 cat > main.py <<'PY'
+import re
 import sys
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
@@ -107,7 +108,12 @@ with BrowserUse() as client:
         if not session.cdp_url:
             raise RuntimeError("Missing CDP URL")
         with sync_playwright() as pw:
-            browser = pw.chromium.connect_over_cdp(session.cdp_url)
+            try:
+                browser = pw.chromium.connect_over_cdp(session.cdp_url)
+            except Exception as error:
+                # The full error can contain the private CDP URL. Show only a known reason.
+                reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+                raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
             page = browser.contexts[0].new_page()
             page.goto(url)
             print(page.title())
@@ -137,7 +143,11 @@ const client = new BrowserUse();
 const session = await client.browsers.create({ timeout: 10 });
 try {
   if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+  const browser = await chromium.connectOverCDP(session.cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const page = await browser.contexts()[0].newPage();
     await page.goto(url);
@@ -212,6 +222,8 @@ if not result.is_done() or result.is_successful() is False:
 print(result.final_result())
 ```
 ```python Playwright · Python
+import re
+
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
@@ -221,7 +233,12 @@ with BrowserUse() as client:
         if not session.cdp_url:
             raise RuntimeError("Missing CDP URL")
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            try:
+                browser = p.chromium.connect_over_cdp(session.cdp_url)
+            except Exception as error:
+                # The full error can contain the private CDP URL. Show only a known reason.
+                reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+                raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
             page = browser.contexts[0].new_page()
             page.goto("https://example.com")
             print(page.title())
@@ -236,7 +253,11 @@ const client = new BrowserUse();
 const session = await client.browsers.create({ timeout: 10 });
 try {
   if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+  const browser = await chromium.connectOverCDP(session.cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const page = await browser.contexts()[0].newPage();
     await page.goto("https://example.com");
@@ -249,6 +270,7 @@ try {
 }
 ```
 ```typescript Puppeteer · TypeScript
+import { inspect } from "node:util";
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
@@ -257,9 +279,15 @@ const session = await client.browsers.create({ timeout: 10 });
 try {
   if (!session.cdpUrl) throw new Error("Missing CDP URL");
   const url = session.cdpUrl;
-  const browser = await puppeteer.connect(
-    url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
-  );
+  const browser = await Promise.race([
+    puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+    // Puppeteer has no connection timeout of its own.
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+  ]).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP (?:Unauthorized|Forbidden|Not Found|Bad Gateway|Service Unavailable)|response: \d{3}/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const page = (await browser.pages())[0] ?? await browser.newPage();
     await page.goto("https://example.com");
