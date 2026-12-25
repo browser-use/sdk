@@ -447,7 +447,10 @@ const test = base.extend<{ hostedPage: Page }>({
     const session = await client.browsers.create({ timeout: 5 });
     try {
       if (!session.cdpUrl) throw new Error("Missing CDP URL");
-      const browser = await playwright.chromium.connectOverCDP(session.cdpUrl);
+      const browser = await playwright.chromium.connectOverCDP(session.cdpUrl).catch(() => {
+        // Playwright's own error prints the private CDP URL.
+        throw new Error("Could not connect to the hosted browser");
+      });
       try {
         await use(await browser.contexts()[0].newPage());
       } finally {
