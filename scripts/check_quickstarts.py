@@ -93,7 +93,7 @@ for page, count in (("cloud/browser", 3), ("cloud", 5)):
 deadline = r"asyncio\.wait_for\(read_title\(.*\), 60\)$|Promise\.race\(\[\n +(?:readTitle|checkTitle)\(.*\),\n.*\n.*, 60_000\)\.unref\(\)\),$"
 for source, count in ((intro, 4), (human, 2), (browser, 3)):
     scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and re.search(r"chromium", block) and "base.extend" not in block]
-    assert len(scripts) == count and all(re.search(deadline, block, re.M) for block in scripts), "a frozen Chrome must not block the stop"
+    assert len(scripts) == count and all(re.search(deadline, block, re.M) and "browsers.stop(session.id)" in block.rpartition("finally")[2] for block in scripts), "a frozen Chrome must not block the stop"
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''
