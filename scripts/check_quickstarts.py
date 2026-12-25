@@ -70,6 +70,10 @@ assert re.findall(r"(uv pip install|-m pip install|uv add) ([^`\n]+)", existing)
     ("uv add", "browser-use-sdk==3.15.0"),
 ], "add only the SDK to an existing project"
 assert re.findall(r"^```bash\n(.*?)\n```$", existing, re.M | re.S) == ["uv pip install --python .venv/bin/python browser-use-sdk==3.15.0"]
+# Playwright and Puppeteer print the CDP URL, which can hold a token, when they fail to connect.
+connecting = [tab for tab in re.findall(r"^```.*?^```$", human, re.M | re.S) if re.search(r"connect_over_cdp|connectOverCDP|puppeteer\.connect", tab)]
+assert len(connecting) == 3
+assert all(tab.count("CDP connection failed: ") == 1 for tab in connecting), "each manual CDP tab must hide the connection error"
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''
