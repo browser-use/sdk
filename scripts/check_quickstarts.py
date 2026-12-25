@@ -50,8 +50,6 @@ for page in (library, cloud, browser):
     assert "is_done()" in first and 'title != "Example Domain"' in first
     assert "--python .venv/bin/python browser-use==" in page
 
-assert browser.count("finally:\n            await client.browsers.stop(session.id)") == 2
-assert "finally {\n  await client.browsers.stop(session.id)" in browser
 assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
 assert "result.status.value" in agent and "Example Domain" in agent
 # The TypeScript examples must run in an existing CommonJS project without changing its module type.
@@ -64,7 +62,7 @@ for source, count in ((intro, 3), (human, 2)):
 assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
-assert "<QuickPlaywrightPython />" in human and "await client.browsers.stop(session.id)\n\nasyncio.run(main())\n```" in existing
+assert "<QuickPlaywrightPython />" in human
 assert re.findall(r"(uv pip install|-m pip install|uv add) ([^`\n]+)", existing) == [
     ("uv pip install", "--python .venv/bin/python browser-use-sdk==3.15.0"),
     ("-m pip install", "browser-use-sdk==3.15.0"),
@@ -94,6 +92,14 @@ deadline = r"asyncio\.wait_for\(read_title\(.*\), 60\)$|Promise\.race\(\[\n +(?:
 for source, count in ((intro, 4), (human, 2), (browser, 3)):
     scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and re.search(r"chromium", block) and "base.extend" not in block]
     assert len(scripts) == count and all(re.search(deadline, block, re.M) and "browsers.stop(session.id)" in block.rpartition("finally")[2] for block in scripts), "a frozen Chrome must not block the stop"
+# A stop that fails or leaves the browser active must exit nonzero, name the browser and hide the raw error.
+confirm = {
+    "python": r"finally:\n( +)try:\n +status = \(?(?:await )?client\.browsers\.stop\(session\.id\)\)?\.status\.value\n +except Exception:\n +status = \"unknown\"\n\1if status != \"stopped\":\n +raise RuntimeError\(f\"Stop not confirmed for browser \{session\.id\} ",
+    "js": r"finally \{\n +const status = await client\.browsers\.stop\(session\.id\)\.then\(\(browser\) => browser\.status\)\.catch\(\(\) => \"unknown\"\);\n +if \(status !== \"stopped\"\) \{\n +console\.error\(`Stop not confirmed for browser \$\{session\.id\} .*\n +process\.exitCode = 1;",
+}
+for source, count in ((intro, 5), (human, 4), (browser, 3)):
+    scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and "base.extend" not in block]
+    assert len(scripts) == count and all(re.search(confirm["js" if "const session" in block else "python"], block) for block in scripts), "confirm the stop"
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''

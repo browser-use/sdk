@@ -61,7 +61,7 @@ npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 
 [Create Browser Session](/cloud/api-v4/browsers/create-browser-session) returns the session ID and CDP URL for a full-access key.
 
-Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`.
+Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`. If the stop is not confirmed, it prints the browser ID and exits with code 1.
 
 If you already have a session, pass its CDP URL to [`Browser(cdp_url=...)`](/open-source/browsers#any-cdp-endpoint) and let the code that created it handle cleanup. No local Chromium download is needed.
 
@@ -82,7 +82,12 @@ with BrowserUse() as client:
             raise RuntimeError("The agent could not read the page")
         print(result.final_result())
     finally:
-        client.browsers.stop(session.id)
+        try:
+            status = client.browsers.stop(session.id).status.value
+        except Exception:
+            status = "unknown"
+        if status != "stopped":
+            raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
 ```
 ```python Playwright · Python
 import asyncio
@@ -114,7 +119,12 @@ async def main():
             # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
             await asyncio.wait_for(read_title(session.cdp_url), 60)
         finally:
-            await client.browsers.stop(session.id)
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
 
 asyncio.run(main())
 ```
@@ -150,7 +160,11 @@ async function main() {
       new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
     ]);
   } finally {
-    await client.browsers.stop(session.id);
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
   }
 }
 
@@ -185,7 +199,11 @@ async function main() {
       await browser.disconnect();
     }
   } finally {
-    await client.browsers.stop(session.id);
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
   }
 }
 
