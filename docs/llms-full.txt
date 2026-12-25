@@ -264,7 +264,7 @@ Run [Browser Use](https://github.com/browser-use/browser-use) in your Python pro
 
 ## Install
 
-Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code. Already have a TypeScript Playwright project? [Add one test file](#existing-typescript-playwright-project) and keep your setup.
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code. Already use Playwright? Keep your setup and add one file for [Python](#existing-python-playwright-project) or [TypeScript](#existing-typescript-playwright-project).
 
 The [open-source library](/open-source/quickstart) uses the same key for its default model. [Model usage](/cloud/guides/billing) costs extra. Playwright and Puppeteer need no model.
 
@@ -433,6 +433,44 @@ curl --fail-with-body -sS -X PATCH \
 For an EU key, use `api.eu.browser-use.com` in both commands. If the create request loses its answer, run `start_browser` again in the same shell. A US key gets the same browser back. A full-access EU key starts another one, so first look for the lost browser in the [active list](/cloud/api-v4/browsers/list-browser-sessions) and stop it.
 
 If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
+### Existing Python Playwright project
+
+Python 3.10+. Keep your environment, Playwright version and `main.py`. From the project folder, add only the SDK. Skip `uv venv` and `playwright install`.
+
+```bash
+uv pip install --python .venv/bin/python browser-use-sdk==3.15.0
+```
+
+Without uv, run `.venv/bin/python -m pip install browser-use-sdk==3.15.0`. If uv manages the project with a `uv.lock`, run `uv add browser-use-sdk==3.15.0`.
+
+Save this as `hosted_check.py` and run `.venv/bin/python hosted_check.py`. For an EU key, change `base_url` to `https://api.eu.browser-use.com/api/v4`.
+
+```python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client, sync_playwright() as p:
+    session = client.browsers.create(timeout=5)
+    try:
+        if not session.cdp_url:
+            raise SystemExit("Missing CDP URL")
+        try:
+            # Replaces p.chromium.launch()
+            browser = p.chromium.connect_over_cdp(session.cdp_url)
+        except Exception:
+            # Playwright's own error prints the private CDP URL.
+            raise SystemExit("Could not connect to the hosted browser") from None
+        page = browser.contexts[0].new_page()
+        page.goto("https://example.com")
+        title = page.title()
+        if title != "Example Domain":
+            raise SystemExit("Unexpected page title")
+        print(title)
+    finally:
+        client.browsers.stop(session.id)
+```
+
+In your own script, replace `launch()` the same way and keep the stop in `finally`. Closing Playwright does not stop the browser.
 ### Existing TypeScript Playwright project
 
 Run only `npm install --save-dev --save-exact browser-use-sdk@3.15.0`. Keep your Playwright version, config and `package.json` module type. This works in CommonJS and ESM. Save it in your test folder as `hosted.spec.ts`, then run `npx playwright test hosted`. For an EU key, change `baseUrl` to `https://api.eu.browser-use.com/api/v4`.

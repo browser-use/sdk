@@ -1,0 +1,38 @@
+### Existing Python Playwright project
+
+Python 3.10+. Keep your environment, Playwright version and `main.py`. From the project folder, add only the SDK. Skip `uv venv` and `playwright install`.
+
+```bash
+uv pip install --python .venv/bin/python browser-use-sdk==3.15.0
+```
+
+Without uv, run `.venv/bin/python -m pip install browser-use-sdk==3.15.0`. If uv manages the project with a `uv.lock`, run `uv add browser-use-sdk==3.15.0`.
+
+Save this as `hosted_check.py` and run `.venv/bin/python hosted_check.py`. For an EU key, change `base_url` to `https://api.eu.browser-use.com/api/v4`.
+
+```python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client, sync_playwright() as p:
+    session = client.browsers.create(timeout=5)
+    try:
+        if not session.cdp_url:
+            raise SystemExit("Missing CDP URL")
+        try:
+            # Replaces p.chromium.launch()
+            browser = p.chromium.connect_over_cdp(session.cdp_url)
+        except Exception:
+            # Playwright's own error prints the private CDP URL.
+            raise SystemExit("Could not connect to the hosted browser") from None
+        page = browser.contexts[0].new_page()
+        page.goto("https://example.com")
+        title = page.title()
+        if title != "Example Domain":
+            raise SystemExit("Unexpected page title")
+        print(title)
+    finally:
+        client.browsers.stop(session.id)
+```
+
+In your own script, replace `launch()` the same way and keep the stop in `finally`. Closing Playwright does not stop the browser.
