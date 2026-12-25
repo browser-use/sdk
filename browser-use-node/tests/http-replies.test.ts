@@ -1,3 +1,7 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "../src/v4.js";
@@ -21,6 +25,30 @@ describe("HttpClient replies", () => {
     const http = client(async () => new Response(null, { status: 202, headers: { "Retry-After": "60" } }));
 
     await expect(new Sessions(http).purge("session-id")).resolves.toBeUndefined();
+  });
+
+  it("does not print a success body that is not valid JSON, also when the error is uncaught", async () => {
+    const body = '{"id":"b1","cdpUrl":"wss://cdp.example.com/SECRET","liveUrl":"https://li';
+    const server = createServer((_req, res) => {
+      res.writeHead(201, { "Content-Type": "application/json" }).end(body);
+    }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    const script = `
+      import { HttpClient } from "./src/core/http.ts";
+      await new HttpClient({ apiKey: "test", baseUrl: "http://127.0.0.1:${port}" }).post("/browsers", {});
+    `;
+    // Only a real uncaught error shows what Node prints.
+    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script]);
+    let printed = "";
+    child.stdout.on("data", (chunk) => (printed += chunk));
+    child.stderr.on("data", (chunk) => (printed += chunk));
+    const [code] = await once(child, "close");
+    server.close();
+
+    expect(code).toBe(1);
+    expect(printed).toContain(`SyntaxError: The HTTP 201 answer is not valid JSON (application/json, ${body.length} characters).`);
+    expect(printed).not.toContain("SECRET");
   });
 
   it("throws a typed error for the 402 API key spend limit", async () => {
