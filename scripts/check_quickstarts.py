@@ -1,6 +1,7 @@
 """Exercise the standalone Markdown recipes without Cloud credentials or network access. Needs Node 22.13+, bash and jq."""
 
 import re
+import shutil
 import subprocess
 from urllib.parse import urlsplit
 
@@ -100,27 +101,91 @@ confirm = {
 for source, count in ((intro, 5), (human, 4), (browser, 3)):
     scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and "base.extend" not in block]
     assert len(scripts) == count and all(re.search(confirm["js" if "const session" in block else "python"], block) for block in scripts), "confirm the stop"
-# The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
-curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
-stub = '''
+# The curl recipe must not create without jq, must reuse its key on a retry and must keep the ID until the API confirms the stop of that browser.
+# It must not print an API response: these can hold the CDP and live URLs.
+curl_page = (DOCS / "cloud/browser/quickstart.mdx").read_text()
+curl_start, curl_stop = re.search(r"^```bash curl\n(.*?)\n```$.*?^```bash\n(stop_browser\(\) .*?)\n```$", curl_page, re.M | re.S).groups()
+assert curl_start.endswith("\nstart_browser") and curl_stop.endswith("\nstop_browser")
+stub = r"""
 curl() {
-  printf '%s\\n' "$@" | grep Idempotency-Key >&3
-  if [ -n "${FAIL:-}" ]; then echo "API detail"; return 22; fi
-  printf '{"id":"b1","cdpUrl":null}'
+  case "$*" in
+    *PATCH*browsers/b1\ *'{"action":"stop"}'*) echo "stop" >&3 ;;
+    *) printf '%s\n' "$@" | grep Idempotency-Key >&3 ;;
+  esac
+  case "$*" in *"--fail -sS "*) ;; *) echo "curl without --fail -sS" >&3 ;; esac
+  printf '%s' "$REPLY_BODY"
+  [ "${REPLY_EXIT:-0}" = 0 ] || echo "curl: ($REPLY_EXIT) status" >&2
+  return "${REPLY_EXIT:-0}"
 }
-jq() { return 127; }
 exec 3>&1
-unset BROWSER_SESSION_ID BROWSER_CREATE_KEY
-'''
-assert curl_recipe.endswith("\nstart_browser")
-script = stub + curl_recipe + '''
+unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL BROWSER_CREATE_KEY
+BROWSER_USE_API_KEY=SECRET-key
+state() { echo "$1 $? ${BROWSER_SESSION_ID:-none}"; }
+"""
+created = '{"id":"b1","status":"active","cdpUrl":"SECRET-cdp","liveUrl":"SECRET-live"}'
+
+
+def curl_run(script: str) -> tuple[list[str], list[str]]:
+    outputs = []
+    for shell in filter(shutil.which, ("bash", "zsh")):
+        run = subprocess.run([shell, "-c", stub + script], capture_output=True, text=True, check=True)
+        assert "SECRET" not in run.stdout + run.stderr, (shell, run)
+        outputs.append((run.stdout.splitlines(), run.stderr.splitlines()))
+    same = [([re.sub(r"[0-9a-f]{32}", "KEY", line) for line in out], err) for out, err in outputs]
+    assert all(output == same[0] for output in same), outputs
+    return outputs[0]
+
+
+lines, errors = curl_run(f"""
+jq() {{ return 127; }}
+{curl_start}
+state no-jq
 unset -f jq
-FAIL=1; start_browser
-FAIL=; start_browser
-start_browser
-echo "saved $BROWSER_SESSION_ID"'''
-run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
-lines = run.stdout.splitlines()
-assert len(lines) == 4 and lines[0] == lines[1] != "Idempotency-Key: " and lines[2:] == ["Browser b1", "saved b1"], lines
-assert "API detail" in run.stderr, run.stderr
+REPLY_BODY='{{"detail":"SECRET-detail"}}' REPLY_EXIT=22; start_browser; state failed
+REPLY_BODY='<html>SECRET-html' REPLY_EXIT=0; start_browser; state malformed
+REPLY_BODY='{{"id":"b1","cdpUrl":null,"liveUrl":"SECRET-live"}}'; start_browser; state restricted
+start_browser; state second""")
+assert lines[0] == "no-jq 1 none" and lines[1] == lines[3] == lines[5] != "Idempotency-Key: ", lines
+assert [lines[2], lines[4], *lines[6:]] == ["failed 1 none", "malformed 1 none", "Browser b1", "restricted 1 b1", "second 1 b1"], lines
+no_id = [
+    "No browser ID received. Fix any error above, then run start_browser again in this shell.",
+    "With a full-access EU key, first stop any new browser at https://cloud.eu.browser-use.com",
+]
+ticket = "No direct CDP URL. Get a one-use ticket for this browser or stop it."
+assert errors == ["curl: (22) status", *no_id, *no_id, ticket, "Stop browser b1 first."], errors
+
+stopped = created.replace("active", "stopped")
+for body, code in (
+    (created, 0),
+    (stopped.replace("b1", "b2"), 0),
+    ("<html>SECRET-html stopped", 0),
+    (stopped[:-1], 0),
+    ("null", 0),
+    ("", 0),
+    ('{"detail":"SECRET-detail"}', 22),
+    ("", 52),
+    (stopped, 18),
+):
+    lines, errors = curl_run(f"""
+REPLY_BODY='{created}'; {curl_start}
+REPLY_BODY='{body}' REPLY_EXIT={code}; {curl_stop}
+state unconfirmed
+start_browser; state second
+REPLY_BODY='{stopped}' REPLY_EXIT=0
+jq() {{ return 127; }}
+stop_browser; state no-jq
+unset -f jq
+stop_browser; state retry
+echo "cdp ${{BROWSER_USE_CDP_URL:-none}} key ${{BROWSER_CREATE_KEY:-none}}"
+""")
+    assert lines[1:] == [
+        "Browser b1", "stop", "unconfirmed 1 b1", "second 1 b1", "stop", "no-jq 1 b1",
+        "stop", "Stopped browser b1", "retry 0 none", "cdp none key none",
+    ], (body, code, lines)  # fmt: skip
+    unconfirmed = [
+        "Stop not confirmed for browser b1. Run stop_browser again, or stop it in the dashboard:",
+        "US https://cloud.browser-use.com or EU https://cloud.eu.browser-use.com",
+    ]
+    status = [f"curl: ({code}) status"] if code else []
+    assert errors[: len(status) + 3] == [*status, *unconfirmed, "Stop browser b1 first."] and errors[-2:] == unconfirmed, (body, code, errors)
 print("Checked all four standalone quickstarts and the curl recipe")
