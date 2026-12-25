@@ -63,7 +63,12 @@ for tab in tabs:
 assert "type=module" not in human and "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
-assert "<QuickPlaywrightPython />" in human and "playwright==" not in existing and "client.browsers.stop(session.id)" in existing
+assert "<QuickPlaywrightPython />" in human and "    finally:\n        client.browsers.stop(session.id)\n```" in existing
+assert re.findall(r"(uv pip install|-m pip install|uv add) ([^`\n]+)", existing) == [
+    ("uv pip install", "--python .venv/bin/python browser-use-sdk==3.15.0"),
+    ("-m pip install", "browser-use-sdk==3.15.0"),
+    ("uv add", "browser-use-sdk==3.15.0"),
+], "add only the SDK to an existing project"
 assert re.findall(r"^```bash\n(.*?)\n```$", existing, re.M | re.S) == ["uv pip install --python .venv/bin/python browser-use-sdk==3.15.0"]
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
