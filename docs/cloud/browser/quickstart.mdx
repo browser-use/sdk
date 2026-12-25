@@ -152,11 +152,13 @@ async function main() {
   try {
     if (!session.cdpUrl) throw new Error("Missing CDP URL");
     const url = session.cdpUrl;
-    const browser = await puppeteer.connect(
-      url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
-    ).catch((error) => {
+    const browser = await Promise.race([
+      puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+      // Puppeteer has no connection timeout of its own.
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+    ]).catch((error) => {
       // The full error can contain the private CDP URL. Show only a known reason.
-      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR_[A-Z]+_TIMEOUT|HTTP \w+|response: \d{3}/);
+      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP \w+|response: \d{3}/);
       throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
     });
     try {
