@@ -73,7 +73,7 @@ Each field:
 | --- | --- | --- |
 | `alias` | Yes | The name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). |
-| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters without a control character. |
+| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters without a control character or an invisible format character. |
 | `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form. |
 | `swapRules` | One of the two | 1 to 20 [swap rules](#swap-rules). When present, only these rules decide where the relay swaps. |
 | `ttl` | No | The life of the token in seconds, 60 to 14400. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser. |
@@ -274,8 +274,9 @@ All categories:
   character.
 - At most 4096 bytes as the JSON text `{"v": "<value>"}`, which leaves 4087
   bytes for the value. In this count, a quote or a backslash is 2 bytes, a
-  character outside ASCII is 6 bytes, and an emoji is 12 bytes or more. For
-  example, a value of only `é` has at most 681 characters.
+  character outside ASCII is 6 bytes, and a character above U+FFFF, such as
+  `😀`, is 12 bytes. For example, a value of only `é` has at most 681
+  characters.
 - A value that looks like a card number gets `422`.
 
 `token`:
@@ -312,8 +313,8 @@ Some proxies decrypt HTTPS and answer with a certificate of their own CA,
 such as a card vault or a company firewall. The relay accepts only a public
 certificate of the site. So a request to a rule host fails with the
 [certificate error](#a-site-certificate-that-is-not-valid)
-`ERR_CERT_AUTHORITY_INVALID`, and the proxy gets no request. A host without a
-rule works as before and gets the token.
+`ERR_CERT_AUTHORITY_INVALID`, and the proxy gets no request with a
+token or a value. A host without a rule works as before and gets the token.
 
 On request, Browser Use lets the relay trust the CA of your proxy for a
 project of the beta. The relay then trusts the certificates of
@@ -422,7 +423,7 @@ Other limits of the beta:
   The run or the browser has more than 20 secrets. Use fewer secrets.
 - **`422` `Invalid value` for `secureTokens` or `label`**
 
-  `secureTokens` has the same ID 2 times, or a `label` has a control character. For `fields`, 2 fields have the same alias.
+  `secureTokens` has the same ID 2 times, or a `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
 - **`422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix`**
 
   A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. See [swap rules](#swap-rules).
@@ -531,10 +532,12 @@ error of Chrome, as without a token. The site gets no request.
 | `fetch` | It rejects with `TypeError: Failed to fetch`, as for a refused request. CDP gives the `net::ERR_CERT_…` code in `Network.loadingFailed`. |
 
 - `ERR_CERT_AUTHORITY_INVALID` is also the error for each other fault, and for
-  a certificate that ended less than 24 hours ago.
+  a certificate that ended less than 24 hours ago or starts in less than 24
+  hours.
 - Behind a [custom proxy that decrypts HTTPS](#a-proxy-that-decrypts-https),
   the error is `ERR_CERT_AUTHORITY_INVALID` when the relay does not trust the
-  CA of the proxy. The proxy gets no request.
+  CA of the proxy. The proxy sees only the host name and gets no request with a
+  token or a value.
 - When the browser ignores the error, the site still does not load.
 
 ## Permissions
