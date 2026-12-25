@@ -7,6 +7,13 @@ from urllib.parse import urlsplit
 from build_llms_full import DOCS, inline_snippets
 
 
+def check_typescript(code: str) -> None:
+    """Parse the code and reject top-level await, which fails in a CommonJS project."""
+    assert not re.search(r"^\S.*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
+    parse = 'require("node:module").stripTypeScriptTypes(require("node:fs").readFileSync(0, "utf8"))'
+    subprocess.run(["node", "-e", parse], input=code, text=True, check=True)
+
+
 def recipes(page: str) -> str:
     source = (DOCS / page / "quickstart.mdx").read_text()
     humans, agents = inline_snippets(source).split('<Visibility for="agents">')
@@ -24,7 +31,7 @@ def recipes(page: str) -> str:
         elif kind == "js":
             subprocess.run(["node", "--input-type=module", "--check"], input=code, text=True, check=True)
         elif kind == "ts":
-            assert not re.search(r"^\S.*\bawait\b", code, re.M), f"{page}: top-level await breaks CommonJS projects"
+            check_typescript(code)
         elif kind == "bash":
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
         else:
@@ -50,7 +57,9 @@ assert "result.status.value" in agent and "Example Domain" in agent
 # The TypeScript examples must run in an existing CommonJS project without changing its module type.
 human = (DOCS / "cloud/browser/quickstart.mdx").read_text().split('<Visibility for="agents">')[0]
 tabs = re.findall(r"^```typescript[^\n]*\n(.*?)\n```$", human, re.M | re.S)
-assert len(tabs) == 2 and not any(re.search(r"^\S.*\bawait\b", tab, re.M) for tab in tabs)
+assert len(tabs) == 2
+for tab in tabs:
+    check_typescript(tab)
 assert "type=module" not in human and "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
