@@ -9,7 +9,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..._core import _UNSET
-from ..._core.http import AsyncHttpClient, SyncHttpClient
+from ..._core.http import AsyncHttpClient, SyncHttpClient, check_upload_response
 from ...generated.v4.models import (
     WorkspaceFileListResponse,
     WorkspaceFileUploadItem,
@@ -233,11 +233,13 @@ class Workspaces:
         with httpx.Client(timeout=60) as http:
             for path, item, resp_item in zip(resolved, items, resp.files):
                 data = _read_checked(path, item.size)
-                http.put(
+                r = http.put(
                     resp_item.upload_url,
                     content=data,
                     headers={"Content-Type": item.content_type or "application/octet-stream"},
-                ).raise_for_status()
+                )
+                check_upload_response(r)
+                del r, data
         return list(resp.files)
 
 
@@ -399,5 +401,6 @@ class AsyncWorkspaces:
                     content=data,
                     headers={"Content-Type": item.content_type or "application/octet-stream"},
                 )
-                r.raise_for_status()
+                check_upload_response(r)
+                del r, data
         return list(resp.files)

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from ..._core.http import AsyncHttpClient, SyncHttpClient
+from ..._core.http import AsyncHttpClient, SyncHttpClient, check_upload_response
 from ...generated.v3.models import (
     FileListResponse,
     FileUploadItem,
@@ -183,11 +183,13 @@ class Workspaces:
         resp = self.upload_files(workspace_id, items, prefix=prefix)
         with httpx.Client(timeout=60) as http:
             for p, item in zip(resolved, resp.files):
-                http.put(
+                r = http.put(
                     item.upload_url,
                     content=p.read_bytes(),
                     headers={"Content-Type": _guess_content_type(str(p))},
-                ).raise_for_status()
+                )
+                check_upload_response(r)
+                del r
         return [f.path for f in resp.files]
 
     def download(
@@ -412,7 +414,8 @@ class AsyncWorkspaces:
                     content=p.read_bytes(),
                     headers={"Content-Type": _guess_content_type(str(p))},
                 )
-                r.raise_for_status()
+                check_upload_response(r)
+                del r
         return [f.path for f in resp.files]
 
     async def download(
