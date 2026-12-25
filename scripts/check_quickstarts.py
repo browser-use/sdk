@@ -57,6 +57,7 @@ jq() { return 127; }
 exec 3>&1
 unset BROWSER_SESSION_ID BROWSER_CREATE_KEY
 '''
+assert curl_recipe.endswith("\nstart_browser")
 script = stub + curl_recipe + '''
 unset -f jq
 FAIL=1; start_browser
