@@ -6,10 +6,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
+from ..._core.models import BaseModel
 from ...generated.v4.models import (
     WorkspaceFileListResponse,
     WorkspaceFileUploadItem,
