@@ -200,7 +200,7 @@ class AsyncHttpClient:
     """Asynchronous HTTP client with retry and error handling.
 
     Pass ``x402_client`` to authenticate via the x402 payment protocol instead
-    of an API key. When ``x402_client`` is set, an ``x402HttpxClient`` is used
+    of an API key. When ``x402_client`` is set, a client that can pay is used
     as the underlying transport. ``api_key`` is optional in that mode — if
     non-empty, it triggers top-up behavior (backend credits the API key's
     project instead of one auto-created from the wallet).

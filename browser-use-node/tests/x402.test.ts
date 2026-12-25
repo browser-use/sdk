@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyX402MaxPaymentUsd, WALLET_TOKEN_HEADER, withWalletToken } from "../src/core/x402.js";
+import { applyX402MaxPaymentUsd, WALLET_TOKEN_HEADER, x402ClientFromPrivateKey } from "../src/core/x402.js";
+import { BrowserUse as BrowserUseV2 } from "../src/v2/client.js";
+import { BrowserUse as BrowserUseV3 } from "../src/v3/client.js";
 
 describe("x402 payment cap", () => {
   it("filters v2 and v1 payment requirements above the USD cap", () => {
@@ -50,144 +54,288 @@ describe("x402 payment cap", () => {
 });
 
 describe("x402 wallet token", () => {
-  const BASE = "https://x402.example/api/v3";
-  const RUN = `${BASE}/sessions/run-1`;
   const KEY = `0x${"11".repeat(32)}`;
+  const FREE = /\/(sessions\/[^/]+(\/messages|\/stop)?|tasks\/[^/]+(\/status|\/logs)?)$/;
+  const PRICE = Buffer.from(
+    JSON.stringify({
+      x402Version: 2,
+      resource: { url: "http://x402.test", description: "", mimeType: "application/json" },
+      accepts: [
+        {
+          scheme: "exact",
+          network: "eip155:8453",
+          asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          amount: "1000000",
+          payTo: `0x${"11".repeat(20)}`,
+          maxTimeoutSeconds: 300,
+          extra: { name: "USD Coin", version: "2" },
+        },
+      ],
+    }),
+  ).toString("base64");
 
-  /** Answers with the given status and token per call and records the token that each call sent. */
-  function server(...answers: [number, string?][]) {
-    const sent: (string | null)[] = [];
-    const fetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
-      sent.push(new Headers(init?.headers).get(WALLET_TOKEN_HEADER));
-      const [status, token] = answers.shift()!;
-      return new Response(null, { status, headers: token ? { [WALLET_TOKEN_HEADER]: token } : {} });
-    };
-    return { sent, fetch };
+  type SignInMode = "ok" | "down" | "hang" | "refused" | "no route" | "no secret" | "unknown wallet";
+
+  /** A local API with the payment and token rules of the x402 host. A signed payment moves no money here. */
+  const cloud = {
+    signIn: "ok" as SignInMode,
+    delay: 0,
+    required: false,
+    valid: new Set<string>(),
+    calls: [] as { call: string; token: string | undefined }[],
+    payments: [] as string[],
+    signIns: [] as Record<string, string>[],
+  };
+  let server: Server;
+  let origin: string;
+  let tokens = 0;
+  const newToken = () => {
+    const token = `bux402_${tokens++}`;
+    cloud.valid.add(token);
+    return { [WALLET_TOKEN_HEADER]: token };
+  };
+
+  async function answer(
+    call: string,
+    headers: Record<string, unknown>,
+    body: string,
+  ): Promise<[number, Record<string, string>?]> {
+    const price = { "PAYMENT-REQUIRED": PRICE };
+    if (call === "POST /api/v3/x402/token") {
+      const signed = Boolean(JSON.parse(body).signature);
+      if (signed) cloud.signIns.push(JSON.parse(body));
+      await new Promise((resolve) => setTimeout(resolve, cloud.signIn === "hang" ? 20_000 : cloud.delay).unref());
+      if (cloud.signIn === "no route") return [402, price];
+      if (cloud.signIn === "no secret" || (cloud.signIn === "unknown wallet" && signed)) return [404];
+      if (cloud.signIn === "down") return [503];
+      return signed && cloud.signIn !== "refused" ? [204, newToken()] : [401];
+    }
+    const token = headers[WALLET_TOKEN_HEADER.toLowerCase()] as string | undefined;
+    const givesTokens = cloud.signIn !== "no route" && cloud.signIn !== "no secret";
+    cloud.calls.push({ call, token });
+    if (headers["payment-signature"]) {
+      cloud.payments.push(call);
+      return [200, givesTokens ? newToken() : {}];
+    }
+    if (FREE.test(call)) {
+      const v3 = call.includes("/v3/");
+      if (token && cloud.valid.has(token)) return [200];
+      if (givesTokens && ((token && !v3) || (v3 && cloud.required))) return [401];
+      if (v3) return [200];
+    }
+    return [402, price];
   }
 
-  function signIn(...tokens: (string | undefined)[]) {
-    const plain = vi.fn(async (_url: string, _init: RequestInit) => {
-      const token = tokens.shift();
-      return token
-        ? new Response(null, { status: 204, headers: { [WALLET_TOKEN_HEADER]: token } })
-        : new Response("{}", { status: 402 });
+  beforeEach(async () => {
+    vi.stubEnv("BROWSER_USE_API_KEY", undefined);
+    Object.assign(cloud, {
+      signIn: "ok",
+      delay: 0,
+      required: false,
+      valid: new Set(),
+      calls: [],
+      payments: [],
+      signIns: [],
     });
-    vi.stubGlobal("fetch", plain);
-    return plain;
-  }
+    server = createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const [status, headers] = await answer(`${req.method} ${req.url}`, req.headers, body);
+      res.writeHead(status, headers).end(status === 204 ? undefined : '{"detail":"test"}');
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  afterEach(async () => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
   });
 
-  it("sends the token of a paid response with calls on a run only", async () => {
-    const { sent, fetch } = server([201, "t1"], [200], [200], [201, "t2"], [200]);
-    const call = withWalletToken(fetch);
-    await call(`${BASE}/sessions`, { method: "POST" });
-    await call(RUN, { headers: { a: "b" } });
-    await call(`${BASE}/sessions?page=1`);
-    await call(`${BASE}/sessions`, { method: "POST" });
-    await call(`${RUN}/stop`, { method: "POST" });
-    expect(sent).toEqual([null, "t1", null, null, "t2"]);
-  });
-
-  it("signs in once before a new process polls, and signs the message of the server", async () => {
-    const plain = signIn("t1");
-    const { sent, fetch } = server([200], [200]);
-    const call = withWalletToken(fetch, KEY);
-    await call(RUN);
-    await call(RUN);
-    expect(sent).toEqual(["t1", "t1"]);
-    expect(plain.mock.calls.map(([url]) => url)).toEqual(["https://x402.example/api/v3/x402/token"]);
-    const body = JSON.parse(plain.mock.calls[0]![1].body as string);
-    const { verifyMessage } = await import("viem");
-    const message =
-      "Browser Use x402 wallet authentication\nAction: manage sessions for 24 hours\n" +
-      `Wallet: ${body.address}\nIssued At: ${body.issued_at}\nNonce: ${body.nonce}`;
-    expect(await verifyMessage({ address: body.address, message, signature: body.signature })).toBe(true);
-  });
-
-  it("works as before with a server without tokens", async () => {
-    const plain = signIn(undefined);
-    const { sent, fetch } = server([200], [200]);
-    const call = withWalletToken(fetch, KEY);
-    expect((await call(RUN)).status).toBe(200);
-    expect((await call(RUN)).status).toBe(200);
-    expect(sent).toEqual([null, null]);
-    expect(plain).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([200, 401])("renews a refused token and repeats the call once (%s)", async (last) => {
-    signIn("t1", "t2");
-    const { sent, fetch } = server([401], [last]);
-    expect((await withWalletToken(fetch, KEY)(RUN, { method: "DELETE" })).status).toBe(last);
-    expect(sent).toEqual(["t1", "t2"]);
-  });
-
-  it("renews an old token before the call", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    signIn("t2");
-    const { sent, fetch } = server([201, "t1"], [200]);
-    const call = withWalletToken(fetch, KEY);
-    await call(`${BASE}/sessions`, { method: "POST" });
-    vi.setSystemTime(Date.now() + 23 * 3600 * 1000);
-    await call(RUN);
-    expect(sent).toEqual([null, "t2"]);
-  });
-
-  it("gives a 401 to the caller without a private key", async () => {
-    const { sent, fetch } = server([401]);
-    expect((await withWalletToken(fetch)(RUN)).status).toBe(401);
-    expect(sent).toHaveLength(1);
-  });
-
-  it("drops a refused token without a private key", async () => {
-    const { sent, fetch } = server([201, "t1"], [401], [200, "t2"], [200]);
-    const call = withWalletToken(fetch);
-    await call(`${BASE}/sessions`, { method: "POST" });
-    expect((await call(RUN)).status).toBe(200);
-    await call(RUN);
-    expect(sent).toEqual([null, "t1", null, "t2"]);
-  });
-
-  /** Asks for a payment without a token and refuses a dead one, as the V2 routes do. */
-  function v2Server(dead?: string) {
-    const sent: (string | null)[] = [];
-    const fetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const token = new Headers(init?.headers).get(WALLET_TOKEN_HEADER);
-      sent.push(token);
-      if (init?.method === "POST") return new Response(null, { status: 201, headers: { [WALLET_TOKEN_HEADER]: "old" } });
-      return new Response(null, { status: token === null ? 402 : token === dead ? 401 : 200 });
-    };
-    return { sent, fetch };
+  interface Http {
+    request(method: string, path: string, options?: { body?: unknown; signal?: AbortSignal }): Promise<unknown>;
   }
 
-  it.each(["no token", "due token", "dead token"])(
-    "shares one sign-in between calls at the same time and none pays (%s)",
-    async (start) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      const plain = signIn("new");
-      const call = withWalletToken(v2Server(start === "dead token" ? "old" : undefined).fetch, KEY);
-      if (start !== "no token") await call(`${BASE}/sessions`, { method: "POST" });
-      if (start === "due token") vi.setSystemTime(Date.now() + 23 * 3600 * 1000);
-      const answers = await Promise.all(Array.from({ length: 5 }, () => call(RUN)));
-      expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 200, 200]);
-      expect(plain).toHaveBeenCalledTimes(1);
+  async function client(version: 2 | 3 = 2, signer = false, timeout = 5_000): Promise<Http> {
+    const wallet = signer ? { x402: await x402ClientFromPrivateKey(KEY) } : { x402PrivateKey: KEY };
+    const Client = version === 2 ? BrowserUseV2 : BrowserUseV3;
+    const sdk = new Client({ ...wallet, baseUrl: `${origin}/api/v${version}`, timeout });
+    return (sdk as unknown as { http: Http }).http;
+  }
+
+  /** Start a run, which is always a paid call. */
+  const pay = (http: Http) => http.request("POST", "/sessions", { body: { task: "title" } });
+
+  /** Poll a run in parallel and give the distinct outcomes: ok, the status of an API error, or the error text. */
+  async function poll(http: Http, version: 2 | 3 = 2, count = 10): Promise<unknown[]> {
+    const path = version === 2 ? "/tasks/run-1/status" : "/sessions/run-1";
+    const answers = await Promise.allSettled(Array.from({ length: count }, () => http.request("GET", path)));
+    return [
+      ...new Set(
+        answers.map((a) => (a.status === "fulfilled" ? "ok" : (a.reason.statusCode ?? String(a.reason.message)))),
+      ),
+    ];
+  }
+
+  it.each<[2 | 3, boolean, boolean, string, SignInMode, unknown]>([
+    [2, false, false, "new process", "ok", "ok"],
+    [2, false, false, "new process", "down", 503],
+    [2, false, false, "new process", "hang", "failed sign-in"],
+    [2, false, false, "new process", "refused", 401],
+    [2, false, false, "new process", "unknown wallet", 402],
+    [2, false, false, "dead token", "ok", "ok"],
+    [2, false, false, "dead token", "down", 401],
+    [2, false, false, "dead token", "hang", 401],
+    [2, false, true, "new process", "ok", 402],
+    [2, false, true, "new process", "down", 503],
+    [2, false, true, "new process", "hang", "failed sign-in"],
+    [2, false, true, "dead token", "ok", 401],
+    [2, false, true, "dead token", "down", 401],
+    [3, false, false, "new process", "ok", "ok"],
+    [3, false, false, "new process", "down", "ok"],
+    [3, false, false, "new process", "hang", "ok"],
+    [3, false, true, "dead token", "ok", "ok"],
+    [3, true, false, "new process", "ok", "ok"],
+    [3, true, false, "new process", "down", 401],
+    [3, true, false, "dead token", "ok", "ok"],
+    [3, true, true, "new process", "ok", 401],
+    [3, true, true, "dead token", "ok", 401],
+  ])(
+    "never pays for a call on an existing run when the server gives tokens (V%s, required %s, own signer %s, %s, sign-in %s)",
+    async (version, required, signer, start, signIn, outcome) => {
+      const http = await client(version, signer, signIn === "hang" ? 1_000 : 5_000);
+      if (start === "dead token") {
+        await pay(http);
+        cloud.valid.clear();
+      }
+      Object.assign(cloud, { signIn, required, delay: 50, payments: [] });
+      const outcomes = await poll(http, version);
+      const failed = expect.stringMatching(/^The wallet sign-in failed, so the call did not run/);
+      expect(outcomes).toEqual([outcome === "failed sign-in" ? failed : outcome]);
+      // Also not on the next poll, when the SDK has dropped the dead token.
+      await poll(http, version, 1);
+      expect(cloud.payments).toEqual([]);
     },
   );
 
-  it("keeps the old token after a failed early renewal", async () => {
+  it.each<SignInMode>(["ok", "down"])("shares one sign-in between calls at the same time (%s)", async (signIn) => {
+    Object.assign(cloud, { signIn, delay: 300 });
+    await poll(await client());
+    expect(cloud.signIns).toHaveLength(1);
+  });
+
+  it.each<[SignInMode, boolean]>([
+    ["no route", false],
+    ["no route", true],
+    ["no secret", false],
+    ["no secret", true],
+  ])("works as before with a server without tokens (%s, own signer %s)", async (signIn, signer) => {
+    cloud.signIn = signIn;
+    expect(await poll(await client(2, signer), 2, 2)).toEqual(["ok"]);
+    expect(await poll(await client(3, signer), 3, 2)).toEqual(["ok"]);
+    // V2 asks for a payment for each poll there, and V3 never does.
+    expect(cloud.payments).toEqual(Array(2).fill("GET /api/v2/tasks/run-1/status"));
+  });
+
+  it("sends the token with the free calls on a run only", async () => {
+    const free = [
+      "GET /tasks/a",
+      "GET /tasks/a/status",
+      "GET /tasks/a/logs",
+      "PATCH /tasks/a",
+      "GET /sessions/a",
+      "GET /sessions/a/messages",
+      "POST /sessions/a/stop",
+      "PATCH /sessions/a",
+      "DELETE /sessions/a",
+    ];
+    // The server asks for a payment for these with a token too.
+    const paid = [
+      "GET /tasks",
+      "POST /tasks",
+      "GET /files/tasks/a/output-files/b",
+      "POST /files/sessions/a/presigned-url",
+      "GET /sessions/a/files",
+    ];
+    const http = await client();
+    await pay(http);
+    cloud.payments = [];
+    for (const call of [...free, ...paid]) {
+      const [method, path] = call.split(" ") as [string, string];
+      await http.request(method, path);
+    }
+    const onApi = (calls: string[]) => calls.map((call) => call.replace(" ", " /api/v2"));
+    expect(cloud.payments).toEqual(onApi(paid));
+    expect(cloud.calls.filter(({ token }) => token).map(({ call }) => call)).toEqual(onApi(free));
+    expect(cloud.signIns).toEqual([]);
+  });
+
+  it("keeps the token of a payment that lands during a failed renewal", async () => {
+    const http = await client();
+    await pay(http);
+    cloud.valid.clear();
+    Object.assign(cloud, { signIn: "down", delay: 400 });
+    const waiting = poll(http, 2, 1);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await pay(http);
+    cloud.payments = [];
+    await waiting;
+    expect(await poll(http, 2, 1)).toEqual(["ok"]);
+    expect(cloud.payments).toEqual([]);
+    expect(cloud.signIns).toHaveLength(1);
+  });
+
+  it("renews an old token early and keeps it when that fails", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    signIn(undefined, "new");
-    const { sent, fetch } = v2Server();
-    const call = withWalletToken(fetch, KEY);
-    await call(`${BASE}/sessions`, { method: "POST" });
-    vi.setSystemTime(Date.now() + 23 * 3600 * 1000);
-    await call(RUN);
-    await call(RUN);
-    vi.setSystemTime(Date.now() + 60 * 1000);
-    await call(RUN);
-    expect(sent).toEqual([null, "old", "old", "new"]);
+    const start = Date.now();
+    const http = await client();
+    await pay(http);
+    cloud.payments = [];
+    for (const [hours, signIn, signIns] of [
+      [22, "ok", 0],
+      [23, "down", 1],
+      [23, "down", 1],
+      [23.1, "ok", 2],
+    ] as const) {
+      vi.setSystemTime(start + hours * 3600 * 1000 + (hours === 22 ? 0 : 1000));
+      cloud.signIn = signIn;
+      expect(await poll(http, 2, 3)).toEqual(["ok"]);
+      expect(cloud.signIns).toHaveLength(signIns);
+    }
+    expect(cloud.payments).toEqual([]);
+    expect(new Set(cloud.calls.flatMap(({ token }) => token ?? []))).toHaveProperty("size", 2);
+  });
+
+  it("ends a call at its timeout or abort while the sign-in goes on for the others", async () => {
+    cloud.delay = 1_000;
+    const http = await client(2, false, 200);
+    const patient = await client(2);
+    const timed = async (call: Promise<unknown>) => {
+      const start = performance.now();
+      await expect(call).rejects.toThrow(/abort/i);
+      expect(performance.now() - start).toBeLessThan(800);
+    };
+    const path = "/tasks/run-1/status";
+    await Promise.all([
+      timed(http.request("GET", path)),
+      timed(patient.request("GET", path, { signal: AbortSignal.timeout(200) })),
+      expect(patient.request("GET", path)).resolves.toEqual({ detail: "test" }),
+    ]);
+    expect(cloud.payments).toEqual([]);
+    // One for each client.
+    expect(cloud.signIns).toHaveLength(2);
+  });
+
+  it("signs the message of the server", async () => {
+    await poll(await client(), 2, 1);
+    const { verifyMessage } = await import("viem");
+    const { address, issued_at, nonce, signature } = cloud.signIns[0]!;
+    const message =
+      "Browser Use x402 wallet authentication\nAction: manage sessions for 24 hours\n" +
+      `Wallet: ${address}\nIssued At: ${issued_at}\nNonce: ${nonce}`;
+    const signed = { address: address as `0x${string}`, message, signature: signature as `0x${string}` };
+    expect(await verifyMessage(signed)).toBe(true);
   });
 });

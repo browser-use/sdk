@@ -85,7 +85,12 @@ export class BrowserUse {
         // With an API key the runs belong to the project of the key, so no wallet token applies.
         return topupKey
           ? payingFetch
-          : withWalletToken(payingFetch, options.x402 ? undefined : x402PrivateKey);
+          : withWalletToken(
+              payingFetch,
+              globalThis.fetch,
+              options.x402 ? undefined : x402PrivateKey,
+              options.timeout,
+            );
       })();
       // Suppress unhandled-rejection warnings if the user constructs the client
       // but never makes a request
