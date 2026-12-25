@@ -45,18 +45,26 @@ assert "finally:\n        client.browsers.stop(session.id)" in browser
 assert "finally {\n  await client.browsers.stop(session.id)" in browser
 assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
 assert "result.status.value" in agent and "Example Domain" in agent
-# The curl recipe must keep the browser ID when cdpUrl is null and reuse its key after a lost answer.
+# The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''
 curl() {
   printf '%s\\n' "$@" | grep Idempotency-Key >&3
-  [ -n "${LOST:-}" ] || printf '{"id":"b1","cdpUrl":null}'
-  [ -z "${LOST:-}" ]
+  if [ -n "${FAIL:-}" ]; then echo "API detail"; return 22; fi
+  printf '{"id":"b1","cdpUrl":null}'
 }
-exec 3>&1 2>/dev/null
+jq() { return 127; }
+exec 3>&1
 unset BROWSER_SESSION_ID BROWSER_CREATE_KEY
 '''
-script = stub + "LOST=1\n" + curl_recipe + '\nLOST=\nstart_browser\nstart_browser\necho "saved $BROWSER_SESSION_ID"'
-lines = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout.splitlines()
+script = stub + curl_recipe + '''
+unset -f jq
+FAIL=1; start_browser
+FAIL=; start_browser
+start_browser
+echo "saved $BROWSER_SESSION_ID"'''
+run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
+lines = run.stdout.splitlines()
 assert len(lines) == 4 and lines[0] == lines[1] != "Idempotency-Key: " and lines[2:] == ["Browser b1", "saved b1"], lines
+assert "API detail" in run.stderr, run.stderr
 print("Checked all four standalone quickstarts and the curl recipe")
