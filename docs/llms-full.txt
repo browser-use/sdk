@@ -8322,9 +8322,9 @@ Python x402 is async only (`AsyncBrowserUse`). `x402_max_payment_usd` is a hard 
 
 ## Pricing and credits
 
-Each new paid request (such as creating a session) gets an x402 challenge. The SDK signs one option under your cap and retries. The payment becomes prepaid credit on a separate project tied to your wallet, and unused credit carries over. Your API-key account cannot spend it: to credit that account instead, send one top-up request with its key (see [Top up](#top-up-balance-agent-wallets)). **Wallet only:** pass no API key and unset `BROWSER_USE_API_KEY`. In x402 mode the SDK sends either one with each request, so the credit goes to that key's project and polls of the session are charged.
+Each new paid request (creating a session or sending a follow-up task) gets an x402 challenge. The SDK signs one option under your cap and retries. The payment becomes prepaid credit on a separate project tied to your wallet, and unused credit carries over. Your API-key account cannot spend it: to credit that account instead, send one top-up request with its key (see [Top up](#top-up-balance-agent-wallets)). **Wallet only:** pass no API key and unset `BROWSER_USE_API_KEY`. In x402 mode the SDK sends either one with each request, so the credit goes to that key's project and polls of the session are charged.
 
-On V3, polling, messages, stop, delete and follow-ups on a session the wallet created are free when they use its exact session ID. On V2, every status poll, stop, delete and follow-up is a new payment, and `client.run` polls every 2 seconds. Use V3.
+On V3, polling, messages, stop and delete on a session the wallet created are free. Each follow-up task needs a payment from the same wallet, and the payment becomes credit; the smallest one the SDK signs is $1, so a lower cap fails. On V2, every status poll, stop, delete and follow-up is a new payment, and `client.run` polls every 2 seconds. Use V3.
 
 A task that runs out of credit mid-run stops; it does not wait for another payment. On V2 the task `status` is `stopped` and `output` is `Agent stopped because of insufficient credits`. V3 caps the session cost at your balance and ends the task early, so `output` may hold a partial result or an error message. It is `Task stopped: session cost limit reached.` only when the first model call is refused. Prices: [browser-use.com/pricing](https://browser-use.com/pricing).
 
@@ -8383,7 +8383,7 @@ const client = new BrowserUse({ x402 });
 ## Troubleshooting
 
 - **402 never settles:** the wallet has no USDC on Base mainnet (`eip155:8453`, not Sepolia), or your HTTP client is not x402-aware.
-- **Second task paid again:** expected. On V3, reuse the session. A follow-up needs at least $0.10 of credit left; with less, make another paid request first. On V2, follow-ups and polls are paid too. Or top up an API-key account.
+- **Second task paid again:** expected. Each new session and each follow-up task needs a payment, which becomes credit. On V2, polls are paid too. Or top up an API-key account.
 - **503 "payment was not settled":** no USDC moved. Retry.
 - **Credits show $0 after paying:** wait a few seconds; if it persists, contact support with your wallet address.
 
