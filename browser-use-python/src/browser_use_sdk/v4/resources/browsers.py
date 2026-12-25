@@ -4,10 +4,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
+from ..._core.models import BaseModel
 from ...generated.v4.models import (
     BrowserAccessEventList,
     BrowserAccessTokenList,

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from ..._core import _UNSET
 from ..._core.http import AsyncHttpClient, SyncHttpClient
+from ..._core.models import BaseModel
 from ...generated.v4.models import (
     AttachedFileIds,
     QueuedMessage,
