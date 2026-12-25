@@ -9,7 +9,7 @@ from build_llms_full import DOCS, inline_snippets
 
 def check_typescript(code: str) -> None:
     """Parse the code and reject top-level await, which fails in a CommonJS project."""
-    assert not re.search(r"^\S.*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
+    assert not re.search(r"^(?=\S).*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
     parse = 'require("node:module").stripTypeScriptTypes(require("node:fs").readFileSync(0, "utf8"))'
     subprocess.run(["node", "-e", parse], input=code, text=True, check=True)
 
