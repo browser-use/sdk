@@ -80,8 +80,8 @@ Each field:
 
 With `browserId`:
 
-- The browser must be a running standalone browser of your project that uses
-  the Browser Use proxy. Else the create gets `422`.
+- The browser must be a running standalone browser of your project. Else the
+  create gets `422`.
 - The browser must have no secrets and no other open secure link. Else the create
   gets `409`.
 - A browser that started before your project joined the beta cannot take
@@ -179,6 +179,9 @@ A swap rule names where the relay can replace a token with its value.
   not `/a`.
 - The match does not read the query string.
 - No `//`, no `.` or `..` segment, and no `*` except the trailing `/*`.
+- Apart from the trailing `/*`, only ASCII letters, digits, the characters
+  `-._~!$&'()+,=:@/`, and a `%XX` form. A `%XX` form of `%`, `.`, `/`, `\`, `;`, a space, a control
+  character, or a byte outside ASCII is not allowed.
 
 **Where the relay swaps**
 
@@ -197,28 +200,39 @@ The column "With `path`" applies when the request path matches the rule.
   no path.
 - When all rules of a secret for a host have a `path` and the request path
   matches none of them, the relay refuses a request that holds the token in
-  its body, its URL, or a header. The browser gets `403` with the header
-  `X-Proxy-Error: secure_tokens_path_not_allowed`. A token in `Cookie` or
-  `Referer` passes without a swap.
+  its body, its URL, or a header. The request
+  [fails in the browser](#a-request-that-the-relay-refuses). A token in
+  `Cookie` or `Referer` passes without a swap.
 - A header cannot hold a value with a character outside ASCII. The relay
-  refuses a request with the token of such a value in a header: `403` with
-  `X-Proxy-Error: secure_tokens_header_not_supported`. In `Cookie`, the token
-  passes without a swap. `Referer` follows the rules of a URL.
+  refuses a request with the token of such a value in a header. In `Cookie`,
+  the token passes without a swap. `Referer` follows the rules of a URL.
 - A request to a host that no rule names does not go through the relay. That
   host gets the token.
+- The relay swaps only in an HTTPS request to port 443. A plain `http://`
+  request, or a request to another port, gets no swap.
 - The relay swaps in a body of the types `application/json` (and `+json`),
   `application/x-www-form-urlencoded`, `multipart/form-data`, and
-  `text/plain`, up to 64 KiB. A `multipart/form-data` body needs a boundary
-  of at least 24 characters, which Chrome sends. The relay refuses a request
-  to a rule host that holds a token in a body of another type or a larger
-  body.
+  `text/plain`. A `multipart/form-data` body needs a boundary of at least 24
+  characters, which Chrome sends. The relay refuses a request to a rule host
+  that holds a token in a body of another type.
+- In a body above 1 MiB with a `Content-Length`, the relay swaps only a
+  `token` secret whose value keeps its length in the body: each value in
+  `multipart/form-data` and in text, a value without `"` and `\` in JSON, and
+  a value with only ASCII letters, digits, spaces, `-`, `.`, `_`, and `*` in
+  a form. A `text/plain` body that starts with `{` or `[` counts as JSON.
+- The relay refuses each other token in such a body: a `username` or an
+  `email` token, a token in a `%XX` form, and a `token` secret whose token
+  has the form of a user name token or an email token: only 12 characters
+  from `a-z` and `0-9`, or only 10 such characters before an `@`.
+- A streamed body without a `Content-Length` gets its swaps at each size.
+- The relay can also refuse a token in a smaller body, when one browser sends
+  several large bodies at the same time or the relay is under high load.
 - The relay does not read a compressed request body (a `Content-Encoding`
   other than `identity`). Such a body passes without a swap.
 - One request can have at most 16 swaps.
 - The relay permits no swap in a `TRACE` request.
 - After the `ttl` of a secret, the relay refuses a request with its token
-  in the body, the URL, or a header: `403` with
-  `X-Proxy-Error: secure_tokens_token_expired`. A token in `Cookie`, in
+  in the body, the URL, or a header. A token in `Cookie`, in
   `Referer`, or in a compressed body passes without a swap.
 
 Results on a test browser with a rule for `httpbingo.org`, which returns its
@@ -228,7 +242,7 @@ request in the answer:
 - `GET /anything`, token in the header `X-Api-Key`, with the rule `{"host": "httpbingo.org"}`: the site got the value.
 - `GET /anything?key=<token>`, with the rule `{"host": "httpbingo.org"}`: the site got the token.
 - `GET /anything/login?key=<token>`, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got the value.
-- `POST /anything/other`, token in a JSON body, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got nothing, because the relay answered `403`.
+- `POST /anything/other`, token in a JSON body, with the rule `{"host": "httpbingo.org", "path": "/anything/login"}`: the site got nothing, because the relay refused the request.
 - `POST https://postman-echo.com/post`, token in a JSON body, with the rule `{"host": "httpbingo.org"}`: the site got the token.
 
 ## Value rules
@@ -257,6 +271,59 @@ All categories:
 
 - At least 1 character. A user name can be short.
 
+## Custom proxy
+
+A browser or a run with a [custom proxy](/cloud/browser/proxies#custom-proxy)
+can hold secrets. The relay then sends each request to a rule host through
+your proxy, so the site sees the exit address of your proxy.
+
+- `customProxy.protocol` can be `http` or `https`.
+- `customProxy.ignoreCertErrors` is not available with secrets and gets `422`.
+- Start the browser with `customProxy`. A browser that holds secrets on the
+  Browser Use proxy cannot change to a custom proxy (`409`).
+- A proxy that does not decrypt HTTPS sees the host name, the sizes, and the
+  timing of a request, as for a browser without secrets. It sees no value.
+
+### A proxy that decrypts HTTPS
+
+Some proxies decrypt HTTPS and answer with a certificate of their own CA,
+such as a card vault or a company firewall. The relay accepts only a public
+certificate of the site. So a request to a rule host
+[fails in the browser](#a-request-that-the-relay-refuses), and the proxy gets
+no value. A host without a rule works as before and gets the token.
+
+On request, Browser Use lets the relay trust the CA of your proxy for a
+project of the beta. The relay then trusts the certificates of
+`customProxy.caBundle` for that browser or run, and only for requests that go
+through that proxy.
+
+<Warning>
+A proxy that decrypts HTTPS with a trusted CA reads each real value that
+passes it, also a value that a person typed into a secure link. Use it only
+when the proxy may hold the values.
+</Warning>
+
+- `caBundle` holds 1 or 2 certificates of at most 4096 bytes each.
+- Each certificate is a CA certificate that no public root signed. Its key is
+  RSA with at least 2048 bits, or ECDSA P-256 or P-384, and its signature
+  uses SHA-256, SHA-384, or SHA-512. It is valid now and at least 1 minute
+  old.
+- The host of the proxy is a public host name, or an IP address in its
+  shortest form.
+- A bundle that is no valid PEM, or that is above 16384 bytes, gets `422`.
+  With another bundle that breaks one of these rules, the create still
+  succeeds.
+  The relay then trusts no certificate of the bundle, and a request to a rule
+  host fails. The same applies when the bundle does not fit beside the
+  secrets in the [size limit](#limits) of a run or a browser.
+- The secrets of the browser end when the first certificate of the bundle
+  ends, also before the browser stops.
+- `caBundleUrl` gives the relay no CA. Send the certificates in `caBundle`.
+- A run of a schedule cannot use a custom proxy, because a schedule takes no
+  `customProxy`.
+- After a proxy change, the secrets of such a browser can end. Start a new
+  browser for another proxy or another CA.
+
 ## Limits
 
 | Limit | Value |
@@ -268,14 +335,13 @@ All categories:
 | Open secure links in one project | 1000 |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
-| Life of the secrets in a browser | Until the browser stops, at most 4 hours |
+| Life of the secrets in a browser | Until the browser stops, at most 4 hours. Earlier with a [proxy CA](#a-proxy-that-decrypts-https) that ends before. |
 | Calls of one link | About 10 in a minute. More get `429`. |
 
 Other limits of the beta:
 
-- Secure Tokens need the Browser Use proxy. `customProxy` and
-  `externalBrowser` are not available with them.
-- A browser with secrets uses no HTTP/3.
+- `externalBrowser` is not available with Secure Tokens. A
+  [custom proxy](#custom-proxy) is available.
 - Card numbers and card codes are not open yet. The categories `card.number`
   and `card.cvv` get `422`.
 - Secure Tokens are not available for
@@ -300,13 +366,19 @@ Other limits of the beta:
   A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
-  The browser stopped, belongs to another project, belongs to a run, uses a custom proxy, or started before the beta. Start a new standalone browser without `customProxy`.
+  The browser stopped, belongs to another project, belongs to a run, uses a custom proxy with `ignoreCertErrors`, or started before the beta. Start a new standalone browser.
 - **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
   An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
 - **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
 
-  The request also has `customProxy` or `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`.
+  The run also has `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`. A [custom proxy](#custom-proxy) does not cause this error.
+- **`422` `secure tokens cannot be used with customProxy.ignoreCertErrors; use caBundle for the CA of the proxy`**
+
+  The custom proxy has `ignoreCertErrors`. Remove it, and send the CA of the proxy in `caBundle`.
+- **`409` `A browser with secure tokens cannot change to a custom proxy`**
+
+  A browser that holds secrets on the Browser Use proxy got a proxy change to a custom proxy. Start a new browser with `customProxy`.
 - **`422` `a binding with category needs an inline source`**
 
   A 1Password source has a `category`. Use an inline source, or remove `category`.
@@ -333,19 +405,46 @@ Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
 The secure page shows its own short texts to the person, for example
 `This link is not valid.` for a link that is used, expired, or unknown.
 
-Errors in the browser, on a request to a rule host:
+### A request that the relay refuses
 
-- `403` with `X-Proxy-Error: secure_tokens_path_not_allowed`: no rule of the secret allows this path.
-- `403` with `X-Proxy-Error: secure_tokens_token_expired`: the `ttl` of the secret ended, or the browser no longer holds the secret.
-- `403` with `X-Proxy-Error: secure_tokens_too_many_tokens`: the request holds more than 16 tokens.
-- `403` with `X-Proxy-Error: secure_tokens_header_not_supported`: a header holds the token of a value with a character outside ASCII.
-- A refusal with `secure_tokens_content_type_not_supported` or `secure_tokens_body_too_large`: the body with the token has a type that the relay does not read, or it is above 64 KiB. The request fails in the browser.
+The relay gives the browser no answer of its own. The request fails with a
+network error, as when the site resets the connection, so the error does not
+show that a relay refused it.
 
-## Permissions of a restricted key
+| In the browser | What you see |
+| --- | --- |
+| `fetch` | It rejects with `TypeError: Failed to fetch`. |
+| `XMLHttpRequest` | The status is `0`, and the `error` event fires. |
+| Navigation | The error page `ERR_HTTP2_PROTOCOL_ERROR` or `ERR_EMPTY_RESPONSE`. |
+| WebSocket | The `error` event, then `close` with the code `1006`. |
 
-A [restricted API key](/cloud/guides/troubleshooting#restricted-api-keys)
-needs the permission `secrets:create` to create a secure link and
-`secrets:read` to read one. A key with scopes needs these scopes:
+The error does not name the reason. The relay refuses a request to a rule
+host for one of these reasons:
+
+- No rule of the secret allows this path.
+- The `ttl` of the secret ended, or the browser no longer holds the secret.
+- The request needs more than 16 swaps.
+- A header holds the token of a value with a character outside ASCII.
+- An `X-Original-URL` or `X-Rewrite-URL` header holds the token of a secret
+  whose rule has a path.
+- The body with the token has a type that the relay does not read, or it is
+  above 1 MiB and the token [cannot get a swap there](#swap-rules), or the
+  relay could not hold the body.
+- The site certificate is not valid for the relay, for example behind a
+  [custom proxy that decrypts HTTPS](#a-proxy-that-decrypts-https).
+- The request has a form that the relay does not accept, such as a chunked
+  body or an `Expect` header over HTTP/1.1, or headers above 256 KiB.
+- The body of a request that can get a swap did not arrive in 10 seconds.
+
+To learn the reason for one request, send the browser ID and the time of the
+request to [support@browser-use.com](mailto:support@browser-use.com). The
+relay log holds the reason, and it never holds a value or a token.
+
+## Permissions
+
+An API key with chosen [permissions](/cloud/guides/permissions)
+needs `secrets:create` to create a secure link (with `browserId`, also
+`browsers:create`), `secrets:read` to read one. A key from before the permission list needs these scopes:
 
 | Call | Scope |
 | --- | --- |

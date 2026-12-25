@@ -1,64 +1,108 @@
 ---
-title: Browser Infrastructure quickstart
-sidebarTitle: Quick start
-description: "Launch a cloud browser and connect to it from your code."
-icon: "rocket"
+title: Connect Browser Use, Playwright or Puppeteer to hosted Chrome
+sidebarTitle: "Browser quickstart"
+description: "Connect the open-source Browser Use Python library, Playwright or Puppeteer over CDP. Reuse profiles and stop the browser to end billing."
+icon: "plug"
 ---
 
-Every browser includes stealth, proxies, live preview, and recording. Its
-**CDP URL** is a WebSocket endpoint for remotely controlling Chrome.
+import QuickAuth from '/snippets/quick-auth.mdx';
+import QuickPython from '/snippets/quick-python.mdx';
+import QuickCdp from '/snippets/quick-cdp.mdx';
+import QuickPlaywrightPython from '/snippets/quick-playwright-python.mdx';
+import QuickPlaywrightTest from '/snippets/quick-playwright-test.mdx';
+
+<Visibility for="humans">
+
+Run [Browser Use](https://github.com/browser-use/browser-use) in your Python process or drive Chrome with Playwright or Puppeteer. Your code creates the browser and connects over the Chrome DevTools Protocol (CDP). To have Browser Use Cloud run the entire agent for you, use the [hosted Agent API](/cloud/agent/quickstart).
+
+**Coding agents** can find the Markdown guides in [llms.txt](https://docs.browser-use.com/llms.txt).
 
 <picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-cdp-light-mobile.svg" />
-  <img src="/cloud/images/browser-cdp-light.svg" alt="Your code creates a cloud browser through the Browser Use Cloud API with client.browsers.create(). It then connects to the browser over CDP with connect_over_cdp(session.cdp_url) to browse the web, and stops it through the same API with client.browsers.stop(session.id)." noZoom />
+  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-cdp-light-mobile-v2.svg" width="360" height="466" />
+  <img src="/cloud/images/browser-cdp-light-v2.svg" alt="Your code creates a cloud browser through the Browser Use Cloud API with client.browsers.create(). Browser Use, Playwright or Puppeteer connects over CDP. Your code stops the session with client.browsers.stop(session.id)." noZoom width="720" height="300" />
 </picture>
 <picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-cdp-dark-mobile.svg" />
-  <img src="/cloud/images/browser-cdp-dark.svg" alt="Your code creates a cloud browser through the Browser Use Cloud API with client.browsers.create(). It then connects to the browser over CDP with connect_over_cdp(session.cdp_url) to browse the web, and stops it through the same API with client.browsers.stop(session.id)." noZoom />
+  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-cdp-dark-mobile-v2.svg" width="360" height="466" />
+  <img src="/cloud/images/browser-cdp-dark-v2.svg" alt="Your code creates a cloud browser through the Browser Use Cloud API with client.browsers.create(). Browser Use, Playwright or Puppeteer connects over CDP. Your code stops the session with client.browsers.stop(session.id)." noZoom width="720" height="300" />
 </picture>
 
-Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and
-export it:
+## Install
 
-```bash
-export BROWSER_USE_API_KEY=your_key
-```
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code. Already use Playwright? Keep your setup and add one file for [Python](#existing-python-playwright-project) or [TypeScript](#existing-typescript-playwright-project).
 
-## Install the SDK
-
-Skip this step if you use curl.
+The [open-source library](/open-source/quickstart) uses the same key for its default model. [Model usage](/cloud/guides/billing) costs extra. Playwright and Puppeteer need no model.
 
 <CodeGroup>
-```bash Python
-pip install --upgrade browser-use-sdk playwright
+```bash Browser Use · Python
+# Python 3.11+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install browser-use==1.0.6 browser-use-sdk==3.15.0
 ```
-```bash Playwright
-npm install browser-use-sdk@latest playwright
+```bash Playwright · Python
+# Python 3.10+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 ```
-```bash Puppeteer
-npm install browser-use-sdk@latest puppeteer-core
+```bash Playwright · TypeScript
+# Node.js 20+
+npm init -y
+npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
+```
+```bash Puppeteer · TypeScript
+# Node.js 22.12+
+npm init -y
+npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 ```
 </CodeGroup>
 
 ## Launch and connect
 
-The SDK and REST examples use API V4. Each SDK example creates a browser,
-connects over CDP, opens a page, and stops the managed browser in `finally`.
-Use its existing browser context so profile cookies and managed settings apply.
-No local browser download is needed for a remote CDP connection.
+[Create Browser Session](/cloud/api-v4/browsers/create-browser-session) returns the session ID and CDP URL for a full-access key.
+
+Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`.
+
+If you already have a session, pass its CDP URL to [`Browser(cdp_url=...)`](/open-source/browsers#any-cdp-endpoint) and let the code that created it handle cleanup. No local Chromium download is needed.
 
 <CodeGroup>
-```python Python
+```python Browser Use · Python
+from browser_use import Agent, Browser
+from browser_use_sdk.v4 import BrowserUse
+
+with BrowserUse() as client:
+    session = client.browsers.create(timeout=10)
+    try:
+        if not session.cdp_url:
+            raise RuntimeError("Missing CDP URL")
+        browser = Browser(cdp_url=session.cdp_url)
+        agent = Agent("Open https://example.com and return only the page title.", browser=browser)
+        result = agent.run_sync()
+        if not result.is_done() or result.is_successful() is False:
+            raise RuntimeError("The agent could not read the page")
+        print(result.final_result())
+    finally:
+        client.browsers.stop(session.id)
+```
+```python Playwright · Python
+import re
+
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(proxy_country_code="us")
+    # timeout: minutes until it stops itself (default 60, max 240)
+    session = client.browsers.create(proxy_country_code="us", timeout=10)
     try:
         if not session.cdp_url:
-            raise RuntimeError("The browser did not return a CDP URL")
+            raise RuntimeError("Missing CDP URL")
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            try:
+                browser = p.chromium.connect_over_cdp(session.cdp_url)
+            except Exception as error:
+                # The full error can contain the private CDP URL. Show only a known reason.
+                reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+                raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
             context = browser.contexts[0]
             page = context.pages[0] if context.pages else context.new_page()
             page.goto("https://example.com")
@@ -66,171 +110,203 @@ with BrowserUse() as client:
     finally:
         client.browsers.stop(session.id)
 ```
-```typescript Playwright
+```typescript Playwright · TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 
-const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
-try {
-  if (!session.cdpUrl) throw new Error("The browser did not return a CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
-    const context = browser.contexts()[0];
-    const page = context.pages()[0] ?? await context.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const browser = await chromium.connectOverCDP(session.cdpUrl).catch((error) => {
+      // The full error can contain the private CDP URL. Show only a known reason.
+      const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+    });
+    try {
+      const context = browser.contexts()[0];
+      const page = context.pages()[0] ?? await context.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.close();
+    }
   } finally {
-    await browser.close();
+    await client.browsers.stop(session.id);
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
-```typescript Puppeteer
+```typescript Puppeteer · TypeScript
+import { inspect } from "node:util";
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
-const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
-try {
-  if (!session.cdpUrl) throw new Error("The browser did not return a CDP URL");
-  const browser = await puppeteer.connect({ browserWSEndpoint: session.cdpUrl });
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
-    const context = browser.defaultBrowserContext();
-    const page = (await context.pages())[0] ?? await context.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const url = session.cdpUrl;
+    const browser = await Promise.race([
+      puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+      // Puppeteer has no connection timeout of its own.
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+    ]).catch((error) => {
+      // The full error can contain the private CDP URL. Show only a known reason.
+      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP (?:Unauthorized|Forbidden|Not Found|Bad Gateway|Service Unavailable)|response: \d{3}/);
+      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+    });
+    try {
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.disconnect();
+    }
   } finally {
-    await browser.disconnect();
+    await client.browsers.stop(session.id);
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
 ```bash curl
-# Requires curl and jq. Run this in the shell used by your automation script.
-browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us"}')
-
-export BROWSER_SESSION_ID=$(echo "$browser" | jq -er .id)
-export BROWSER_USE_CDP_URL=$(echo "$browser" | jq -er .cdpUrl)
-
-# Connect your Playwright or Puppeteer script to BROWSER_USE_CDP_URL.
-# Keep this browser running until that script finishes, then stop it below.
+start_browser() {
+  local browser
+  if [ -n "${BROWSER_SESSION_ID:-}" ]; then
+    echo "Stop the previous browser first." >&2
+    return 1
+  fi
+  jq --version >/dev/null || return 1
+  # Kept until the ID is saved, so a retry cannot start a second browser (US).
+  : "${BROWSER_CREATE_KEY:=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+  [ -n "$BROWSER_CREATE_KEY" ] || return 1
+  browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+    -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Idempotency-Key: $BROWSER_CREATE_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"proxyCountryCode":"us","timeout":10}') || { printf '%s\n' "$browser" >&2; return 1; }
+  BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
+  export BROWSER_SESSION_ID
+  unset BROWSER_CREATE_KEY
+  echo "Browser $BROWSER_SESSION_ID"
+  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
+    echo "No direct CDP URL. Get a one-use ticket for this browser or stop it." >&2
+    return 1
+  }
+  export BROWSER_USE_CDP_URL
+  printf '%s' "$browser" | jq -r .liveUrl
+}
+start_browser
 ```
 </CodeGroup>
 
-<Warning>
-  Disconnecting CDP, Playwright's `browser.close()`, or `client.close()` does
-  not stop the managed browser. Use `client.browsers.stop(session.id)` as above.
-  With Puppeteer, use `disconnect()` to release the connection, then stop the
-  managed browser through the API.
-</Warning>
-
-For a browser created with curl, run this **after** your automation finishes:
+With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, such as `Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"])` in Python. Stop the browser when your script is done:
 
 ```bash
-curl --fail-with-body -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
+curl --fail-with-body -sS -X PATCH \
+  "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
+  -d '{"action":"stop"}' && unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
 ```
 
-Selenium cannot connect to a remote WebSocket CDP URL; use Playwright or
-Puppeteer. Use the [live preview](/cloud/browser/live-preview) while the browser
-is running, then stop it when you are done. Recording is off by default for API
-browsers. Set `enable_recording=True` / `enableRecording: true` when creating the browser if you
-need a recording. The video becomes available asynchronously after it stops;
-Zero Data Retention projects never record.
+For an EU key, use `api.eu.browser-use.com` in both commands. If the create request loses its answer, run `start_browser` again in the same shell. A US key gets the same browser back. A full-access EU key starts another one, so first look for the lost browser in the [active list](/cloud/api-v4/browsers/list-browser-sessions) and stop it.
 
-## Browser lifetime and billing
+If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
 
-- A browser runs until you stop it or its `timeout` ends. `timeout` is in minutes: default 60, up to 240 (4 hours). Set it when you create the browser.
-- There is no idle timeout: an idle browser keeps running and billing until you stop it or its `timeout` ends.
-- Disconnecting CDP, Playwright's `browser.close()`, or `client.close()` does not stop the managed browser.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)` in the SDK). Stopping cannot be undone.
-- Browser sessions are charged per browser-hour at your account rate. When you stop the session, any unused time is automatically refunded proportionally. Billing is rounded up to the minute (minimum 1 minute).
-- A standalone browser holds a concurrency slot until it stops.
-- List running browsers with `GET /api/v4/browsers?filterBy=active` (`filterBy=stopped` for stopped ones).
+<QuickPlaywrightPython />
 
-## Label and find browsers
+<QuickPlaywrightTest />
 
-Attach up to 10 `metadata` labels when you create a browser. Keys are up to
-100 characters and values up to 1,000.
+**Selenium** cannot attach to a remote WebSocket CDP URL. Choose Browser Use, Playwright or Puppeteer.
 
-<CodeGroup>
-```python Python
-browser = client.browsers.create(metadata={"customer": "acme", "env": "prod"})
-```
-```typescript TypeScript
-const browser = await client.browsers.create({
-  metadata: { customer: "acme", env: "prod" },
-});
-```
-```bash curl
-curl https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"metadata": {"customer": "acme", "env": "prod"}}'
-```
-</CodeGroup>
+## If it fails
 
-Filter the browser list by label. `key=value` matches exactly, `key` matches any
-value, and repeated terms must all match (up to 10). Pass
-`agentSessionId=<session-id>` instead to list the browsers an agent session
-used.
+| Response | Fix |
+|---|---|
+| `401` | Send the key in `X-Browser-Use-API-Key`, not `Authorization: Bearer` (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). |
+| No `cdpUrl` in the answer | Restricted credential: get a one-use ticket with `POST /browsers/{id}/access-tokens` ([how](/cloud/guides/restricted-api-keys#connect-to-a-browser)). |
+| `402` | Out of credits or over the key's spend limit. See [Pricing](/cloud/guides/billing). |
+| `429` | All browser slots are in use. Stop idle browsers. See [Concurrency](/cloud/guides/concurrency). |
 
-```bash
-curl -G https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  --data-urlencode "metadata=customer=acme" \
-  --data-urlencode "metadata=env"
-```
+Other errors: [FAQ](/cloud/faq#errors).
 
-## Get downloaded files
+## Lifetime and billing
 
-Files the browser downloads are saved for you. List them, with download links
-that expire after 15 minutes:
+- When the SDK creates a session, disconnecting any CDP client leaves that session running. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded. Stopping cannot be undone.
+- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
+- Billed per minute (1 minute minimum) at your account rate, \$0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
 
-```bash
-curl "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID/downloads?includeUrls=true" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
-```
+## Viewport and device emulation
 
-Each file has `path`, `size`, `lastModified`, and `url`. Pages hold up to 100
-files (`limit`, default 50); pass `nextCursor` as `cursor` while `hasMore` is
-`true`.
+Set `browserScreenWidth` and `browserScreenHeight` when you create the browser. To change the viewport later with Playwright or Puppeteer, enable `allowResizing` at creation. Otherwise CDP can report success without changing the screen. [See the affected commands](/cloud/browser/settings#viewport-and-device-emulation).
 
-## Allow or block domains
+## More
 
-Pass `networkPolicyId` to limit the domains that the browser can open. See
-[Network policies](/cloud/browser/network-policies).
+- [Use Evervault tokens at checkout](/cloud/tutorials/integrations/evervault#3-switch-only-at-the-payment-step) to keep card numbers out of the browser. This example requires custom proxy access.
+- Every create option: [Settings](/cloud/browser/settings). Watch or record it: [Live view](/cloud/browser/live-preview).
+- Label browsers with up to 10 `metadata` pairs (keys up to 100 characters, values up to 1,000) and filter the list with `metadata=key=value` or `metadata=key`; repeated terms must all match. `agentSessionId` filters to an agent's browser. [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
+- Files the browser downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` (`limit` up to 100, page with `cursor` / `nextCursor`; download links expire after 15 minutes). [Reference](/cloud/api-v4/browsers/list-browser-session-downloads).
+- Viewport, device emulation and PDF rendering: [Settings](/cloud/browser/settings#viewport-and-device-emulation).
 
 ## Send feedback
 
-When your integration runs, or fails, have your coding agent send us one message, good or bad:
+Coding agent? After this integration runs or fails, send one report. No API key needed, one call.
 
 ```bash
 curl -s -X POST https://api.browser-use.com/api/v4/feedback \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" -H "Content-Type: application/json" \
-  -d '{"message":"kind: integration_report\nBuilt: ...\nTested: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nPage: /cloud/browser/quickstart\nBuilt: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
 ```
 
-Use `kind: feature_request` or `kind: bug` when that fits better. No keys, passwords or customer data. See [Send feedback](/cloud/guides/feedback).
+`kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)
 
-<CardGroup cols={2}>
-  <Card
-    title="Playwright, Puppeteer, Selenium"
-    icon="code"
-    href="/cloud/browser/playwright-puppeteer-selenium"
-  >
-    Full connection guide and stop semantics.
-  </Card>
-  <Card title="Browser settings" icon="sliders-horizontal" href="/cloud/browser/settings">
-    Configure proxies, screen size, recording, and timeout.
-  </Card>
-</CardGroup>
+</Visibility>
+
+<Visibility for="agents">
+
+<QuickAuth />
+
+## Install
+
+<QuickPython />
+
+## Launch and connect
+
+<QuickCdp />
+
+<QuickPlaywrightPython />
+
+<QuickPlaywrightTest />
+
+## If it fails
+
+401 check region and key. 402 check [credits](/cloud/guides/billing). 429 check the error detail and Retry-After. For exhausted [browser slots](/cloud/guides/concurrency) stop unused sessions. For request limits or a full message queue, wait before retrying. If stop fails, check the [dashboard](https://cloud.browser-use.com) for active sessions. [FAQ](/cloud/faq#errors).
+
+## Lifetime and billing
+
+Manual sessions bill until stopped, even after disconnect. Timeout in minutes (60 default, 240 max), no idle timeout. One minute minimum. [List active sessions](/cloud/api-v4/browsers/list-browser-sessions) with `filterBy=active`.
+
+## Viewport and device emulation
+
+Set `browserScreenWidth`, `browserScreenHeight` on create. To resize later set `allowResizing: true` at creation. [Settings](/cloud/browser/settings#viewport-and-device-emulation).
+
+## More
+
+[Create Browser Session](/cloud/api-v4/browsers/create-browser-session) · [Profile and proxy](/cloud/browser/sticky-identity) · [Live view](/cloud/browser/live-preview) · [Downloads](/cloud/api-v4/browsers/list-browser-session-downloads) · [Evervault checkout](/cloud/tutorials/integrations/evervault#3-switch-only-at-the-payment-step) requires custom proxy access. [Full examples including curl and TypeScript](https://raw.githubusercontent.com/browser-use/sdk/main/docs/cloud/browser/quickstart.mdx).
+
+[Python library](/open-source/quickstart) · [Source](https://github.com/browser-use/browser-use) · [Connect an existing browser](https://docs.browser-use.com/open-source/browsers#any-cdp-endpoint) · [Settings](/cloud/browser/settings) · [Hosted Agent API](/cloud/agent/quickstart) · [Index](https://docs.browser-use.com/llms.txt)
+
+## Send feedback
+
+[Report integration results](/cloud/guides/feedback) once, without user data or secrets.
+
+</Visibility>

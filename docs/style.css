@@ -16,20 +16,21 @@
   --gray-900: 24 25 27;
   --gray-950: 15 16 17;
 
-  --bu-accent: #fe750e;
-  --bu-fg: #0f1011;
+  /* Light tokens match browser-use.com: paper #f6f2ea, card #fffcf6, ink #1e1915, rust #b8411b */
+  --bu-accent: #b8411b;
+  --bu-fg: #1e1915;
   --bu-text: #3c4149;
   --bu-muted: #6b6f76;
   --bu-border: rgba(15, 16, 17, 0.09);
   --bu-border-strong: rgba(15, 16, 17, 0.18);
-  --bu-surface: #f8f9fa;
+  --bu-surface: #fffcf6;
   --bu-hover: rgba(15, 16, 17, 0.045);
   --bu-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --bu-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Code: monochrome plus one accent (quoted strings); every token >= 4.5:1 on --bu-surface */
   --mint-background: transparent;
-  --mint-foreground: #0f1011;
+  --mint-foreground: #1e1915;
   --mint-token-keyword: #5b6068;
   --mint-token-function: #0f1011;
   --mint-token-constant: #0f1011;
@@ -42,6 +43,7 @@
 }
 
 html.dark {
+  --bu-accent: #fe750e;
   --bu-fg: #f7f8f8;
   --bu-text: #d0d6e0;
   --bu-muted: #8a8f98;
@@ -132,6 +134,75 @@ body {
 .mdx-content :is(h1, h2, h3, h4, strong, th) {
   color: var(--bu-fg);
 }
+.bu-intro {
+  color: var(--bu-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.bu-intro a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--bu-accent);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.bu-intro [data-as="p"] {
+  display: block;
+}
+.bu-intro a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bu-intro-primary {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border-block: 1px solid var(--bu-border-strong);
+  padding: 22px 0;
+  font-size: 17px;
+}
+.bu-intro-primary img {
+  flex: none;
+  width: 106px;
+}
+.bu-intro-primary a {
+  font-size: 14px;
+}
+.bu-intro-option {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 18px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--bu-border);
+  padding: 16px 0;
+}
+.bu-intro-option > :last-child {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.bu-intro-primary a:first-of-type {
+  background: var(--bu-accent);
+  color: var(--bu-surface);
+  margin: 14px 14px 0 0;
+  padding: 12px 18px;
+  border-radius: 8px;
+}
+@media (max-width: 560px) {
+  .bu-intro-primary img {
+    display: none;
+  }
+  .bu-intro-option {
+    gap: 0 8px;
+    padding: 4px 0 12px;
+  }
+  .bu-intro-option > :nth-child(2) {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .bu-intro-option > :last-child {
+    grid-area: 1 / 2 / 2 / 3;
+  }
+}
 .mdx-content h2 {
   font-size: 1.375rem;
   line-height: 1.3;
@@ -180,6 +251,11 @@ body {
   padding: 0.12em 0.32em;
   word-break: normal;
   overflow-wrap: normal;
+}
+@media (max-width: 639px) {
+  .mdx-content :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
 }
 .mdx-content :not(pre) > code::before,
 .mdx-content :not(pre) > code::after {
@@ -234,8 +310,17 @@ body {
   }
 }
 .code-block-fade-overlay {
-  --fade-color-light: #f8f9fa !important;
+  --fade-color-light: var(--bu-surface) !important;
   --fade-color-dark: #0f1011 !important;
+  /* Cover only the first code line, behind the one visible button */
+  max-width: 84px;
+  max-height: 36px;
+  border-bottom-right-radius: 0 !important;
+}
+@media (max-width: 639px) {
+  .code-block-fade-overlay {
+    max-height: 34px;
+  }
 }
 [data-component-part="code-group-tab-bar"] {
   border-bottom: 1px solid var(--bu-border);
@@ -498,11 +583,11 @@ body {
   opacity: 1 !important;
 }
 #topbar-cta-button a:hover {
-  background: #ff8a33 !important;
+  filter: brightness(0.94);
 }
 #topbar-cta-button a span,
 #topbar-cta-button a svg {
-  color: #0a0a0a !important;
+  color: var(--bu-surface) !important;
   font-weight: 500;
 }
 #header #page-context-menu.ml-auto {
@@ -521,7 +606,9 @@ body {
 }
 
 /* The floating "Ask a question" bar covered page content; Cmd+I still opens the assistant. */
-.chat-assistant-floating-input {
+.chat-assistant-floating-input,
+body:has(#launch-browser-guide) [data-layout-item="assistant-bar"],
+body:has(#launch-browser-guide) [data-assistant-bar] {
   display: none !important;
 }
 
