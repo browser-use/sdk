@@ -77,7 +77,7 @@ assert re.findall(r"^```bash\n(.*?)\n```$", hosted, re.M | re.S) == [
     "npx playwright test browser-use-hosted.spec.ts --list --repeat-each=1 --no-deps",
     'npx playwright test browser-use-hosted.spec.ts --project="" --retries=0 --repeat-each=1 --no-deps',
 ]
-assert hosted.index("starts its own browser") < hosted.index("```bash") < hosted.index("If two lines have the same") < hosted.index("--project=") and 'stopped?.status !== "stopped"' in hosted
+assert hosted.index("starts its own browser") < hosted.index("```bash") < hosted.index("If two lines have the same `[name]`, or more than one has none, stop here") < hosted.index("--project=") and 'stopped?.status !== "stopped"' in hosted
 owner = re.search(r"^  hostedCdpUrl: \[.*?^  \}, \{ timeout: 60_000 \}\],", hosted, re.M | re.S)
 # The fixture that stops the browser must not wait for Chrome: a hung connect, newPage or close would skip the stop.
 assert owner and "browsers.stop(" in owner[0].partition("} finally {")[2] and not re.search(r"connectOverCDP|newPage|\.close\(", owner[0]) and not re.search(r"^(?!\s*//).*\.close\(", hosted, re.M)
