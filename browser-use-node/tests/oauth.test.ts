@@ -92,6 +92,7 @@ describe("OAuthClientCredentials", () => {
     await expect(auth.token()).rejects.toMatchObject({
       statusCode: 401,
       message: "OAuth token request failed: invalid_client: The client was revoked.",
+      recovery: { fix: expect.stringContaining("check the client and signing key") },
     });
   });
 

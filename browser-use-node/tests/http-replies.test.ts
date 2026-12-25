@@ -49,8 +49,36 @@ describe("HttpClient replies", () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(error).toBeInstanceOf(CredentialNotSupportedError);
-    expect(error).toMatchObject({ statusCode: status, code: "credential_not_supported" });
+    expect(error).toMatchObject({
+      statusCode: status,
+      code: "credential_not_supported",
+      recovery: {
+        cause: "credential_not_supported",
+        fix: "Use a v4 operation that accepts your credential. If the operation and project policy allow an ordinary API key, use one for the same project and region.",
+      },
+    });
     expect((error as Error).message).toContain("Call API v4, or use an unrestricted API key");
+    expect((error as Error).message).toContain(reply.detail);
+  });
+
+  it("raises a typed 409 without retrying when restricted v4 browser creation is unavailable", async () => {
+    const reply = { detail: "Browsers of a restricted credential are not available yet", code: "credential_not_supported" };
+    const fetch = vi.fn<FetchLike>(async () => new Response(JSON.stringify(reply), { status: 409 }));
+    const http = new HttpClient({ apiKey: "test", baseUrl: "https://api.example.com/api/v4", fetch });
+
+    const error = await http.post("/browsers", {}).catch((e: unknown) => e);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.example.com/api/v4/browsers",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(error).toBeInstanceOf(CredentialNotSupportedError);
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: reply.code,
+      recovery: { cause: reply.code },
+    });
     expect((error as Error).message).toContain(reply.detail);
   });
 

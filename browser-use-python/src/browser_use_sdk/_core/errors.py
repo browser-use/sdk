@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .recovery import recovery
+
 
 class BrowserUseError(Exception):
     """Raised when the Browser Use API returns a non-2xx response."""
@@ -18,6 +20,11 @@ class BrowserUseError(Exception):
         self.detail = detail
         self.retry_after = retry_after
         super().__init__(f"{status_code}: {message}")
+
+    @property
+    def recovery(self) -> dict[str, str]:
+        """Safe diagnostic guidance without any server-provided content."""
+        return recovery(self.status_code, getattr(self, "code", None))
 
     def __reduce__(self) -> tuple[Any, ...]:
         # Default exception pickling replays __init__(*args), which lacks the fields.
