@@ -179,6 +179,56 @@ async def test_without_a_private_key_a_refused_token_is_dropped() -> None:
     assert [token for _, token in server.sent] == [None, "t1", None, "t2"]
 
 
+class V2Server(Server):
+    """Asks for a payment without a token and refuses a dead one, as the V2 routes do."""
+
+    def __init__(self, dead: str = "") -> None:
+        super().__init__()
+        self.dead = dead
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        token = request.headers.get(HEADER)
+        self.sent.append((request.url.path, token))
+        return httpx.Response(402 if token is None else 401 if token == self.dead else 200)
+
+
+@pytest.mark.parametrize("start", ["no token", "due token", "dead token"])
+@run_async
+async def test_calls_at_the_same_time_share_one_sign_in_and_none_pays(
+    monkeypatch: pytest.MonkeyPatch, start: str
+) -> None:
+    calls = []
+
+    async def fetch(*args: Any) -> str:
+        calls.append(args)
+        await asyncio.sleep(0.01)
+        return "new"
+
+    monkeypatch.setattr(x402_helpers, "fetch_wallet_token", fetch)
+    server = V2Server(dead="old" if start == "dead token" else "")
+    async with server.client("key") as http:
+        if start != "no token":
+            http.auth._keep("old")
+        if start == "due token":
+            http.auth._refresh_at = 0.0
+        answers = await asyncio.gather(*(http.get(RUN) for _ in range(5)))
+    assert ([answer.status_code for answer in answers], len(calls)) == ([200] * 5, 1)
+
+
+@run_async
+async def test_a_failed_early_renewal_keeps_the_old_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = sign_in(monkeypatch, None, "new")
+    server = V2Server()
+    async with server.client("key") as http:
+        http.auth._keep("old")
+        http.auth._refresh_at = 0.0
+        await http.get(RUN)
+        await http.get(RUN)
+        http.auth._refresh_at = 0.0
+        await http.get(RUN)
+    assert ([token for _, token in server.sent], len(calls)) == (["old", "old", "new"], 2)
+
+
 def test_the_signed_messages_are_the_ones_of_the_server() -> None:
     build = x402_helpers._build_wallet_auth_message
     head, tail = "Browser Use x402 wallet authentication\nAction: ", "\nWallet: 0xA\nIssued At: T\nNonce: N"

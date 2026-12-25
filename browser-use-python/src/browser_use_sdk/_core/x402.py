@@ -13,6 +13,7 @@ nothing in this file is imported.
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import re
 import time
@@ -42,6 +43,7 @@ _BALANCE_ACTION = "read credit balance"
 _TOKEN_ACTION = "manage sessions for 24 hours"
 # One hour before the token ends.
 _TOKEN_REFRESH_SECONDS = 23 * 3600
+_TOKEN_RETRY_SECONDS = 60
 _RUN_PATH = re.compile(r"/(sessions|tasks)/[^/]")
 
 
@@ -104,18 +106,29 @@ class WalletTokenAuth(httpx.Auth):
         self._timeout = timeout
         self._token: str | None = None
         self._refresh_at = 0.0
+        self._lock = asyncio.Lock()
 
     def _keep(self, token: str | None) -> None:
         if token:
             self._token = token
             self._refresh_at = time.monotonic() + _TOKEN_REFRESH_SECONDS
 
-    async def _sign_in(self) -> None:
-        self._token = None
-        # One try per period, so a server without tokens does not get a second request at each poll.
-        self._refresh_at = time.monotonic() + _TOKEN_REFRESH_SECONDS
-        if self._private_key:
-            self._keep(await fetch_wallet_token(self._private_key, self._base_url, self._timeout))
+    async def _renew(self, sent: str | None, refused: bool) -> None:
+        """Replace a due or refused token; calls that come meanwhile wait, or V2 would ask them to pay."""
+        async with self._lock:
+            done = self._token != sent if refused else time.monotonic() < self._refresh_at
+            if done:
+                return
+            token = None
+            if self._private_key:
+                token = await fetch_wallet_token(self._private_key, self._base_url, self._timeout)
+            if token:
+                self._keep(token)
+                return
+            # Only a refused token is dead: before that, the old one still works for an hour.
+            if refused:
+                self._token = None
+            self._refresh_at = time.monotonic() + _TOKEN_RETRY_SECONDS
 
     async def async_auth_flow(
         self, request: httpx.Request
@@ -126,18 +139,16 @@ class WalletTokenAuth(httpx.Auth):
             return
         # A new process has no token of the run that it polls, and an old token ends after 24 hours.
         if self._private_key and time.monotonic() >= self._refresh_at:
-            await self._sign_in()
+            await self._renew(self._token, refused=False)
         sent = self._token
         if sent:
             request.headers[WALLET_TOKEN_HEADER] = sent
         response = yield request
         # A 401 comes before the call runs, so a repeat is safe for stop and delete too.
         if response.status_code == 401:
-            # Another call can have a new token already.
-            if self._token == sent:
-                await self._sign_in()
+            await self._renew(sent, refused=True)
             if self._token != sent:
-                # Without a new token the call goes out as before, and can be paid.
+                # Without a new token the call goes out as before, and V2 can ask for a payment.
                 request.headers.pop(WALLET_TOKEN_HEADER, None)
                 if self._token:
                     request.headers[WALLET_TOKEN_HEADER] = self._token

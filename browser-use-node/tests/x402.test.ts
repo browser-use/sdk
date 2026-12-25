@@ -150,4 +150,44 @@ describe("x402 wallet token", () => {
     await call(RUN);
     expect(sent).toEqual([null, "t1", null, "t2"]);
   });
+
+  /** Asks for a payment without a token and refuses a dead one, as the V2 routes do. */
+  function v2Server(dead?: string) {
+    const sent: (string | null)[] = [];
+    const fetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const token = new Headers(init?.headers).get(WALLET_TOKEN_HEADER);
+      sent.push(token);
+      if (init?.method === "POST") return new Response(null, { status: 201, headers: { [WALLET_TOKEN_HEADER]: "old" } });
+      return new Response(null, { status: token === null ? 402 : token === dead ? 401 : 200 });
+    };
+    return { sent, fetch };
+  }
+
+  it.each(["no token", "due token", "dead token"])(
+    "shares one sign-in between calls at the same time and none pays (%s)",
+    async (start) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const plain = signIn("new");
+      const call = withWalletToken(v2Server(start === "dead token" ? "old" : undefined).fetch, KEY);
+      if (start !== "no token") await call(`${BASE}/sessions`, { method: "POST" });
+      if (start === "due token") vi.setSystemTime(Date.now() + 23 * 3600 * 1000);
+      const answers = await Promise.all(Array.from({ length: 5 }, () => call(RUN)));
+      expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 200, 200]);
+      expect(plain).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps the old token after a failed early renewal", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    signIn(undefined, "new");
+    const { sent, fetch } = v2Server();
+    const call = withWalletToken(fetch, KEY);
+    await call(`${BASE}/sessions`, { method: "POST" });
+    vi.setSystemTime(Date.now() + 23 * 3600 * 1000);
+    await call(RUN);
+    await call(RUN);
+    vi.setSystemTime(Date.now() + 60 * 1000);
+    await call(RUN);
+    expect(sent).toEqual([null, "old", "old", "new"]);
+  });
 });

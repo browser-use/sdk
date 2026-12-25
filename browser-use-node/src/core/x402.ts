@@ -28,6 +28,7 @@ const BALANCE_ACTION = "read credit balance";
 const TOKEN_ACTION = "manage sessions for 24 hours";
 /** One hour before the token ends. */
 const TOKEN_REFRESH_MS = 23 * 3600 * 1000;
+const TOKEN_RETRY_MS = 60 * 1000;
 const RUN_PATH = /\/(sessions|tasks)\/[^/]/;
 
 export interface X402WalletBalance {
@@ -147,11 +148,20 @@ export function withWalletToken(payingFetch: FetchLike, privateKey?: string): Fe
     token = value;
     refreshAt = Date.now() + TOKEN_REFRESH_MS;
   };
-  const signIn = async (url: string) => {
-    token = undefined;
-    // One try per period, so a server without tokens does not get a second request at each poll.
-    refreshAt = Date.now() + TOKEN_REFRESH_MS;
-    if (privateKey) keep(await fetchWalletToken(privateKey, url));
+  let renewing: Promise<void> | undefined;
+  /** Replace a due or refused token; calls that come meanwhile wait, or V2 would ask them to pay. */
+  const renew = async (url: string, sent: string | undefined, refused: boolean) => {
+    if (refused && token !== sent) return;
+    renewing ??= (async () => {
+      const fresh = privateKey ? await fetchWalletToken(privateKey, url) : undefined;
+      if (fresh) return keep(fresh);
+      // Only a refused token is dead: before that, the old one still works for an hour.
+      if (refused) token = undefined;
+      refreshAt = Date.now() + TOKEN_RETRY_MS;
+    })().finally(() => {
+      renewing = undefined;
+    });
+    await renewing;
   };
   return async (input, init) => {
     const url = String(input);
@@ -164,14 +174,13 @@ export function withWalletToken(payingFetch: FetchLike, privateKey?: string): Fe
           : init,
       );
     // A new process has no token of the run that it polls, and an old token ends after 24 hours.
-    if (managed && privateKey && Date.now() >= refreshAt) await signIn(url);
+    if (managed && privateKey && Date.now() >= refreshAt) await renew(url, token, false);
     const sent = token;
     let response = await send();
     // A 401 comes before the call runs, so a repeat is safe for stop and delete too.
     if (managed && response.status === 401) {
-      // Another call can have a new token already.
-      if (token === sent) await signIn(url);
-      // Without a new token the call goes out as before, and can be paid.
+      await renew(url, sent, true);
+      // Without a new token the call goes out as before, and V2 can ask for a payment.
       if (token !== sent) {
         await response.body?.cancel();
         response = await send();
