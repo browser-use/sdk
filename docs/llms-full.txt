@@ -389,34 +389,58 @@ with BrowserUse() as client:
         client.browsers.stop(session.id)
 ```
 ```python Playwright · Python
+import asyncio
 import re
 
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
 
-with BrowserUse() as client:
-    # timeout: minutes until it stops itself (default 60, max 240)
-    session = client.browsers.create(proxy_country_code="us", timeout=10)
-    try:
-        if not session.cdp_url:
-            raise RuntimeError("Missing CDP URL")
-        with sync_playwright() as p:
-            try:
-                browser = p.chromium.connect_over_cdp(session.cdp_url)
-            except Exception as error:
-                # The full error can contain the private CDP URL. Show only a known reason.
-                reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
-                raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
-            context = browser.contexts[0]
-            page = context.pages[0] if context.pages else context.new_page()
-            page.goto("https://example.com")
-            print(page.title())
-    finally:
-        client.browsers.stop(session.id)
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        context = browser.contexts[0]
+        page = context.pages[0] if context.pages else await context.new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+
+async def main():
+    async with AsyncBrowserUse() as client:
+        # timeout: minutes until it stops itself (default 60, max 240)
+        session = await client.browsers.create(proxy_country_code="us", timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url), 60)
+        finally:
+            await client.browsers.stop(session.id)
+
+asyncio.run(main())
 ```
 ```typescript Playwright · TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
+
+async function readTitle(cdpUrl: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
+  try {
+    const context = browser.contexts()[0];
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.goto("https://example.com");
+    console.log(await page.title());
+  } finally {
+    await browser.close();
+  }
+}
 
 async function main() {
   const client = new BrowserUse();
@@ -424,19 +448,11 @@ async function main() {
   const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
     if (!session.cdpUrl) throw new Error("Missing CDP URL");
-    const browser = await chromium.connectOverCDP(session.cdpUrl).catch((error) => {
-      // The full error can contain the private CDP URL. Show only a known reason.
-      const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
-      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
-    });
-    try {
-      const context = browser.contexts()[0];
-      const page = context.pages()[0] ?? await context.newPage();
-      await page.goto("https://example.com");
-      console.log(await page.title());
-    } finally {
-      await browser.close();
-    }
+    await Promise.race([
+      readTitle(session.cdpUrl),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
   } finally {
     await client.browsers.stop(session.id);
   }
@@ -535,31 +551,41 @@ Without uv, run `.venv/bin/python -m pip install browser-use-sdk==3.15.0`. If uv
 Save this as `hosted_check.py` and run `.venv/bin/python hosted_check.py`. For an EU key, change `base_url` to `https://api.eu.browser-use.com/api/v4`.
 
 ```python
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+import asyncio
 
-with BrowserUse(base_url="https://api.browser-use.com/api/v4") as client, sync_playwright() as p:
-    session = client.browsers.create(timeout=5)
-    try:
-        if not session.cdp_url:
-            raise SystemExit("Missing CDP URL")
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
         try:
             # Replaces p.chromium.launch()
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            browser = await p.chromium.connect_over_cdp(cdp_url)
         except Exception:
             # Playwright's own error prints the private CDP URL.
-            raise SystemExit("Could not connect to the hosted browser") from None
-        page = browser.contexts[0].new_page()
-        page.goto("https://example.com")
-        title = page.title()
-        if title != "Example Domain":
-            raise SystemExit("Unexpected page title")
-        print(title)
-    finally:
-        client.browsers.stop(session.id)
+            raise RuntimeError("Could not connect to the hosted browser") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        return await page.title()
+
+async def main():
+    async with AsyncBrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+        session = await client.browsers.create(timeout=5)
+        try:
+            if not session.cdp_url:
+                raise SystemExit("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            title = await asyncio.wait_for(read_title(session.cdp_url), 60)
+            if title != "Example Domain":
+                raise SystemExit("Unexpected page title")
+            print(title)
+        finally:
+            await client.browsers.stop(session.id)
+
+asyncio.run(main())
 ```
 
-In your own script, replace `launch()` the same way and keep the stop in `finally`. Closing Playwright does not stop the browser.
+This check uses the async API because a stuck sync call cannot be timed out. In your own script, replace `launch()` the same way and keep the stop in `finally`. A sync script uses `BrowserUse` and `sync_playwright` instead. It has no deadline, so if Chrome freezes, the browser runs until its own `timeout`. Closing Playwright does not stop the browser.
 ### Existing TypeScript Playwright project
 
 Run only `npm install --save-dev --save-exact browser-use-sdk@3.15.0`. Keep your Playwright version, config and `package.json` module type. This works in CommonJS and ESM. Save it in your test folder as `browser-use-hosted.spec.ts`. For an EU key, change `baseUrl` to `https://api.eu.browser-use.com/api/v4`.
