@@ -1,0 +1,36 @@
+### Existing TypeScript Playwright project
+
+Run only `npm install --save-dev --save-exact browser-use-sdk@3.15.0`. Keep your Playwright version, config and `package.json` module type. This works in CommonJS and ESM. Save it in your test folder as `hosted.spec.ts`, then run `npx playwright test hosted`. For an EU key, change `baseUrl` to `https://api.eu.browser-use.com/api/v4`.
+
+```ts
+import { test as base, expect, type Page } from "@playwright/test";
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const test = base.extend<{ hostedPage: Page }>({
+  hostedPage: [async ({ playwright }, use) => {
+    const client = new BrowserUse({ baseUrl: "https://api.browser-use.com/api/v4" });
+    const session = await client.browsers.create({ timeout: 5 });
+    try {
+      if (!session.cdpUrl) throw new Error("Missing CDP URL");
+      const browser = await playwright.chromium.connectOverCDP(session.cdpUrl).catch(() => {
+        // Playwright's own error prints the private CDP URL.
+        throw new Error("Could not connect to the hosted browser");
+      });
+      try {
+        await use(await browser.contexts()[0].newPage());
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await client.browsers.stop(session.id);
+    }
+  }, { timeout: 60_000 }],
+});
+
+test("reads a title in a hosted browser", async ({ hostedPage }) => {
+  await hostedPage.goto("https://example.com");
+  await expect(hostedPage).toHaveTitle("Example Domain");
+});
+```
+
+The fixture stops the browser even when a test fails or times out. Its own 60-second limit leaves room to connect and clean up.

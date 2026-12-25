@@ -264,7 +264,7 @@ Run [Browser Use](https://github.com/browser-use/browser-use) in your Python pro
 
 ## Install
 
-Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code.
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code. Already have a TypeScript Playwright project? [Add one test file](#existing-typescript-playwright-project) and keep your setup.
 
 The [open-source library](/open-source/quickstart) uses the same key for its default model. [Model usage](/cloud/guides/billing) costs extra. Playwright and Puppeteer need no model.
 
@@ -283,13 +283,11 @@ python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 ```bash Playwright · TypeScript
 # Node.js 20+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 ```
 ```bash Puppeteer · TypeScript
 # Node.js 22.12+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 ```
 
@@ -342,47 +340,55 @@ with BrowserUse() as client:
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
-const client = new BrowserUse();
-// timeout: minutes until it stops itself (default 60, max 240)
-const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
-    const context = browser.contexts()[0];
-    const page = context.pages()[0] ?? await context.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const browser = await chromium.connectOverCDP(session.cdpUrl);
+    try {
+      const context = browser.contexts()[0];
+      const page = context.pages()[0] ?? await context.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.close();
+    }
   } finally {
-    await browser.close();
+    await client.browsers.stop(session.id);
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
 ```typescript Puppeteer · TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
-const client = new BrowserUse();
-// timeout: minutes until it stops itself (default 60, max 240)
-const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const url = session.cdpUrl;
-  const browser = await puppeteer.connect(
-    url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
-  );
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
-    const page = (await browser.pages())[0] ?? await browser.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const url = session.cdpUrl;
+    const browser = await puppeteer.connect(
+      url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
+    );
+    try {
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.disconnect();
+    }
   } finally {
-    await browser.disconnect();
+    await client.browsers.stop(session.id);
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
 ```bash curl
 start_browser() {
@@ -427,7 +433,42 @@ curl --fail-with-body -sS -X PATCH \
 For an EU key, use `api.eu.browser-use.com` in both commands. If the create request loses its answer, run `start_browser` again in the same shell. A US key gets the same browser back. A full-access EU key starts another one, so first look for the lost browser in the [active list](/cloud/api-v4/browsers/list-browser-sessions) and stop it.
 
 If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
+### Existing TypeScript Playwright project
 
+Run only `npm install --save-dev --save-exact browser-use-sdk@3.15.0`. Keep your Playwright version, config and `package.json` module type. This works in CommonJS and ESM. Save it in your test folder as `hosted.spec.ts`, then run `npx playwright test hosted`. For an EU key, change `baseUrl` to `https://api.eu.browser-use.com/api/v4`.
+
+```ts
+import { test as base, expect, type Page } from "@playwright/test";
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const test = base.extend<{ hostedPage: Page }>({
+  hostedPage: [async ({ playwright }, use) => {
+    const client = new BrowserUse({ baseUrl: "https://api.browser-use.com/api/v4" });
+    const session = await client.browsers.create({ timeout: 5 });
+    try {
+      if (!session.cdpUrl) throw new Error("Missing CDP URL");
+      const browser = await playwright.chromium.connectOverCDP(session.cdpUrl).catch(() => {
+        // Playwright's own error prints the private CDP URL.
+        throw new Error("Could not connect to the hosted browser");
+      });
+      try {
+        await use(await browser.contexts()[0].newPage());
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await client.browsers.stop(session.id);
+    }
+  }, { timeout: 60_000 }],
+});
+
+test("reads a title in a hosted browser", async ({ hostedPage }) => {
+  await hostedPage.goto("https://example.com");
+  await expect(hostedPage).toHaveTitle("Example Domain");
+});
+```
+
+The fixture stops the browser even when a test fails or times out. Its own 60-second limit leaves room to connect and clean up.
 **Selenium** cannot attach to a remote WebSocket CDP URL. Choose Browser Use, Playwright or Puppeteer.
 
 ## If it fails
