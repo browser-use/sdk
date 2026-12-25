@@ -62,18 +62,18 @@ Use a profile from the same project. With a V4 client and the profile ID, start 
 ```python Python
 run = client.runs.create(
     "Check whether the account page shows me as signed in. Do not change anything.",
-    browser_settings={"profileId": profile_id},
+    browser_settings={"profileId": str(profile.id)},
 )
 ```
 ```typescript TypeScript
 const run = await client.runs.create({
   task: "Check whether the account page shows me as signed in. Do not change anything.",
-  browserSettings: { profileId },
+  browserSettings: { profileId: profile.id },
 });
 ```
 </CodeGroup>
 
-Include the URL of your own account page in the task. To verify persistence, finish signing in, stop the first browser, then open the same site in a new browser with the same profile. An expired session still requires a fresh login.
+Include the URL of your own account page in the task. To verify persistence, finish signing in, stop the first browser, wait up to 30 seconds in the EU for the profile to save, then open the same site in a new browser with the same profile. An expired session still requires a fresh login.
 
 ## Same fingerprint and exit IP
 
@@ -108,6 +108,8 @@ site's login expires or asks you to verify again. Running browsers keep their ol
   while the site's cookies are valid.
 - **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
   then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
+
+Before handing control to a person, set [keepAlive](/cloud/agent/sessions#keep-the-browser-open-between-runs) on the run to allow enough time. Free and zero data retention projects always use 120 seconds.
 
 For a fresh challenge, have the agent stop at the login page. Open the private live view yourself, complete the site's prompt, then send a follow-up using the **same** `sessionId` before the browser expires. If it expired, start a new browser and verify the account again. [Python and TypeScript handoff](/cloud/agent/sessions#human-in-the-loop).
 

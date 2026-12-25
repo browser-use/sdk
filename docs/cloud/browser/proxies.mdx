@@ -11,7 +11,9 @@ import StealthLine from '/snippets/stealth-line.mdx';
 
 Every browser goes out through a US residential proxy by default, so sites see
 a real local user, not a datacenter. V4 runs on `bu-ultrafast` and `bu-fast`
-start without a proxy unless you set `browserSettings.proxyCountryCode`.
+start without a proxy unless you set `browserSettings.proxyCountryCode` to a country code.
+
+Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can send images outside the [EU region](/cloud/eu-deployment).
 
 | | |
 | --- | --- |
@@ -59,8 +61,8 @@ const run = await client.runs.create({
 ```
 </CodeGroup>
 
-The TypeScript SDK type requires `proxyCountryCode` whenever `browserSettings`
-is present: send `"us"` to keep the default or `null` for no proxy.
+To select a proxy explicitly in TypeScript, set `browserSettings.proxyCountryCode`
+to `"us"` for a US proxy or `null` for no proxy.
 
 ## Change the proxy of a running browser
 
@@ -102,7 +104,7 @@ console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any
 const cdp = await browser.target().createCDPSession();
 console.log(await cdp.send("BrowserUse.setProxy" as any, { rotate: true } as any));
 ```
-```python cdp-use
+```python cdp-use (pseudocode)
 # cdp-use needs the browser's WebSocket URL: GET {cdpUrl}/json/version
 async with CDPClient(version["webSocketDebuggerUrl"]) as cdp:
     print(await cdp.send_raw("BrowserUse.setProxy", {"rotate": True}))

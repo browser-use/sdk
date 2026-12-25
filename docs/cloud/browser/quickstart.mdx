@@ -1,7 +1,7 @@
 ---
 title: Playwright and Puppeteer cloud browser over CDP
-sidebarTitle: "Connect"
-description: "Create a stealth cloud browser, connect Playwright or Puppeteer to its cdpUrl, and stop it when done. Lifetime, billing and Selenium notes."
+sidebarTitle: "Playwright and Puppeteer"
+description: "Connect Playwright or Puppeteer to hosted Chrome over CDP. Capture screenshots on a server, reuse logins with persistent profiles and stop the browser to end billing."
 icon: "plug"
 ---
 
@@ -106,14 +106,25 @@ try {
 }
 ```
 ```bash curl
-browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"proxyCountryCode":"us","timeout":10}')
-
-export BROWSER_SESSION_ID=$(echo "$browser" | jq -er .id)
-export BROWSER_USE_CDP_URL=$(echo "$browser" | jq -er .cdpUrl)
-echo "$browser" | jq -r .liveUrl   # open it to watch
+start_browser() {
+  local browser new_id new_url
+  if [ -n "${BROWSER_SESSION_ID:-}" ]; then
+    echo "Stop the previous browser first." >&2
+    return 1
+  fi
+  browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+    -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"proxyCountryCode":"us","timeout":10}') || return 1
+  new_id=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
+  new_url=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
+    echo "No direct CDP URL. Stop browser $new_id in the dashboard." >&2
+    return 1
+  }
+  export BROWSER_SESSION_ID="$new_id" BROWSER_USE_CDP_URL="$new_url"
+  printf '%s' "$browser" | jq -r .liveUrl
+}
+start_browser
 ```
 </CodeGroup>
 
@@ -121,11 +132,13 @@ With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, for example Playwright
 
 ```bash
 curl --fail-with-body -sS -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
+  "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
+  -d '{"action":"stop"}' && unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
 ```
+
+If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
 
 **Selenium** cannot attach to a remote WebSocket CDP URL. Use Playwright or Puppeteer.
 
