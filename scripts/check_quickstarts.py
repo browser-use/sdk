@@ -73,7 +73,7 @@ assert re.findall(r"^```bash\n(.*?)\n```$", existing, re.M | re.S) == ["uv pip i
 # The TypeScript check must start one browser, whatever the project count or CI retries, and confirm the stop.
 hosted = browser.split("### Existing TypeScript Playwright project")[1].split("\n## ")[0]
 assert re.findall(r"^```bash\n(.*?)\n```$", hosted, re.M | re.S) == ["npx playwright test browser-use-hosted.spec.ts --retries=0 --repeat-each=1 --no-deps"]
-assert "--project=" in hosted and 'stopped?.status !== "stopped"' in hosted
+assert "`--list`" in hosted and "--project=" in hosted and 'stopped?.status !== "stopped"' in hosted
 # Playwright and Puppeteer print the CDP URL, which can hold a token, when they fail to connect.
 connecting = [tab for tab in re.findall(r"^```.*?^```$", human, re.M | re.S) if re.search(r"connect_over_cdp|connectOverCDP|puppeteer\.connect", tab)]
 assert len(connecting) == 3
