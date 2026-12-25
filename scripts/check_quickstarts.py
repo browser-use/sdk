@@ -23,6 +23,8 @@ def recipes(page: str) -> str:
             compile(code, page, "exec")
         elif kind == "js":
             subprocess.run(["node", "--input-type=module", "--check"], input=code, text=True, check=True)
+        elif kind == "ts":
+            assert not re.search(r"^\S.*\bawait\b", code, re.M), f"{page}: top-level await breaks CommonJS projects"
         elif kind == "bash":
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
         else:
@@ -45,6 +47,11 @@ assert "finally:\n        client.browsers.stop(session.id)" in browser
 assert "finally {\n  await client.browsers.stop(session.id)" in browser
 assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
 assert "result.status.value" in agent and "Example Domain" in agent
+# The TypeScript examples must run in an existing CommonJS project without changing its module type.
+human = (DOCS / "cloud/browser/quickstart.mdx").read_text().split('<Visibility for="agents">')[0]
+tabs = re.findall(r"^```typescript[^\n]*\n(.*?)\n```$", human, re.M | re.S)
+assert len(tabs) == 2 and not any(re.search(r"^\S.*\bawait\b", tab, re.M) for tab in tabs)
+assert "type=module" not in human and "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # The curl recipe must not create without jq, show an API error, reuse its key on a retry and keep the ID when cdpUrl is null.
 curl_recipe = re.search(r"^```bash curl\n(.*?)\n```$", (DOCS / "cloud/browser/quickstart.mdx").read_text(), re.M | re.S)[1]
 stub = '''
