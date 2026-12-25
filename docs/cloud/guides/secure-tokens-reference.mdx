@@ -73,7 +73,7 @@ Each field:
 | --- | --- | --- |
 | `alias` | Yes | The name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). |
-| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters without a control character or an invisible format character. |
+| `label` | Yes | The text next to the input on the secure page. The page shows it in quotation marks after `The sender wrote:`, without unusual characters. It has 1 to 100 characters without a control character or an invisible format character. |
 | `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form. |
 | `swapRules` | One of the two | 1 to 20 [swap rules](#swap-rules). When present, only these rules decide where the relay swaps. |
 | `ttl` | No | The life of the token in seconds, 60 to 14400. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser. |
@@ -360,7 +360,7 @@ when the proxy may hold the values.
 | Size of all values of one run or browser | 12232 bytes of JSON, with their tokens and rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
 | Open connections to rule hosts in one browser | 256. More connections fail. |
 | Request body of `POST /api/v4/secure-tokens` | 128 KiB |
-| Open secure links in one project | 1000. A link is open while it is `pending` or `submitted`. |
+| New secure links in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
 | Life of the secrets in a browser | Until the browser stops, at most 4 hours. Earlier with a [proxy CA](#a-proxy-that-decrypts-https) that ends before. |
@@ -440,9 +440,12 @@ Other limits of the beta:
 - **`422` `the relay session of the secret bindings with category is above 12232 bytes of JSON`**
 
   The values, tokens, and rules are too large together. Use fewer secrets, shorter values, or fewer rules.
-- **`422` `A project can have at most 1000 open secure links.`**
+- **`429` `A project can create at most 200 secure links in 1 hour.`** or **`A project can create at most 1000 secure links in 24 hours.`**
 
-  Use the submitted links, or wait until open links expire. A shorter `expiresIn` helps.
+  Each new link counts, also a used or expired one. Wait, then create the link again. One link can hold more than one field.
+- **`403` `Secure links are blocked for this project. Contact support@browser-use.com.`**
+
+  Browser Use blocked the links of the project, for example after a report of phishing. Contact support.
 - **`422` `Input should be 'token', 'email' or 'username'`**
 
   The category is not open, such as `card.number`. Use one of the three categories.
