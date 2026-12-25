@@ -8,6 +8,8 @@ icon: "plug"
 import QuickAuth from '/snippets/quick-auth.mdx';
 import QuickPython from '/snippets/quick-python.mdx';
 import QuickCdp from '/snippets/quick-cdp.mdx';
+import QuickPlaywrightPython from '/snippets/quick-playwright-python.mdx';
+import QuickPlaywrightTest from '/snippets/quick-playwright-test.mdx';
 
 <Visibility for="humans">
 
@@ -26,7 +28,7 @@ Run [Browser Use](https://github.com/browser-use/browser-use) in your Python pro
 
 ## Install
 
-Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code.
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code. Already use Playwright? Keep your setup and add one file for [Python](#existing-python-playwright-project) or [TypeScript](#existing-typescript-playwright-project).
 
 The [open-source library](/open-source/quickstart) uses the same key for its default model. [Model usage](/cloud/guides/billing) costs extra. Playwright and Puppeteer need no model.
 
@@ -46,13 +48,11 @@ python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 ```bash Playwright · TypeScript
 # Node.js 20+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 ```
 ```bash Puppeteer · TypeScript
 # Node.js 22.12+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 ```
 </CodeGroup>
@@ -61,7 +61,7 @@ npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 
 [Create Browser Session](/cloud/api-v4/browsers/create-browser-session) returns the session ID and CDP URL for a full-access key.
 
-Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`.
+Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`. If the stop is not confirmed, it prints the browser ID and exits with code 1.
 
 If you already have a session, pass its CDP URL to [`Browser(cdp_url=...)`](/open-source/browsers#any-cdp-endpoint) and let the code that created it handle cleanup. No local Chromium download is needed.
 
@@ -82,37 +82,62 @@ with BrowserUse() as client:
             raise RuntimeError("The agent could not read the page")
         print(result.final_result())
     finally:
-        client.browsers.stop(session.id)
+        try:
+            status = client.browsers.stop(session.id).status.value
+        except Exception:
+            status = "unknown"
+        if status != "stopped":
+            raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
 ```
 ```python Playwright · Python
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+import asyncio
+import re
 
-with BrowserUse() as client:
-    # timeout: minutes until it stops itself (default 60, max 240)
-    session = client.browsers.create(proxy_country_code="us", timeout=10)
-    try:
-        if not session.cdp_url:
-            raise RuntimeError("Missing CDP URL")
-        with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
-            context = browser.contexts[0]
-            page = context.pages[0] if context.pages else context.new_page()
-            page.goto("https://example.com")
-            print(page.title())
-    finally:
-        client.browsers.stop(session.id)
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        context = browser.contexts[0]
+        page = context.pages[0] if context.pages else await context.new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+
+async def main():
+    async with AsyncBrowserUse() as client:
+        # timeout: minutes until it stops itself (default 60, max 240)
+        session = await client.browsers.create(proxy_country_code="us", timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url), 60)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+
+asyncio.run(main())
 ```
 ```typescript Playwright · TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
-const client = new BrowserUse();
-// timeout: minutes until it stops itself (default 60, max 240)
-const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function readTitle(cdpUrl: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const context = browser.contexts()[0];
     const page = context.pages()[0] ?? await context.newPage();
@@ -121,52 +146,98 @@ try {
   } finally {
     await browser.close();
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    await Promise.race([
+      readTitle(session.cdpUrl),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+main();
 ```
 ```typescript Puppeteer · TypeScript
+import { inspect } from "node:util";
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
-const client = new BrowserUse();
-// timeout: minutes until it stops itself (default 60, max 240)
-const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const url = session.cdpUrl;
-  const browser = await puppeteer.connect(
-    url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
-  );
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
-    const page = (await browser.pages())[0] ?? await browser.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const url = session.cdpUrl;
+    const browser = await Promise.race([
+      puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+      // Puppeteer has no connection timeout of its own.
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+    ]).catch((error) => {
+      // The full error can contain the private CDP URL. Show only a known reason.
+      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP (?:Unauthorized|Forbidden|Not Found|Bad Gateway|Service Unavailable)|response: \d{3}/);
+      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+    });
+    try {
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.disconnect();
+    }
   } finally {
-    await browser.disconnect();
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
 ```bash curl
 start_browser() {
-  local browser new_id new_url
+  local browser
   if [ -n "${BROWSER_SESSION_ID:-}" ]; then
-    echo "Stop the previous browser first." >&2
+    echo "Stop browser $BROWSER_SESSION_ID first." >&2
     return 1
   fi
-  browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+  jq --version >/dev/null || return 1
+  # Kept until the ID is saved, so a retry cannot start a second browser (US).
+  : "${BROWSER_CREATE_KEY:=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+  [ -n "$BROWSER_CREATE_KEY" ] || return 1
+  browser=$(curl --fail -sS https://api.browser-use.com/api/v4/browsers \
     -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Idempotency-Key: $BROWSER_CREATE_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"proxyCountryCode":"us","timeout":10}') || return 1
-  new_id=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
-  new_url=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
-    echo "No direct CDP URL. Stop browser $new_id in the dashboard." >&2
+    -d '{"proxyCountryCode":"us","timeout":10}') &&
+    BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id | strings | select(. != "")' 2>/dev/null) || {
+      echo "No browser ID received. Fix any error above, then run start_browser again in this shell." >&2
+      echo "With a full-access EU key, first stop any new browser at https://cloud.eu.browser-use.com" >&2
+      return 1
+    }
+  export BROWSER_SESSION_ID
+  unset BROWSER_CREATE_KEY
+  echo "Browser $BROWSER_SESSION_ID"
+  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty' 2>/dev/null) || {
+    echo "No direct CDP URL. Get a one-use ticket for this browser or stop it." >&2
     return 1
   }
-  export BROWSER_SESSION_ID="$new_id" BROWSER_USE_CDP_URL="$new_url"
-  printf '%s' "$browser" | jq -r .liveUrl
+  export BROWSER_USE_CDP_URL
 }
 start_browser
 ```
@@ -175,14 +246,39 @@ start_browser
 With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, such as `Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"])` in Python. Stop the browser when your script is done:
 
 ```bash
-curl --fail-with-body -sS -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}' && unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
+stop_browser() {
+  local browser
+  if [ -z "${BROWSER_SESSION_ID:-}" ]; then
+    echo "No browser ID." >&2
+    return 1
+  fi
+  command -v jq >/dev/null || echo "Install jq to confirm the stop." >&2
+  # The ID is cleared only when the API says that this browser is stopped.
+  browser=$(curl --fail -sS --max-time 60 -X PATCH \
+    "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
+    -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"action":"stop"}') &&
+    printf '%s' "$browser" | jq -e --arg id "$BROWSER_SESSION_ID" '.id == $id and .status == "stopped"' >/dev/null 2>&1 || {
+      echo "Stop not confirmed for browser $BROWSER_SESSION_ID. Run stop_browser again, or stop it in the dashboard:" >&2
+      echo "US https://cloud.browser-use.com or EU https://cloud.eu.browser-use.com" >&2
+      return 1
+    }
+  echo "Stopped browser $BROWSER_SESSION_ID"
+  unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
+}
+stop_browser
 ```
 
-If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
+For an EU key, use `api.eu.browser-use.com` in both commands. If the create request loses its answer, run `start_browser` again in the same shell. A US key gets the same browser back. A full-access EU key starts another one, so first look for the lost browser in the [active list](/cloud/api-v4/browsers/list-browser-sessions) and stop it.
+
+`start_browser` does not start another browser until `stop_browser` confirms the stop. If the stop fails, the browser timed out or you stopped it elsewhere, run `stop_browser` again. If it still cannot confirm, check that the ID is stopped in the [US dashboard](https://cloud.browser-use.com) or [EU dashboard](https://cloud.eu.browser-use.com), then run `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This only clears the shell variables. It does not stop a running browser.
+
+The commands do not print API responses, because `cdpUrl` and `liveUrl` let anyone who has them control the browser. On an error, they print the HTTP status.
+
+<QuickPlaywrightPython />
+
+<QuickPlaywrightTest />
 
 **Selenium** cannot attach to a remote WebSocket CDP URL. Choose Browser Use, Playwright or Puppeteer.
 
@@ -242,6 +338,10 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 ## Launch and connect
 
 <QuickCdp />
+
+<QuickPlaywrightPython />
+
+<QuickPlaywrightTest />
 
 ## If it fails
 

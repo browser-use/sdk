@@ -156,6 +156,7 @@ def test_reports_the_error_of_the_token_endpoint() -> None:
 
     assert raised.value.status_code == 401
     assert raised.value.message == "OAuth token request failed: invalid_client: The client was revoked."
+    assert "check the client and signing key" in raised.value.recovery["fix"]
 
 
 def test_asks_for_a_new_token_after_the_api_refuses_the_cached_one() -> None:

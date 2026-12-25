@@ -96,7 +96,7 @@ def test_purge_accepts_202_with_empty_body() -> None:
     assert Sessions(client).purge("session-id") is None
 
 
-@pytest.mark.parametrize("status", [503, 403], ids=["Go surface", "Python surface"])
+@pytest.mark.parametrize("status", [503, 403, 409], ids=["Go surface", "Python surface", "v4 surface"])
 def test_refused_restricted_credential_raises_typed_error(status: int) -> None:
     reply = {"detail": "This API surface does not support a restricted credential.", "code": "credential_not_supported"}
     requests: list[httpx.Request] = []
@@ -108,6 +108,11 @@ def test_refused_restricted_credential_raises_typed_error(status: int) -> None:
     assert len(requests) == 1, "the refusal is permanent, so the client must not retry it"
     assert raised.value.status_code == status
     assert raised.value.code == "credential_not_supported"
+    assert raised.value.recovery["cause"] == "credential_not_supported"
+    assert raised.value.recovery["fix"] == (
+        "Use a v4 operation that accepts your credential. "
+        "If the operation and project policy allow an ordinary API key, use one for the same project and region."
+    )
     assert "Call API v4, or use an unrestricted API key" in raised.value.message
     assert reply["detail"] in raised.value.message
     assert pickle.loads(pickle.dumps(raised.value)).message == raised.value.message

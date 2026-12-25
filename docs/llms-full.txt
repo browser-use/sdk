@@ -73,25 +73,44 @@ set -eu
 python3 -m venv .venv
 .venv/bin/python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 cat > main.py <<'PY'
+import asyncio
+import re
 import sys
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
 
-url = sys.argv[1]
-with BrowserUse() as client:
-    session = client.browsers.create(timeout=10)
-    try:
-        if not session.cdp_url:
-            raise RuntimeError("Missing CDP URL")
-        with sync_playwright() as pw:
-            browser = pw.chromium.connect_over_cdp(session.cdp_url)
-            page = browser.contexts[0].new_page()
-            page.goto(url)
-            print(page.title())
-            page.screenshot(path="page.png")
-    finally:
-        result = client.browsers.stop(session.id)
-        print(result.status.value)
+async def read_title(cdp_url, url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto(url)
+        print(await page.title())
+        await page.screenshot(path="page.png")
+
+async def main():
+    url = sys.argv[1]
+    async with AsyncBrowserUse() as client:
+        session = await client.browsers.create(timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url, url), 60)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+            print(status)
+
+asyncio.run(main())
 PY
 .venv/bin/python main.py https://example.com
 )
@@ -102,19 +121,17 @@ PY
 set -eu
 : "${BROWSER_USE_API_KEY:?Set BROWSER_USE_API_KEY}"
 npm init -y
-npm pkg set type=module
 npm install --save-exact browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 cat > index.ts <<'TS'
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
-const url = process.argv[2];
-if (!url) throw new Error("Expected a URL");
-const client = new BrowserUse();
-const session = await client.browsers.create({ timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function readTitle(cdpUrl: string, url: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const page = await browser.contexts()[0].newPage();
     await page.goto(url);
@@ -123,10 +140,30 @@ try {
   } finally {
     await browser.close();
   }
-} finally {
-  const result = await client.browsers.stop(session.id);
-  console.log(result.status);
 }
+
+async function main() {
+  const url = process.argv[2];
+  if (!url) throw new Error("Expected a URL");
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    await Promise.race([
+      readTitle(session.cdpUrl, url),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    } else console.log(status);
+  }
+}
+
+main();
 TS
 npx tsx index.ts https://example.com
 )
@@ -156,13 +193,11 @@ python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 ```bash Playwright · TypeScript
 # Node.js 20+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 ```
 ```bash Puppeteer · TypeScript
 # Node.js 22.12+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 ```
 
@@ -179,31 +214,53 @@ if not result.is_done() or result.is_successful() is False:
 print(result.final_result())
 ```
 ```python Playwright · Python
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+import asyncio
+import re
 
-with BrowserUse() as client:
-    session = client.browsers.create(timeout=10)
-    try:
-        if not session.cdp_url:
-            raise RuntimeError("Missing CDP URL")
-        with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
-            page = browser.contexts[0].new_page()
-            page.goto("https://example.com")
-            print(page.title())
-    finally:
-        client.browsers.stop(session.id)
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+
+async def main():
+    async with AsyncBrowserUse() as client:
+        session = await client.browsers.create(timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url), 60)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+            print(status)
+
+asyncio.run(main())
 ```
 ```typescript Playwright · TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
-const client = new BrowserUse();
-const session = await client.browsers.create({ timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function readTitle(cdpUrl: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const page = await browser.contexts()[0].newPage();
     await page.goto("https://example.com");
@@ -211,37 +268,71 @@ try {
   } finally {
     await browser.close();
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    await Promise.race([
+      readTitle(session.cdpUrl),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    } else console.log(status);
+  }
+}
+
+main();
 ```
 ```typescript Puppeteer · TypeScript
+import { inspect } from "node:util";
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
-const client = new BrowserUse();
-const session = await client.browsers.create({ timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const url = session.cdpUrl;
-  const browser = await puppeteer.connect(
-    url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
-  );
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 10 });
   try {
-    const page = (await browser.pages())[0] ?? await browser.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const url = session.cdpUrl;
+    const browser = await Promise.race([
+      puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+      // Puppeteer has no connection timeout of its own.
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+    ]).catch((error) => {
+      // The full error can contain the private CDP URL. Show only a known reason.
+      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP (?:Unauthorized|Forbidden|Not Found|Bad Gateway|Service Unavailable)|response: \d{3}/);
+      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+    });
+    try {
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.disconnect();
+    }
   } finally {
-    await browser.disconnect();
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
 
-Run `python main.py` or `npx tsx index.ts`. You should see `Example Domain`.
+Run `python main.py` or `npx tsx index.ts`. You should see `Example Domain`. The Playwright scripts then print `stopped`.
 
-If the script exits early or the stop request fails, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
+If the script exits early or says that the stop is not confirmed, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
 
 ## Next steps
 
@@ -264,7 +355,7 @@ Run [Browser Use](https://github.com/browser-use/browser-use) in your Python pro
 
 ## Install
 
-Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code.
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL private. Use the same tab below for installation and code. Already use Playwright? Keep your setup and add one file for [Python](#existing-python-playwright-project) or [TypeScript](#existing-typescript-playwright-project).
 
 The [open-source library](/open-source/quickstart) uses the same key for its default model. [Model usage](/cloud/guides/billing) costs extra. Playwright and Puppeteer need no model.
 
@@ -283,13 +374,11 @@ python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
 ```bash Playwright · TypeScript
 # Node.js 20+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 ```
 ```bash Puppeteer · TypeScript
 # Node.js 22.12+
 npm init -y
-npm pkg set type=module
 npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 ```
 
@@ -297,7 +386,7 @@ npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
 
 [Create Browser Session](/cloud/api-v4/browsers/create-browser-session) returns the session ID and CDP URL for a full-access key.
 
-Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`.
+Save the matching example as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`. Each script reads the title `Example Domain` and stops the session in `finally`. If the stop is not confirmed, it prints the browser ID and exits with code 1.
 
 If you already have a session, pass its CDP URL to [`Browser(cdp_url=...)`](/open-source/browsers#any-cdp-endpoint) and let the code that created it handle cleanup. No local Chromium download is needed.
 
@@ -317,37 +406,62 @@ with BrowserUse() as client:
             raise RuntimeError("The agent could not read the page")
         print(result.final_result())
     finally:
-        client.browsers.stop(session.id)
+        try:
+            status = client.browsers.stop(session.id).status.value
+        except Exception:
+            status = "unknown"
+        if status != "stopped":
+            raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
 ```
 ```python Playwright · Python
-from browser_use_sdk.v4 import BrowserUse
-from playwright.sync_api import sync_playwright
+import asyncio
+import re
 
-with BrowserUse() as client:
-    # timeout: minutes until it stops itself (default 60, max 240)
-    session = client.browsers.create(proxy_country_code="us", timeout=10)
-    try:
-        if not session.cdp_url:
-            raise RuntimeError("Missing CDP URL")
-        with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
-            context = browser.contexts[0]
-            page = context.pages[0] if context.pages else context.new_page()
-            page.goto("https://example.com")
-            print(page.title())
-    finally:
-        client.browsers.stop(session.id)
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        context = browser.contexts[0]
+        page = context.pages[0] if context.pages else await context.new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+
+async def main():
+    async with AsyncBrowserUse() as client:
+        # timeout: minutes until it stops itself (default 60, max 240)
+        session = await client.browsers.create(proxy_country_code="us", timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url), 60)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+
+asyncio.run(main())
 ```
 ```typescript Playwright · TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
-const client = new BrowserUse();
-// timeout: minutes until it stops itself (default 60, max 240)
-const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function readTitle(cdpUrl: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
   try {
     const context = browser.contexts()[0];
     const page = context.pages()[0] ?? await context.newPage();
@@ -356,52 +470,98 @@ try {
   } finally {
     await browser.close();
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    await Promise.race([
+      readTitle(session.cdpUrl),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+main();
 ```
 ```typescript Puppeteer · TypeScript
+import { inspect } from "node:util";
 import { BrowserUse } from "browser-use-sdk/v4";
 import puppeteer from "puppeteer-core";
 
-const client = new BrowserUse();
-// timeout: minutes until it stops itself (default 60, max 240)
-const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
-try {
-  if (!session.cdpUrl) throw new Error("Missing CDP URL");
-  const url = session.cdpUrl;
-  const browser = await puppeteer.connect(
-    url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url },
-  );
+async function main() {
+  const client = new BrowserUse();
+  // timeout: minutes until it stops itself (default 60, max 240)
+  const session = await client.browsers.create({ proxyCountryCode: "us", timeout: 10 });
   try {
-    const page = (await browser.pages())[0] ?? await browser.newPage();
-    await page.goto("https://example.com");
-    console.log(await page.title());
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const url = session.cdpUrl;
+    const browser = await Promise.race([
+      puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+      // Puppeteer has no connection timeout of its own.
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+    ]).catch((error) => {
+      // The full error can contain the private CDP URL. Show only a known reason.
+      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP (?:Unauthorized|Forbidden|Not Found|Bad Gateway|Service Unavailable)|response: \d{3}/);
+      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+    });
+    try {
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.disconnect();
+    }
   } finally {
-    await browser.disconnect();
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+main();
 ```
 ```bash curl
 start_browser() {
-  local browser new_id new_url
+  local browser
   if [ -n "${BROWSER_SESSION_ID:-}" ]; then
-    echo "Stop the previous browser first." >&2
+    echo "Stop browser $BROWSER_SESSION_ID first." >&2
     return 1
   fi
-  browser=$(curl --fail-with-body -sS https://api.browser-use.com/api/v4/browsers \
+  jq --version >/dev/null || return 1
+  # Kept until the ID is saved, so a retry cannot start a second browser (US).
+  : "${BROWSER_CREATE_KEY:=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+  [ -n "$BROWSER_CREATE_KEY" ] || return 1
+  browser=$(curl --fail -sS https://api.browser-use.com/api/v4/browsers \
     -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Idempotency-Key: $BROWSER_CREATE_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"proxyCountryCode":"us","timeout":10}') || return 1
-  new_id=$(printf '%s' "$browser" | jq -er '.id // empty') || return 1
-  new_url=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty') || {
-    echo "No direct CDP URL. Stop browser $new_id in the dashboard." >&2
+    -d '{"proxyCountryCode":"us","timeout":10}') &&
+    BROWSER_SESSION_ID=$(printf '%s' "$browser" | jq -er '.id | strings | select(. != "")' 2>/dev/null) || {
+      echo "No browser ID received. Fix any error above, then run start_browser again in this shell." >&2
+      echo "With a full-access EU key, first stop any new browser at https://cloud.eu.browser-use.com" >&2
+      return 1
+    }
+  export BROWSER_SESSION_ID
+  unset BROWSER_CREATE_KEY
+  echo "Browser $BROWSER_SESSION_ID"
+  BROWSER_USE_CDP_URL=$(printf '%s' "$browser" | jq -er '.cdpUrl // empty' 2>/dev/null) || {
+    echo "No direct CDP URL. Get a one-use ticket for this browser or stop it." >&2
     return 1
   }
-  export BROWSER_SESSION_ID="$new_id" BROWSER_USE_CDP_URL="$new_url"
-  printf '%s' "$browser" | jq -r .liveUrl
+  export BROWSER_USE_CDP_URL
 }
 start_browser
 ```
@@ -409,15 +569,146 @@ start_browser
 With curl, pass `$BROWSER_USE_CDP_URL` to any CDP client, such as `Browser(cdp_url=os.environ["BROWSER_USE_CDP_URL"])` in Python. Stop the browser when your script is done:
 
 ```bash
-curl --fail-with-body -sS -X PATCH \
-  "https://api.browser-use.com/api/v4/browsers/${BROWSER_SESSION_ID:?No browser ID}" \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}' && unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
+stop_browser() {
+  local browser
+  if [ -z "${BROWSER_SESSION_ID:-}" ]; then
+    echo "No browser ID." >&2
+    return 1
+  fi
+  command -v jq >/dev/null || echo "Install jq to confirm the stop." >&2
+  # The ID is cleared only when the API says that this browser is stopped.
+  browser=$(curl --fail -sS --max-time 60 -X PATCH \
+    "https://api.browser-use.com/api/v4/browsers/$BROWSER_SESSION_ID" \
+    -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"action":"stop"}') &&
+    printf '%s' "$browser" | jq -e --arg id "$BROWSER_SESSION_ID" '.id == $id and .status == "stopped"' >/dev/null 2>&1 || {
+      echo "Stop not confirmed for browser $BROWSER_SESSION_ID. Run stop_browser again, or stop it in the dashboard:" >&2
+      echo "US https://cloud.browser-use.com or EU https://cloud.eu.browser-use.com" >&2
+      return 1
+    }
+  echo "Stopped browser $BROWSER_SESSION_ID"
+  unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL
+}
+stop_browser
 ```
 
-If the browser timed out or you stopped it elsewhere, confirm that its ID is stopped in the [dashboard](https://cloud.browser-use.com) before running `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This clears the shell variables so you can run `start_browser` again. It does not stop a running browser.
+For an EU key, use `api.eu.browser-use.com` in both commands. If the create request loses its answer, run `start_browser` again in the same shell. A US key gets the same browser back. A full-access EU key starts another one, so first look for the lost browser in the [active list](/cloud/api-v4/browsers/list-browser-sessions) and stop it.
 
+`start_browser` does not start another browser until `stop_browser` confirms the stop. If the stop fails, the browser timed out or you stopped it elsewhere, run `stop_browser` again. If it still cannot confirm, check that the ID is stopped in the [US dashboard](https://cloud.browser-use.com) or [EU dashboard](https://cloud.eu.browser-use.com), then run `unset BROWSER_SESSION_ID BROWSER_USE_CDP_URL`. This only clears the shell variables. It does not stop a running browser.
+
+The commands do not print API responses, because `cdpUrl` and `liveUrl` let anyone who has them control the browser. On an error, they print the HTTP status.
+### Existing Python Playwright project
+
+Python 3.10+. Keep your environment, Playwright version and `main.py`. From the project folder, add only the SDK. Skip `uv venv` and `playwright install`.
+
+```bash
+uv pip install --python .venv/bin/python browser-use-sdk==3.15.0
+```
+
+Without uv, run `.venv/bin/python -m pip install browser-use-sdk==3.15.0`. If uv manages the project with a `uv.lock`, run `uv add browser-use-sdk==3.15.0`.
+
+Save this as `hosted_check.py` and run `.venv/bin/python hosted_check.py`. For an EU key, change `base_url` to `https://api.eu.browser-use.com/api/v4`.
+
+```python
+import asyncio
+
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            # Replaces p.chromium.launch()
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception:
+            # Playwright's own error prints the private CDP URL.
+            raise RuntimeError("Could not connect to the hosted browser") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        return await page.title()
+
+async def main():
+    async with AsyncBrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+        session = await client.browsers.create(timeout=5)
+        try:
+            if not session.cdp_url:
+                raise SystemExit("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            title = await asyncio.wait_for(read_title(session.cdp_url), 60)
+            if title != "Example Domain":
+                raise SystemExit("Unexpected page title")
+            print(title)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+
+asyncio.run(main())
+```
+
+This check uses the async API because a stuck sync call cannot be timed out. In your own script, replace `launch()` the same way and keep the stop in `finally`. A sync script uses `BrowserUse` and `sync_playwright` instead. It has no deadline, so if Chrome freezes, the browser runs until its own `timeout`. Closing Playwright does not stop the browser.
+### Existing TypeScript Playwright project
+
+Run only `npm install --save-dev --save-exact browser-use-sdk@3.15.0`. Keep your Playwright version, config and `package.json` module type. This works in CommonJS and ESM. Save it in your test folder as `browser-use-hosted.spec.ts`. For an EU key, change `baseUrl` to `https://api.eu.browser-use.com/api/v4`.
+
+```ts
+import { test as base, expect, type Page } from "@playwright/test";
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const test = base.extend<{ hostedCdpUrl: string; hostedPage: Page }>({
+  // Creates and stops the browser. It never waits for Chrome, so a frozen connection cannot skip the stop.
+  hostedCdpUrl: [async ({}, use) => {
+    const client = new BrowserUse({ baseUrl: "https://api.browser-use.com/api/v4" });
+    const session = await client.browsers.create({ timeout: 5 });
+    try {
+      if (!session.cdpUrl) throw new Error("Missing CDP URL");
+      await use(session.cdpUrl);
+    } finally {
+      const stopped = await client.browsers.stop(session.id).catch(() => null);
+      if (stopped?.status !== "stopped") {
+        throw new Error(`Stop not confirmed for browser ${session.id}. Stop it in the dashboard.`);
+      }
+    }
+  }, { timeout: 60_000 }],
+  // No browser.close() here: it can hang, and the stop above ends the browser.
+  hostedPage: [async ({ playwright, hostedCdpUrl }, use) => {
+    const browser = await playwright.chromium.connectOverCDP(hostedCdpUrl).catch(() => {
+      // Playwright's own error prints the private CDP URL.
+      throw new Error("Could not connect to the hosted browser");
+    });
+    await use(await browser.contexts()[0].newPage());
+  }, { timeout: 60_000 }],
+});
+
+test("reads a title in a hosted browser", async ({ hostedPage }) => {
+  await hostedPage.goto("https://example.com");
+  await expect(hostedPage).toHaveTitle("Example Domain");
+});
+```
+
+Each Playwright project that runs this file starts its own browser. The file also runs with your full test suite, so remove it after this check if you do not want that.
+
+First list the projects. This starts no browser. Each test line it prints is one browser a normal run would start:
+
+```bash
+npx playwright test browser-use-hosted.spec.ts --list --repeat-each=1 --no-deps
+```
+
+If two lines have the same `[name]`, or more than one has none, stop here and give those projects different names. The next command would start a browser for each of them.
+
+Then run one project, without retries, repeats or setup projects. Put one `[name]` from the list between the quotes. Keep them empty if the only line has no `[name]`:
+
+```bash
+npx playwright test browser-use-hosted.spec.ts --project="" --retries=0 --repeat-each=1 --no-deps
+```
+
+If your projects have names and the quotes are empty, Playwright prints the names and starts no browser.
+
+The fixture stops the browser even when a test fails or times out, and fails if the stop is not confirmed. The stop has its own 60-second limit and still runs when the connection to Chrome hangs.
 **Selenium** cannot attach to a remote WebSocket CDP URL. Choose Browser Use, Playwright or Puppeteer.
 
 ## If it fails
@@ -2246,8 +2537,8 @@ Each field:
 | --- | --- | --- |
 | `alias` | Yes | The name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). |
-| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters. |
-| `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. |
+| `label` | Yes | The text next to the input on the secure page, 1 to 100 characters without a control character or an invisible format character. |
+| `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form. |
 | `swapRules` | One of the two | 1 to 20 [swap rules](#swap-rules). When present, only these rules decide where the relay swaps. |
 | `ttl` | No | The life of the token in seconds, 60 to 14400. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser. |
 
@@ -2286,7 +2577,7 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
 | `pending` | The person did not submit the values yet. |
 | `submitted` | The values are in. A secure link without `browserId` waits for a run or a browser. A secure link with `browserId` links the values to its browser now. |
 | `used` | A run or a browser has the secrets. |
-| `expired` | The link ended before a submit, or no run used the values in time. Browser Use deleted the values. |
+| `expired` | The link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. |
 | `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new secure link. |
 
 `secrets` is present for `submitted` and `used`, for a key that can also use
@@ -2300,7 +2591,7 @@ fields. You can use both in one request.
 
 | Field | Description |
 | --- | --- |
-| `secureTokens` | Up to 20 IDs of submitted secure links without `browserId`. Each secure link works one time. |
+| `secureTokens` | Up to 20 different IDs of submitted secure links without `browserId`. Each secure link works one time. |
 | `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
 
 A binding with `category` has these fields:
@@ -2321,6 +2612,8 @@ A binding with `category` has these fields:
 links, and each alias is different.
 - The secrets of a run end with the run. The secrets of a browser end when
 the browser stops.
+- A schedule takes no secure token: no `secureTokens`, and no binding with
+`category`.
 
 ## Swap rules
 
@@ -2335,7 +2628,8 @@ A swap rule names where the relay can replace a token with its value.
 - An exact host such as `auth.example.com`, or `*.example.com` for all
 subdomains. `*.example.com` does not cover `example.com` itself.
 - Lower case, with at least one dot. Write an international domain name in
-its punycode form.
+its punycode form. The API changes no `host` of a rule, unlike
+`allowedDomains`.
 - Not allowed: a scheme, a port, a path, an IP address, `localhost`, a name
 under `.internal`, `.local`, or `.localdomain`, and a `*` in another place.
 - Not allowed: a public suffix. A public suffix is a domain under which many
@@ -2355,6 +2649,11 @@ not `/a`.
 - Apart from the trailing `/*`, only ASCII letters, digits, the characters
 `-._~!$&'()+,=:@/`, and a `%XX` form. A `%XX` form of `%`, `.`, `/`, `\`, `;`, a space, a control
 character, or a byte outside ASCII is not allowed.
+- The path of a request must also be plain, or it matches no rule with a
+`path`. A path with `//`, a `.` or `..` segment, `;`, `[`, `]`, `%2F`,
+`%2E`, `%25`, `%20`, or a byte outside ASCII is not plain. A `*` is allowed.
+- A request with an `X-HTTP-Method-Override`, `X-Original-URL`, or
+`X-Rewrite-URL` header matches no rule with a `path`.
 
 **Where the relay swaps**
 
@@ -2376,6 +2675,8 @@ matches none of them, the relay refuses a request that holds the token in
 its body, its URL, or a header. The request
 [fails in the browser](#a-request-that-the-relay-refuses). A token in
 `Cookie` or `Referer` passes without a swap.
+- The relay also swaps a token inside the base64 text of an
+`Authorization: Basic` header.
 - A header cannot hold a value with a character outside ASCII. The relay
 refuses a request with the token of such a value in a header. In `Cookie`,
 the token passes without a swap. `Referer` follows the rules of a URL.
@@ -2383,6 +2684,13 @@ the token passes without a swap. `Referer` follows the rules of a URL.
 host gets the token.
 - The relay swaps only in an HTTPS request to port 443. A plain `http://`
 request, or a request to another port, gets no swap.
+- The same rules apply over HTTP/1.1, HTTP/2, and HTTP/3. The browser uses no
+HTTP/3 to a rule host through a [custom proxy](#custom-proxy) or on another
+port than 443.
+- The URL and the headers of a WebSocket handshake follow these rules. The
+relay does not read the messages after the handshake: a token in a message
+gets no swap, and the site gets the token. A WebSocket to a rule host uses
+HTTP/1.1 or HTTP/2, not HTTP/3.
 - The relay swaps in a body of the types `application/json` (and `+json`),
 `application/x-www-form-urlencoded`, `multipart/form-data`, and
 `text/plain`. A `multipart/form-data` body needs a boundary of at least 24
@@ -2403,7 +2711,8 @@ several large bodies at the same time or the relay is under high load.
 - The relay does not read a compressed request body (a `Content-Encoding`
 other than `identity`). Such a body passes without a swap.
 - One request can have at most 16 swaps.
-- The relay permits no swap in a `TRACE` request.
+- The relay refuses a `TRACE` request with a token in its body, its URL, or a
+header. A token in `Cookie` or `Referer` passes without a swap.
 - After the `ttl` of a secret, the relay refuses a request with its token
 in the body, the URL, or a header. A token in `Cookie`, in
 `Referer`, or in a compressed body passes without a swap.
@@ -2427,6 +2736,11 @@ All categories:
 
 - At most 4000 bytes of UTF-8 text, without a line break or another control
 character.
+- At most 4096 bytes as the JSON text `{"v": "<value>"}`, which leaves 4087
+bytes for the value. In this count, a quote or a backslash is 2 bytes, a
+character outside ASCII is 6 bytes, and a character above U+FFFF, such as
+`😀`, is 12 bytes. For example, a value of only `é` has at most 681
+characters.
 - A value that looks like a card number gets `422`.
 
 `token`:
@@ -2461,9 +2775,11 @@ timing of a request, as for a browser without secrets. It sees no value.
 
 Some proxies decrypt HTTPS and answer with a certificate of their own CA,
 such as a card vault or a company firewall. The relay accepts only a public
-certificate of the site. So a request to a rule host
-[fails in the browser](#a-request-that-the-relay-refuses), and the proxy gets
-no value. A host without a rule works as before and gets the token.
+certificate of the site. So a request to a rule host fails with the
+[certificate error](#a-site-certificate-that-is-not-valid)
+`ERR_CERT_AUTHORITY_INVALID`, and the proxy gets only the `CONNECT`
+request with the host name. A host without a rule works as before and gets the
+token.
 
 On request, Browser Use lets the relay trust the CA of your proxy for a
 project of the beta. The relay then trusts the certificates of
@@ -2485,8 +2801,9 @@ shortest form.
 With another bundle that breaks one of these rules, the create still
 succeeds.
 The relay then trusts no certificate of the bundle, and a request to a rule
-host fails. The same applies when the bundle does not fit beside the
-secrets in the [size limit](#limits) of a run or a browser.
+host through a proxy that decrypts HTTPS fails with
+`ERR_CERT_AUTHORITY_INVALID`. The same applies when the bundle does not fit
+beside the secrets in the [size limit](#limits) of a run or a browser.
 - The secrets of the browser end when the first certificate of the bundle
 ends, also before the browser stops.
 - `caBundleUrl` gives the relay no CA. Send the certificates in `caBundle`.
@@ -2502,12 +2819,14 @@ browser for another proxy or another CA.
 | Secrets in one run or browser | 20 |
 | Swap rules in one secret | 20 |
 | Different rule hosts in one run or browser | 32 |
-| Size of all values of one run or browser | About 12 KB with their rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
-| Open secure links in one project | 1000 |
+| Size of all values of one run or browser | 12232 bytes of JSON, with their tokens and rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
+| Open connections to rule hosts in one browser | 256. More connections fail. |
+| Request body of `POST /api/v4/secure-tokens` | 128 KiB |
+| Open secure links in one project | 1000. A link is open while it is `pending` or `submitted`. |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
 | Life of the secrets in a browser | Until the browser stops, at most 4 hours. Earlier with a [proxy CA](#a-proxy-that-decrypts-https) that ends before. |
-| Calls of one link | About 10 in a minute. More get `429`. |
+| Loads and submits of one link on the secure page | About 10 in a minute, and about 30 from one IP address for all links. More get `429`. This limit does not count `GET /api/v4/secure-tokens/{id}`. |
 
 Other limits of the beta:
 
@@ -2529,9 +2848,12 @@ Your project is not in the beta. Ask Browser Use to add the project.
 - **`404` `Secure link not found`**
 
 The ID is not a secure link of your project. Check the ID and the API key.
-- **`403` `Secure tokens are not available for Zero Data Retention projects.`**
+- **`403` `Secure tokens are not available for Zero Data Retention projects. Zero Data Retention means Browser Use does not store credentials. Remove category from the secret bindings. Zero Data Retention stays on for the life of a project, so for different settings create a new project: https://docs.browser-use.com/cloud/zero-data-retention`**
 
-The project has Zero Data Retention. Use a project without it, or remove `category` and `secureTokens`.
+The project has Zero Data Retention. Use a project without it, or remove `category` and `secureTokens`. A run with inline secrets can get a text that starts with `Secret bindings are not available for Zero Data Retention projects.`
+- **`413` `Request body too large`**
+
+The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
 - **`409` `the browser already has secrets or an open secure link`**
 
 A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
@@ -2543,7 +2865,7 @@ The browser stopped, belongs to another project, belongs to a run, uses a custom
 An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
 - **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
 
-The run also has `externalBrowser`. Remove one of the two. The same rule applies to `secureTokens`. A [custom proxy](#custom-proxy) does not cause this error.
+The run also has `externalBrowser`. Remove one of the two. With `secureTokens`, the text is `secureTokens cannot be used with customProxy or externalBrowser`. A [custom proxy](#custom-proxy) does not cause this error.
 - **`422` `secure tokens cannot be used with customProxy.ignoreCertErrors; use caBundle for the CA of the proxy`**
 
 The custom proxy has `ignoreCertErrors`. Remove it, and send the CA of the proxy in `caBundle`.
@@ -2553,21 +2875,66 @@ A browser that holds secrets on the Browser Use proxy got a proxy change to a cu
 - **`422` `a binding with category needs an inline source`**
 
 A 1Password source has a `category`. Use an inline source, or remove `category`.
+- **`422` `ttl needs category`** or **`swapRules needs category`**
+
+A binding without `category` has one of these fields. Add `category`, or remove the field.
+- **`422` `secret binding aliases must be unique`**
+
+Two bindings have the same alias. When a field of a secure link has the alias of another binding, the text is `an alias of a secure link is also the alias of another binding`.
+- **`422` `a request can have at most 20 secret bindings with the fields of its secure links`**
+
+The run or the browser has more than 20 secrets. Use fewer secrets.
+- **`422` `Invalid value` for `secureTokens` or `label`**
+
+`secureTokens` has the same ID 2 times, or a `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
 - **`422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix`**
 
 A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. See [swap rules](#swap-rules).
+- **`422` `swap rule host cannot be an internal name`**
+
+A rule host ends with `.internal`, `.local`, `.localhost`, or `.localdomain`. Use a public host name.
+- **`422` `swap rule path must be a plain path that can end with /*`**
+
+A rule path is not valid. See [swap rules](#swap-rules).
+- **`422` `secret bindings with category can name at most 32 token hosts`**
+
+The secrets of one run, browser, or secure link name too many hosts. A host and its `*.` form count as one. Use fewer hosts.
+- **`422` `the relay session of the secret bindings with category is above 12232 bytes of JSON`**
+
+The values, tokens, and rules are too large together. Use fewer secrets, shorter values, or fewer rules.
+- **`422` `A project can have at most 1000 open secure links.`**
+
+Use the submitted links, or wait until open links expire. A shorter `expiresIn` helps.
 - **`422` `Input should be 'token', 'email' or 'username'`**
 
 The category is not open, such as `card.number`. Use one of the three categories.
 - **`422` `secret value needs more letters or digits for a token`**
 
 A `token` value is too short. Use the category `username` for a short user name. A short password cannot be a secure token.
+- **`422` `secret value must be at most 4000 bytes of UTF-8 text without control characters`**
+
+The value is too long, or it has a line break or another control character.
+- **`422` `secret value is too large: … bytes once encoded for encryption, limit is 4096`**
+
+The value is too long in its JSON form. See [value rules](#value-rules).
+- **`422` `secret value has more than 16 characters in a row without a letter or a digit`**
+
+A `token` value or the domain of an `email` value has a long row of other characters. See [value rules](#value-rules).
+- **`422` `secret value must be an email address of at most 254 ASCII characters`**
+
+An `email` value is not a valid address. For another login name, use the category `username`.
 - **`422` `secret value looks like a card number`**
 
 The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
 - **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secureTokens` as an unknown field**
 
 Your project is not in the beta. Ask Browser Use to add the project.
+- **`503` `Failed to create session. Secure tokens could not be set up.`**
+
+Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
+- **`503` `secret encryption is unavailable`**
+
+Browser Use could not encrypt or decrypt a value. Send the request again.
 
 Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
 `secureTokens`, as it ignores each unknown field. The answer then has no
@@ -2589,27 +2956,52 @@ show that a relay refused it.
 | Navigation | The error page `ERR_HTTP2_PROTOCOL_ERROR` or `ERR_EMPTY_RESPONSE`. |
 | WebSocket | The `error` event, then `close` with the code `1006`. |
 
+A refused HTTP/3 request shows the same errors. Chrome sends it again over
+HTTP/2 or HTTP/1.1, and the relay refuses that request too.
+
 The error does not name the reason. The relay refuses a request to a rule
 host for one of these reasons:
 
-- No rule of the secret allows this path.
+- No rule of the secret allows this path. A path that is
+[not plain](#swap-rules) needs a rule without a `path`.
 - The `ttl` of the secret ended, or the browser no longer holds the secret.
 - The request needs more than 16 swaps.
 - A header holds the token of a value with a character outside ASCII.
 - An `X-Original-URL` or `X-Rewrite-URL` header holds the token of a secret
 whose rule has a path.
-- The body with the token has a type that the relay does not read, or it is
-above 1 MiB and the token [cannot get a swap there](#swap-rules), or the
-relay could not hold the body.
-- The site certificate is not valid for the relay, for example behind a
-[custom proxy that decrypts HTTPS](#a-proxy-that-decrypts-https).
-- The request has a form that the relay does not accept, such as a chunked
-body or an `Expect` header over HTTP/1.1, or headers above 256 KiB.
+- The body with the token has a type that the relay does not read, such as
+`application/grpc`, or it is above 1 MiB and the token
+[cannot get a swap there](#swap-rules), or the relay could not hold the
+body.
+- The request has a form that the relay does not accept, also without a token:
+HTTP/1.0, a chunked body or an `Expect` header over HTTP/1.1, trailers over
+HTTP/2 or HTTP/3, headers above 256 KiB, 2 `Content-Length` or 2
+`Content-Type` headers, a `Host` that is not the rule host, or a body with
+another length than its `Content-Length`.
 - The body of a request that can get a swap did not arrive in 10 seconds.
 
 To learn the reason for one request, send the browser ID and the time of the
 request to [support@browser-use.com](mailto:support@browser-use.com). The
 relay log holds the reason, and it never holds a value or a token.
+
+### A site certificate that is not valid
+
+A rule host with a certificate that is not valid shows the normal certificate
+error of Chrome, as without a token. The site gets no request.
+
+| In the browser | What you see |
+| --- | --- |
+| Navigation | The error page `ERR_CERT_DATE_INVALID`, `ERR_CERT_COMMON_NAME_INVALID`, or `ERR_CERT_AUTHORITY_INVALID`. |
+| `fetch` | It rejects with `TypeError: Failed to fetch`, as for a refused request. CDP gives the `net::ERR_CERT_…` code in `Network.loadingFailed`. |
+
+- `ERR_CERT_AUTHORITY_INVALID` is also the error for each other fault, and for
+a certificate that ended less than 24 hours ago or starts in less than 24
+hours.
+- Behind a [custom proxy that decrypts HTTPS](#a-proxy-that-decrypts-https),
+the error is `ERR_CERT_AUTHORITY_INVALID` when the relay does not trust the
+CA of the proxy. The proxy gets only the `CONNECT` request with the host
+name.
+- When the browser ignores the error, the site still does not load.
 
 ## Permissions
 
@@ -5046,6 +5438,7 @@ For a restricted credential, most errors also have a `code` next to `detail`:
 | `422` | A run, a queued message, or a schedule names a Stripe Link connection that the credential cannot reach. The answer is the same as for an unknown ID | Name one that the credential can reach |
 | `422` | `Idempotency-Key` on a browser access token request of a restricted credential | Leave the header out. Each request gives a new ticket |
 | `422` | `Idempotency-Key` repeated on `POST /browsers` with a different body | Use a new key for a different request |
+| `409` with `credential_not_supported` | API v4 `POST /browsers` cannot create a browser with this restricted credential because caller tokens are unavailable | If project policy permits, use an unrestricted API key for the same project and region. This response has no `Retry-After` header |
 | `409` with `create_in_progress` | The first `POST /browsers` with this `Idempotency-Key` is still running | Repeat the request after a moment |
 | `429` with `credential_rate_limited` | The credential reached its requests per minute, or its part of the rate limit of the project. This answer has the text in `message`, not in `detail` | Wait for the seconds of the `Retry-After` header, or raise the limit of the credential |
 | `429` with `credential_browser_limit` | The credential has its maximum of concurrent browsers. `Retry-After` is the time until its first running browser reaches its timeout | Stop a browser, or raise the limit of the credential |
@@ -6362,7 +6755,7 @@ During an incident we can roll our API back to an earlier build. That build refu
 
 Source: https://docs.browser-use.com/cloud/guides/billing
 
-> The standard Browser Use Cloud rate is $0.06 per browser-hour, billed per minute. Managed residential proxies cost $5/GB. Direct traffic costs $0.20/GB. Enterprise customers can also use their own proxy at $0.20/GB.
+> Browsers are billed per minute. Proxy traffic is billed per GB.
 
 Pay as you go. No subscription, no stealth tier.
 
