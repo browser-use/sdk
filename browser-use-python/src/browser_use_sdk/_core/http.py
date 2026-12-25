@@ -20,6 +20,12 @@ _BACKOFF_BASE = 0.5
 _MAX_RETRY_DELAY = 10.0
 
 
+def check_upload_response(response: httpx.Response) -> None:
+    response.raise_for_status()
+    # The consumed HTTPX stream points back to the response, retaining the PUT body until cyclic GC.
+    response.stream = httpx.ByteStream(b"")
+
+
 def _clean_json(data: Any) -> Any:
     """Prepare data for JSON serialization."""
     if isinstance(data, dict):
