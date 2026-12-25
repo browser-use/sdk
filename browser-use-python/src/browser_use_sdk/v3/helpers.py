@@ -150,9 +150,11 @@ class AsyncSessionRun(Generic[T]):
         session_id = await self._ensure_session_id()
         # Resolve cursor: prefer the ref callback (set during create_fn) over static value
         cursor: str | None = self._start_cursor_ref() if self._start_cursor_ref else self._start_cursor
+        read_ahead = False
         deadline = time.monotonic() + self._timeout
 
         while time.monotonic() < deadline:
+            previous = cursor
             resp = await self._sessions.messages(session_id, after=cursor, limit=100)
             for msg in resp.messages:
                 yield msg
@@ -171,6 +173,11 @@ class AsyncSessionRun(Generic[T]):
                 self.result = SessionResult(session, _parse_output(session.output, self._output_schema))
                 return
 
+            # Read at most one extra page per interval when a backlog advances.
+            if resp.has_more and cursor != previous and not read_ahead:
+                read_ahead = True
+                continue
+            read_ahead = False
             await asyncio.sleep(self._interval)
 
         raise TimeoutError(f"Session {session_id} did not complete within {self._timeout}s")
@@ -212,9 +219,11 @@ class SessionStream(Generic[T]):
 
     def __iter__(self) -> Iterator[MessageResponse]:
         cursor: str | None = self._start_cursor
+        read_ahead = False
         deadline = time.monotonic() + self._timeout
 
         while time.monotonic() < deadline:
+            previous = cursor
             resp = self._sessions.messages(self.session_id, after=cursor, limit=100)
             for msg in resp.messages:
                 yield msg
@@ -232,6 +241,11 @@ class SessionStream(Generic[T]):
                 self.result = SessionResult(session, _parse_output(session.output, self._output_schema))
                 return
 
+            # Read at most one extra page per interval when a backlog advances.
+            if resp.has_more and cursor != previous and not read_ahead:
+                read_ahead = True
+                continue
+            read_ahead = False
             time.sleep(self._interval)
 
         raise TimeoutError(f"Session {self.session_id} did not complete within {self._timeout}s")
