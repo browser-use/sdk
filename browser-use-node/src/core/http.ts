@@ -39,6 +39,17 @@ function redirectMessage(response: Response, url: URL): string | undefined {
   }
 }
 
+/** Name the header with an invalid value, because the error of the runtime prints the value, such as the API key. */
+function checkHeaders(headers: Record<string, string>): void {
+  for (const [name, value] of Object.entries(headers)) {
+    try {
+      new Headers({ [name]: value });
+    } catch {
+      throw new TypeError(`The ${name} header has a character that is not allowed in an HTTP header, such as a line break.`);
+    }
+  }
+}
+
 async function sleep(delay: number, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
@@ -154,7 +165,7 @@ export class HttpClient {
       headers["Content-Type"] = "application/json";
     }
     // Throws on an invalid header value before any request or retry; fetch keeps the plain object wrappers spread.
-    new Headers(headers);
+    checkHeaders(headers);
     const isGet = method.toUpperCase() === "GET";
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {

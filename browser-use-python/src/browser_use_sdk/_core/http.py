@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 import asyncio
 import random
+import re
 import ssl
 from datetime import datetime
 from enum import Enum
@@ -124,6 +125,15 @@ _MAX_RETRY_AFTER = 10.0
 _SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached"
 
 
+def _check_api_key(api_key: str) -> None:
+    """Refuse a key that httpx cannot send, because the error of httpx prints the key."""
+    if not api_key.isascii() or api_key != api_key.strip(" \t") or re.search(r"[\0\n\v\f\r]", api_key):
+        raise ValueError(
+            "The API key has a character that is not allowed in an HTTP header, such as a newline or a space at its end. "
+            "Check the api_key argument or BROWSER_USE_API_KEY."
+        )
+
+
 class SyncHttpClient:
     """Synchronous HTTP client with retry and error handling."""
 
@@ -138,6 +148,7 @@ class SyncHttpClient:
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
+        _check_api_key(api_key)
         self._max_retries = max_retries
         self._client = httpx.Client(
             base_url=base_url,
@@ -218,6 +229,7 @@ class AsyncHttpClient:
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
+        _check_api_key(api_key)
         self._max_retries = max_retries
         # x402 pays per request, so a replayed GET could pay twice.
         self._retry_transport = x402_client is None
