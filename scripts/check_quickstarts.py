@@ -55,12 +55,13 @@ assert "finally {\n  await client.browsers.stop(session.id)" in browser
 assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
 assert "result.status.value" in agent and "Example Domain" in agent
 # The TypeScript examples must run in an existing CommonJS project without changing its module type.
-human = (DOCS / "cloud/browser/quickstart.mdx").read_text().split('<Visibility for="agents">')[0]
-tabs = re.findall(r"^```typescript[^\n]*\n(.*?)\n```$", human, re.M | re.S)
-assert len(tabs) == 2
-for tab in tabs:
-    check_typescript(tab)
-assert "type=module" not in human and "<QuickPlaywrightTest />" in human and "hostedPage" in browser
+intro, human = ((DOCS / page / "quickstart.mdx").read_text().split('<Visibility for="agents">')[0] for page in ("cloud", "cloud/browser"))
+for source, count in ((intro, 3), (human, 2)):
+    tabs = re.findall(r"^```typescript[^\n]*\n(.*?)\n```$|<<'TS'\n(.*?)\nTS$", source, re.M | re.S)
+    assert len(tabs) == count and "type=module" not in source
+    for tab in tabs:
+        check_typescript("".join(tab))
+assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
 assert "<QuickPlaywrightPython />" in human and "    finally:\n        client.browsers.stop(session.id)\n```" in existing
