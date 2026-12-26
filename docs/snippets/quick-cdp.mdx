@@ -47,7 +47,8 @@ async function create() {
     } catch (error) {
       const wait = Math.max(2 ** attempt, error.retryAfter ?? 0);
       if (error.statusCode !== 429 || attempt === 3 || wait > 10) throw error;
-      await Promise.race([interrupted, new Promise((resolve) => setTimeout(resolve, wait * 1000))]);
+      const delay = Math.min(wait * 1000 + Math.random() * 250, 10_000);
+      await Promise.race([interrupted, new Promise((resolve) => setTimeout(resolve, delay))]);
     }
   }
 }
