@@ -1,4 +1,10 @@
-"""Refresh only the public docs from production; SDK generation snapshots stay unchanged."""
+"""Refresh only the public docs from production; SDK generation snapshots stay unchanged.
+
+python3 scripts/refresh_docs_openapi.py          all versions
+python3 scripts/refresh_docs_openapi.py --v4     only V4 from production
+python3 scripts/refresh_docs_openapi.py --local  the files that are already in docs/openapi
+python3 scripts/refresh_docs_openapi.py --check  fail when production V4 differs from the docs in a way this file does not explain
+"""
 import json
 import sys
 from pathlib import Path
@@ -63,14 +69,91 @@ def merge(spec, overlay):
             spec[key] = value
 
 
+# What production says where the overlay replaces a value. A new value there must be read before it is replaced.
+REPLACED = {
+    ('SecretBinding', 'required'): ['alias', 'source', 'allowedDomains'],
+    ('SecretBinding', 'properties', 'allowedDomains', 'description'): (
+        'Hosts the secret may be typed into, e.g. ["github.com"]. A host covers its subdomains. '
+        'Bare hostnames only \u2014 no scheme, port, path, or wildcard.'
+    ),
+}
+
+
+def fail_if_replaced_changed(spec, overlay):
+    """Stop when the overlay would hide a change of production."""
+    def replaced(old, new, where=()):
+        for key, value in new.items():
+            if key in old and isinstance(value, dict) and isinstance(old[key], dict):
+                yield from replaced(old[key], value, (*where, key))
+            elif key in old:
+                yield (*where, key), old[key]
+    found = dict(replaced(spec['components']['schemas'], overlay['components']['schemas']))
+    if found != REPLACED:
+        raise ValueError(f'Production changed a value that the overlay replaces: {[" > ".join(k) for k in found.keys() | REPLACED.keys() if found.get(k) != REPLACED.get(k)]}')
+
+
+def fail_if_public(spec, overlay):
+    """Stop when production publishes a private beta part itself, because the beta mark can then be wrong."""
+    schemas = spec['components']['schemas']
+    public = [path for path in overlay['paths'] if path in spec['paths']]
+    for name, schema in overlay['components']['schemas'].items():
+        if 'type' in schema:
+            public += [name] if name in schemas else []
+        else:
+            # A property with its own type is new. One with only a description changes a text of production.
+            old = schemas[name]['properties']
+            public += [f'{name}.{key}' for key, value in schema.get('properties', {}).items() if 'type' in value and key in old]
+    if public:
+        raise ValueError(f'Production now publishes these private beta parts, check them and the overlay: {public}')
+
+
+TRACE_HEADERS = {'traceparent', 'tracestate', 'baggage'}
+STOPPED_MODEL = 'minimax-m3'
+STOPPED_TEXT = 'minimax-m3 is stopped; requests for it are refused. '
+
+
+def remove_unavailable(spec, strict=True):
+    """Leave out what production names but customers cannot use. With strict, a rule fails when it has nothing to remove."""
+    # The trace export works only for projects that Browser Use turned it on for.
+    for path in ('/runs', '/sessions/{session_id}/queue'):
+        call = spec['paths'][path]['post']
+        kept = [item for item in call.get('parameters', []) if item['name'] not in TRACE_HEADERS]
+        if strict and len(call.get('parameters', [])) - len(kept) != len(TRACE_HEADERS):
+            raise ValueError(f'The trace headers of POST {path} changed in production')
+        call.pop('parameters', None)
+        if kept:
+            call['parameters'] = kept
+    # V4 answers 403 for this model. V2 and V3 still accept it.
+    model = spec['components']['schemas']['RunCreateRequest']['properties']['model']
+    values = [item['enum'] for item in [model, *model.get('anyOf', [])] if STOPPED_MODEL in item.get('enum', [])]
+    if strict and (len(values) != 1 or STOPPED_TEXT not in model['description']):
+        raise ValueError(f'{STOPPED_MODEL} changed in production')
+    for names in values:
+        names.remove(STOPPED_MODEL)
+    model['description'] = model['description'].replace(STOPPED_TEXT, '')
+
+
 def load_local():
     """Rename the specs already in docs/openapi, for example after `task docs:sync`."""
     return {v: public_info(json.loads((ROOT / f'docs/openapi/v{v}.json').read_text()), v) for v in (2, 3, 4)}
 
 
-def refresh(local=False):
-    specs = load_local() if local else {}
-    for version in () if local else (2, 3, 4):
+def differences(old, new, where=''):
+    """The place of each value that is not the same in both files."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        for key in dict.fromkeys([*old, *new]):
+            if key not in old or key not in new:
+                yield f'{where} > {key}: only in {"production" if key in new else "the docs"}'
+            else:
+                yield from differences(old[key], new[key], f'{where} > {key}')
+    elif old != new:
+        yield f'{where}: changed'
+
+
+def build(fetch):
+    """Each spec as the docs show it: the versions in fetch from production, the others from docs/openapi."""
+    specs = load_local()
+    for version in fetch:
         url = f'https://api.browser-use.com/api/v{version}/openapi.json'
         with urlopen(url, timeout=30) as response:
             spec = json.load(response)
@@ -82,16 +165,43 @@ def refresh(local=False):
     # An overlay schema without a type extends a schema of production, which must still exist.
     if gone := [name for name, schema in overlay['components']['schemas'].items() if 'type' not in schema and name not in specs[4]['components']['schemas']]:
         raise ValueError(f'The overlay extends schemas that production no longer has: {gone}')
+    if 4 in fetch:
+        fail_if_public(specs[4], overlay)
+        fail_if_replaced_changed(specs[4], overlay)
+    # A local file can be raw production text or a file that this script already wrote.
+    remove_unavailable(specs[4], strict=4 in fetch)
     merge(specs[4], overlay)
     mark_legacy(specs)
+    return specs
+
+
+def check():
+    """Compare production V4 with the docs. Every difference that this file does not make is news."""
+    new = build((4,))[4]
+    news = {}
+    for directory in ('docs/openapi', 'docs/cloud/openapi'):
+        for place in differences(json.loads((ROOT / directory / 'v4.json').read_text()), new):
+            news.setdefault(place, directory)
+    for place, directory in news.items():
+        print(f'{directory}/v4.json{place}')
+    if news:
+        print(f'{len(news)} differences. Run python3 scripts/refresh_docs_openapi.py --v4, then '
+              'python3 scripts/build_llms_full.py, and decide on each one before you commit.')
+    return 1 if news else 0
+
+
+def refresh(fetch):
+    specs = build(fetch)
     # Fetch and parse every version successfully before replacing any local file.
     for version, spec in specs.items():
         for directory, indent in [('docs/openapi', 2), ('docs/cloud/openapi', 4)]:
             (ROOT / directory / f'v{version}.json').write_text(
                 json.dumps(spec, indent=indent, ensure_ascii=True) + '\n'
             )
-        print(f'V{version}: {len(spec["paths"])} paths from {"docs" if local else "production"}')
+        print(f'V{version}: {len(spec["paths"])} paths from {"production" if version in fetch else "docs"}')
 
 
 if __name__ == '__main__':
-    refresh(local='--local' in sys.argv)
+    if '--check' in sys.argv:
+        sys.exit(check())
+    refresh(() if '--local' in sys.argv else (4,) if '--v4' in sys.argv else (2, 3, 4))

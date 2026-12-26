@@ -5,13 +5,22 @@ description: "Pick the model for a V4 agent run: the default, fast presets, open
 icon: "cpu"
 ---
 
-Omit `model` to use your project's default. New US projects default to **BU 4.0** with `high` reasoning; older US projects and EU projects use GPT-6 Luna (`gpt-6-luna`, high); Bedrock-only projects keep their own default. Set `model` to pin one.
+Omit `model` on a new session to get your project's default. Set `model` to pin one.
+
+| Project | Default |
+| --- | --- |
+| US, HIPAA-restricted (Bedrock-only) | `gpt-5.6-luna` |
+| Other US, created on or after 16 November 2026 (UTC) | `bu-4.0`, or `gpt-6-luna` if the project cannot use `bu-4.0` |
+| Other US, older | `gpt-6-luna` |
+| EU | `gpt-6-luna` |
+
+In the web app, a new chat starts on BU 4.0 where it is available, until you pick another model.
 
 ## Recommended
 
 | Model | `model` | Use it for |
 | --- | --- | --- |
-| BU 4.0 (default) | `bu-4.0` | Most tasks. Best balance of accuracy and cost. |
+| BU 4.0 | `bu-4.0` | Most tasks. Best balance of accuracy and cost. Default for new US projects. |
 | BU 4.0 Pro | `bu-4.0-pro` | The hardest tasks. Needs credits. |
 | BU 4.0 Mini | `bu-4.0-mini` | Simple tasks at low cost. US and EU. |
 | BU Ultrafast | `bu-ultrafast` | Short, click-heavy flows where latency matters. |
@@ -83,7 +92,6 @@ USD per 1 million tokens. Browser time (\$0.06/hour) and proxy traffic bill sepa
 | Grok 4.6 | `grok-4.6` | \$2.40 | \$0.60 | \$7.20 | - |
 | Kimi K3 | `kimi-k3` | \$5.40 | \$0.54 | \$27.00 | - |
 | GLM 5.3 Flash | `glm-5.3-flash` | \$0.18 | \$0.036 | \$0.60 | - |
-| MiniMax M3 | `minimax-m3` | \$0.36 | \$0.072 | \$1.44 | - |
 
 A third-party model that is not in the table bills the provider's rate plus 20%.
 
@@ -125,7 +133,7 @@ Using the open-source library instead? Point `ChatOpenAI` at `https://api.firewo
 | `deepseek-v4.1-flash` | `reasoning_effort` | `low`, `high`, `max` |
 | `mimo-v2.6-pro`, `mimo-v2.6-flash` | `thinking.type` | `enabled`, `disabled` |
 
-GLM, Grok, Kimi, MiniMax, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values, for example `Model "gemini-3.1-pro" does not support modelParams.thinkingConfig.thinkingLevel='minimal'. Supported values: high, low, medium`.
+GLM, Grok, Kimi, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values, for example `Model "gemini-3.1-pro" does not support modelParams.thinkingConfig.thinkingLevel='minimal'. Supported values: high, low, medium`.
 
 **Defaults when you omit `modelParams`:** BU 4.0 models and `gpt-6-luna` use `high`. `gpt-6.1-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` and both GPT-6.2 models use `xhigh`. `claude-opus-5`, `claude-sonnet-5` and `claude-opus-5-5` use `thinking: {type: adaptive, display: summarized}`. MiMo and `deepseek-v4.1-flash` use `thinking.type: disabled`.
 
@@ -153,10 +161,10 @@ V2 and V3 use a provider-neutral `thinkingLevel` instead: see [Thinking levels (
 
 ## Availability
 
-- **Free plan:** `bu-4.0`, `bu-4.0-mini`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash`, `gemini-3-flash`, `minimax-m3`, `bu-ultrafast`, `bu-fast`. Other models return 403 until you buy credits.
+- **Free plan:** `bu-4.0`, `bu-4.0-mini`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash`, `gemini-3-flash`, `bu-ultrafast`, `bu-fast`. Other models return 403 until you buy credits.
 - **Zero data retention:** `claude-fable-5`, `deepseek-v4.1-flash` and `mimo-*` return 403.
 - **US only:** `bu-4.0`, `bu-4.0-pro`, `kimi-k3`, `glm-5.3-flash`, `gpt-6.2-sol`, `gpt-6.2-astra`. US-only Bedrock projects get 422 for the GPT-6.2 models.
-- **Not in the dashboard picker:** `gpt-6.2-astra` and `minimax-m3` are API-only for now.
+- **Not in the dashboard picker:** `gpt-6.2-astra` is API-only for now.
 - **LLM gateway:** send GPT-6.2 tool calls to `/responses`; `/chat/completions` with tools returns 422.
 
 ## Bring your own key
