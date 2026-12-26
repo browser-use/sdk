@@ -130,7 +130,7 @@ def source(audit):
         if not file.is_file() or "snippets" in file.relative_to(DOCS).parts:
             continue
         path = "/" + file.relative_to(DOCS).as_posix()
-        if file.suffix not in {".mdx", ".md"} or file.name == "README.md":
+        if file.suffix not in {".mdx", ".md"} or file.name in {"README.md", "skill.md"}:
             known.add(path)
             continue
         path = path.removesuffix(file.suffix)
