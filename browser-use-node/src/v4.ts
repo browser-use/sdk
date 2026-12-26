@@ -24,8 +24,6 @@ export type {
   BrowserListParams,
   BrowserLiveLink,
   BrowserLiveLinkBody,
-  BrowserUploadUrl,
-  BrowserUploadUrlBody,
   CreateBrowserBody,
   CreateBrowserOptions,
   PlaywrightBrowserType,

@@ -18,7 +18,6 @@ from browser_use_sdk.v4 import (
     BrowserLiveLink,
     BrowserProxyMode,
     BrowserProxyView,
-    BrowserUploadUrl,
     BrowserUse,
     CustomProxy,
     NetworkPolicyDefaultAction,
@@ -426,20 +425,6 @@ _ACCESS_EVENT = {
             ("POST", f"/browsers/{SESSION_ID}/live-links", {"ttlSeconds": 120, "mode": "view"}, None),
             BrowserLiveLink,
             id="browsers-live-link",
-        ),
-        pytest.param(
-            lambda c: c.browsers.upload_url(
-                SESSION_ID, file_name="report.pdf", content_type="application/pdf", size_bytes=1024, future=True
-            ),
-            {"url": "https://s3.example.com", "method": "POST", "fields": {"key": "k"}, "fileName": "ab_report.pdf", "expiresIn": 120},
-            (
-                "POST",
-                f"/browsers/{SESSION_ID}/files",
-                {"fileName": "report.pdf", "contentType": "application/pdf", "sizeBytes": 1024, "future": True},
-                None,
-            ),
-            BrowserUploadUrl,
-            id="browsers-upload-url",
         ),
         pytest.param(
             lambda c: c.browsers.access_tokens(SESSION_ID),

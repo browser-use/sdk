@@ -63,30 +63,6 @@ describe.skipIf(!envPath)("browser flow against a local Go stack", () => {
     }
   });
 
-  it.each(["keyOfToday", "unrestrictedKey", "restrictedKey", "oauthClient"])(
-    "gets an upload form that accepts the file with %s",
-    async (kind) => {
-      const client = clientOf(kind);
-      const file = new Blob(["hello"], { type: "text/plain" });
-      const browser = await client.browsers.create();
-      try {
-        const form = await client.browsers.uploadUrl(browser.id, {
-          fileName: "hello.txt",
-          contentType: "text/plain",
-          sizeBytes: file.size,
-        });
-        expect(form.fileName).toMatch(/_hello\.txt$/);
-
-        const body = new FormData();
-        for (const [name, value] of Object.entries(form.fields)) body.append(name, value);
-        body.append("file", file);
-        expect((await fetch(form.url, { method: form.method, body })).ok).toBe(true);
-      } finally {
-        await client.browsers.stop(browser.id);
-      }
-    },
-  );
-
   it.each(["restrictedKey", "oauthClient"])("reads the audit log by cursor and the file of a day with %s", async (kind) => {
     const client = clientOf(kind);
     const filter = { credentialId: env[`${kind}CredentialId`], type: ["api.request"], limit: 1 };

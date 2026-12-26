@@ -810,26 +810,6 @@ export interface paths {
         patch: operations["update_browser_session_proxy_browsers__session_id__proxy_patch"];
         trace?: never;
     };
-    "/browsers/{session_id}/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Browser Session File Upload
-         * @description Get a presigned form that uploads one file for the browser. The form expires after 120 seconds.
-         */
-        post: operations["create_browser_session_file"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/browsers/{session_id}/access-tokens": {
         parameters: {
             query?: never;
@@ -5261,66 +5241,6 @@ export interface operations {
             };
             /** @description Browser proxy driver failed */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    create_browser_session_file: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    fileName: string;
-                    /** @enum {string} */
-                    contentType: "image/jpg" | "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/svg+xml" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "text/plain" | "text/csv" | "text/markdown";
-                    sizeBytes: number;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        url: string;
-                        method: string;
-                        fields: {
-                            [key: string]: string;
-                        };
-                        fileName: string;
-                        expiresIn: number;
-                    };
-                };
-            };
-            /** @description Session is already stopped */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Session not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request validation failed */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
