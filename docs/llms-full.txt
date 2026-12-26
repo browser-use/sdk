@@ -8022,7 +8022,7 @@ console.log(run.result?.output);  // final result after iteration
 | `highlight_elements` | `bool` | Highlight interactive elements on the page. |
 | `system_prompt_extension` | `str` | Append custom instructions to the system prompt. |
 | `judge` | `bool` | Enable quality judge to verify output. |
-| `skill_ids` | `list[str]` | Deprecated: [skills](/cloud/legacy/skills) are removed on 31 January 2027. Skills the agent can use during the task. |
+| `skill_ids` | `list[str]` | Ignored: [skills](/cloud/legacy/skills) were removed on 26 December 2026. |
 | `op_vault_id` | `str` | 1Password vault ID for auto-fill credentials and 2FA. |
 | `metadata` | `dict[str, str]` | Custom metadata attached to the task. |
 
@@ -8118,37 +8118,27 @@ Schemas: [V3 create session](/cloud/api-v3/sessions/create-session), [V2 create 
 
 Source: https://docs.browser-use.com/cloud/legacy/skills
 
-> Browser Use skills are deprecated and are removed on 31 January 2027. Existing skills still run until then. Use rerunnable scripts instead.
+> Browser Use skills were removed on 26 December 2026. Use rerunnable scripts instead.
 
-Skills are deprecated and are removed on **31 January 2027** (00:00 UTC). Until then existing skills still run by API, MCP and schedule, and projects that already use skills can still clone and run Marketplace skills.
+Skills were removed on **26 December 2026**. Every endpoint under `/api/v2/skills` and `/api/v2/marketplace/skills` answers `410 Gone`.
 
-For new work, use [rerunnable scripts](/cloud/agent/workspaces#rerunnable-scripts): the agent learns the task once and saves working code in its workspace for later runs.
+Use [rerunnable scripts](/cloud/agent/workspaces#rerunnable-scripts) instead: the agent learns the task once and saves working code in its workspace for later runs.
 
-## What changes and when
+## What was removed
 
-| Date | Change |
+| Surface | Now |
 | --- | --- |
-| 25 December 2026 | Every response from an endpoint under `/api/v2/skills` or `/api/v2/marketplace/skills` carries `Deprecation` and `Sunset` headers. A project that has never owned or run a skill gets `403` when it clones or runs a Marketplace skill. Nothing changes for projects that use skills. |
-| 31 January 2027 | Every endpoint under `/api/v2/skills` and `/api/v2/marketplace/skills` answers `410 Gone`. The MCP tools `list_skills` and `execute_skill` are removed. The `skillIds` field of `POST /api/v2/tasks` is ignored. Scheduled skill runs stop. |
+| `/api/v2/skills/...` and `/api/v2/marketplace/skills/...` | `410 Gone` with a link to this page |
+| MCP tools `list_skills` and `execute_skill` | Removed |
+| `skillIds` on `POST /api/v2/tasks` | Accepted and ignored |
+| Scheduled skill runs | Stopped. The schedule is disabled at its next run |
+| SDK methods `client.skills.*` and `client.marketplace.*` | Still in the SDK, the calls fail with `410` |
 
-Creating and refining skills ended earlier: the endpoints behind `skills.create`, `skills.refine` and `skills.cancel` (which cancelled a running generation) no longer exist.
+## What to use instead
 
-## Run an existing or Marketplace skill
+Give the task to an agent and let it keep a script. The first run works the task out, later runs reuse the saved code, so they are fast and cheap like a skill was. See [rerunnable scripts](/cloud/agent/workspaces#rerunnable-scripts).
 
-```python Python
-result = await client.skills.execute(skill_id, parameters={"X": 10})
-
-skills = await client.marketplace.list()
-my_skill = await client.marketplace.clone(skill_id)
-result = await client.marketplace.execute(skill_id, parameters={"X": 10})
-```
-```typescript TypeScript
-const result = await client.skills.execute(skillId, { parameters: { X: 10 } });
-
-const skills = await client.marketplace.list();
-const mySkill = await client.marketplace.clone(skillId);
-const result2 = await client.marketplace.execute(skillId, { parameters: { X: 10 } });
-```
+To run it on a schedule, schedule the agent.
 
 ---
 
