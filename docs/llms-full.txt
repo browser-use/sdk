@@ -3905,6 +3905,8 @@ const run = await client.runs.create({
 
 Credentials in 1Password? Use a [1Password vault or field binding](/cloud/guides/1password).
 
+Only your end user knows the password? Send them a [sign-in link](/cloud/guides/sign-in-links) (beta).
+
 ## Checkout and payment frames
 
 The domain check applies to the frame of the focused field, not the shop page. For embedded payment fields, add the payment provider's hostname:
@@ -3919,6 +3921,113 @@ The domain check applies to the frame of the focused field, not the shop page. F
 | `target_not_editable` | The focused element is not an editable input. Focus the right field and wait for it to be ready; changing domains does not help. |
 
 Problem with secrets? [Send feedback](/cloud/guides/feedback), no API key needed.
+
+---
+
+# Sign-in links for user logins (Beta)
+
+Source: https://docs.browser-use.com/cloud/guides/sign-in-links
+
+> Let your end user sign in to a site for a V4 agent run through a one-time link. The agent never sees the password.
+
+Sign-in links are in beta. They are not available on the
+[EU deployment](/cloud/eu-deployment) or for zero data retention projects.
+
+When the agent reaches a sign-in page, it can ask for a sign-in instead of a password. You get a run event, make a link, and send it to your user. The user types the username and password on a Browser Use page, and a one-time code on a second link if the site asks for one. A separate browser of the same profile signs in with them, and the agent's browser gets the session. The agent never sees the values.
+
+Use [secrets](/cloud/guides/secrets) instead when you hold the credential yourself. Use sign-in links when only your user knows it.
+
+## Requirements
+
+- The run sets `flags: ["login-requests"]`. A follow-up in the same session keeps the flag, and can add it.
+- The run browser uses a profile (`browserSettings.profileId`). The sign-in is saved to that profile, so use one profile per end user. If the site's session later expires, the next run asks for a sign-in again.
+- The run browser has no `customProxy` and is not an Agentic Autofill browser.
+- The project is on a paid plan. The separate sign-in browser needs a paid plan.
+- The key reads run events with `runs:read` and makes the link with `runs:create`. A read-only key can see the event, but cannot make the link.
+
+If a run with the flag misses one of these, or the project is on the EU deployment or has zero data retention, the agent still tries to ask for a sign-in. The request is refused, no event is sent, and the agent says that the sign-in to that site was not completed.
+
+## Step by step
+
+**1. Start the run** with the flag and a profile.
+
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+run = client.runs.create(
+    "Open https://portal.example.com and download my latest invoice",
+    browser_settings={"profileId": "YOUR_PROFILE_ID"},
+    flags=["login-requests"],
+)
+```
+```bash cURL
+curl -X POST https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Open https://portal.example.com and download my latest invoice",
+       "browserSettings": {"profileId": "YOUR_PROFILE_ID"},
+       "flags": ["login-requests"]}'
+```
+
+The Python SDK passes `flags` through as an extra field. Other flags are ignored for API keys.
+
+**2. Wait for a `login_request.created` event** in `GET /api/v4/runs/{id}/events` or the run stream. Its `data` has the request `id`, `domain`, `kind` (`login` or `code`) and `expiresAt`. It holds no link.
+
+A run can send more than one, for example a second one for a `code` request. Handle each:
+
+```python
+import time
+
+after = None
+while True:
+    status = client.runs.status(run.id).status.value
+    page = client.runs.events(run.id, after=after)
+    for event in page.events:
+        if event.type == "login_request.created":
+            send_sign_in_link(run.id, event.data["id"])  # your code: steps 3 and 4
+    after = page.next_after if page.next_after is not None else after
+    if status in {"completed", "failed", "cancelled"} and not page.has_more:
+        break
+    time.sleep(2)
+```
+
+**3. Make the link.**
+
+```bash
+curl -X POST "https://api.browser-use.com/api/v4/runs/$RUN_ID/login-requests/$REQUEST_ID/link" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+# {"url": "https://cloud.browser-use.com/login-request#project=...&request=...&run=...&token=...", "expiresAt": "..."}
+```
+
+**4. Send `url` to your user**, and only to them. Treat it like a password-reset link.
+
+**5. The user signs in.** A `login` request asks for the username and password. If the site then asks for a one-time code, the agent asks again with a `code` request: you get a second event, and you make and send a new link. Instead of typing the code, the user can approve the sign-in in the site's phone app, and the sign-in finishes without the code. The user can also decline.
+
+**6. The run continues** signed in. If the request is declined, fails or expires, the agent says that the sign-in did not finish.
+
+## Limits
+
+- A request stays open for 10 minutes (`expiresAt`).
+- Each link works for one sign-in. Making a new link turns off the earlier one.
+- Up to 3 open requests per run.
+- The second browser is billed per started minute at the agent browser rate.
+
+## Errors
+
+| Status | Meaning |
+| --- | --- |
+| `403` | The key lacks the `runs:create` permission, or sign-in links are not available for this run. |
+| `404` | The request does not exist, is not a sign-in link request, or the run has ended. |
+| `409` | The request is no longer open, or the separate sign-in browser is no longer available. |
+| `502` | The call could not reach Browser Use's sign-in service. Try again. |
+| `503` | Try again shortly. |
+
+## In the dashboard chat
+
+In the [dashboard](https://cloud.browser-use.com) chat, the sign-in card works the same way when the run browser uses a profile. The values you type go to a separate browser the agent cannot reach.
+
+Problem with sign-in links? [Send feedback](/cloud/guides/feedback), no API key needed.
 
 ---
 
