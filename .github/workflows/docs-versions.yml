@@ -1,0 +1,28 @@
+name: docs-versions
+
+# The docs pin one browser-use and one browser-use-sdk version. A page with another version fails its pull request.
+# The daily run also fails when PyPI or npm has a newer release than the docs.
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'scripts/docs_versions.py'
+      - '.github/workflows/docs-versions.yml'
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that every page pins the same version
+        run: python3 scripts/docs_versions.py
+      - name: Compare with PyPI and npm
+        if: github.event_name != 'pull_request'
+        run: python3 scripts/docs_versions.py --live

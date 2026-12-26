@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from build_llms_full import DOCS, inline_snippets
+from docs_versions import BROWSER_USE_SDK as SDK
 
 
 def check_typescript(code: str) -> None:
@@ -68,11 +69,11 @@ assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
 assert "<QuickPlaywrightPython />" in human
 assert re.findall(r"(uv pip install|-m pip install|uv add) ([^`\n]+)", existing) == [
-    ("uv pip install", "--python .venv/bin/python browser-use-sdk==3.15.0"),
-    ("-m pip install", "browser-use-sdk==3.15.0"),
-    ("uv add", "browser-use-sdk==3.15.0"),
+    ("uv pip install", f"--python .venv/bin/python browser-use-sdk=={SDK}"),
+    ("-m pip install", f"browser-use-sdk=={SDK}"),
+    ("uv add", f"browser-use-sdk=={SDK}"),
 ], "add only the SDK to an existing project"
-assert re.findall(r"^```bash\n(.*?)\n```$", existing, re.M | re.S) == ["uv pip install --python .venv/bin/python browser-use-sdk==3.15.0"]
+assert re.findall(r"^```bash\n(.*?)\n```$", existing, re.M | re.S) == [f"uv pip install --python .venv/bin/python browser-use-sdk=={SDK}"]
 # The TypeScript check must start one browser, whatever the project count or CI retries, and confirm the stop.
 hosted = browser.split("### Existing TypeScript Playwright project")[1].split("\n## ")[0]
 # List first. An empty --project runs a single unnamed project and is refused when projects have names.
