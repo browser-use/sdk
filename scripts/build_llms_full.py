@@ -199,7 +199,7 @@ TOPICS = {
 # Each repeats a fact from its page. Change both together.
 ANSWERS = {
     "cloud/browser/quickstart": "POST /browsers, connect to cdpUrl, stop in finally",
-    "cloud/browser/live-preview": "embed liveUrl, readOnly=true to only watch, recordings expire after 7 days",
+    "cloud/browser/live-preview": "embed liveUrl, readOnly=true to only watch, recordings we store expire after 7 days",
     "cloud/browser/sticky-identity": "same profileId keeps cookies and localStorage",
     "cloud/browser/proxies": "US by default on POST /browsers, set proxyCountryCode",
     "cloud/browser/settings": "browser timeout 1 to 240 minutes, default 60",
@@ -207,8 +207,8 @@ ANSWERS = {
     "cloud/agent/quickstart": "POST /runs with a task, then poll its status",
     "cloud/agent/models": "price per million tokens for each model",
     "cloud/agent/sessions": "pass sessionId to continue",
-    "cloud/guides/billing": "maxCostUsd caps a session's model and search charges, default $25, free plan $10",
-    "cloud/guides/scheduling": "ask the V4 agent in the dashboard, or POST /runs from cron or n8n",
+    "cloud/guides/billing": "maxCostUsd caps a session's model and search charges, not browser or proxy, default $25, free plan $10",
+    "cloud/guides/scheduling": "ask the V4 agent in the dashboard, or POST /runs from cron, GitHub Actions or n8n",
     "cloud/guides/integrations": "for dashboard chats, API-key runs cannot use them",
     "cloud/guides/concurrency": "10 browsers at once on a new project, 50 after $100 paid",
     "cloud/hipaa": "free, sign it yourself, US only",
