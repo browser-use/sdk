@@ -69,6 +69,29 @@ def merge(spec, overlay):
             spec[key] = value
 
 
+# What production says where the overlay replaces a value. A new value there must be read before it is replaced.
+REPLACED = {
+    ('SecretBinding', 'required'): ['alias', 'source', 'allowedDomains'],
+    ('SecretBinding', 'properties', 'allowedDomains', 'description'): (
+        'Hosts the secret may be typed into, e.g. ["github.com"]. A host covers its subdomains. '
+        'Bare hostnames only \u2014 no scheme, port, path, or wildcard.'
+    ),
+}
+
+
+def fail_if_replaced_changed(spec, overlay):
+    """Stop when the overlay would hide a change of production."""
+    def replaced(old, new, where=()):
+        for key, value in new.items():
+            if key in old and isinstance(value, dict) and isinstance(old[key], dict):
+                yield from replaced(old[key], value, (*where, key))
+            elif key in old:
+                yield (*where, key), old[key]
+    found = dict(replaced(spec['components']['schemas'], overlay['components']['schemas']))
+    if found != REPLACED:
+        raise ValueError(f'Production changed a value that the overlay replaces: {[" > ".join(k) for k in found.keys() | REPLACED.keys() if found.get(k) != REPLACED.get(k)]}')
+
+
 def fail_if_public(spec, overlay):
     """Stop when production publishes a private beta part itself, because the beta mark can then be wrong."""
     schemas = spec['components']['schemas']
@@ -89,13 +112,13 @@ STOPPED_MODEL = 'minimax-m3'
 STOPPED_TEXT = 'minimax-m3 is stopped; requests for it are refused. '
 
 
-def remove_unavailable(spec):
-    """Leave out what production names but customers cannot use. Each rule fails when it has nothing to remove."""
+def remove_unavailable(spec, strict=True):
+    """Leave out what production names but customers cannot use. With strict, a rule fails when it has nothing to remove."""
     # The trace export works only for projects that Browser Use turned it on for.
     for path in ('/runs', '/sessions/{session_id}/queue'):
         call = spec['paths'][path]['post']
         kept = [item for item in call.get('parameters', []) if item['name'] not in TRACE_HEADERS]
-        if len(call.get('parameters', [])) - len(kept) != len(TRACE_HEADERS):
+        if strict and len(call.get('parameters', [])) - len(kept) != len(TRACE_HEADERS):
             raise ValueError(f'The trace headers of POST {path} changed in production')
         call.pop('parameters', None)
         if kept:
@@ -103,9 +126,10 @@ def remove_unavailable(spec):
     # V4 answers 403 for this model. V2 and V3 still accept it.
     model = spec['components']['schemas']['RunCreateRequest']['properties']['model']
     values = [item['enum'] for item in [model, *model.get('anyOf', [])] if STOPPED_MODEL in item.get('enum', [])]
-    if len(values) != 1 or STOPPED_TEXT not in model['description']:
+    if strict and (len(values) != 1 or STOPPED_TEXT not in model['description']):
         raise ValueError(f'{STOPPED_MODEL} changed in production')
-    values[0].remove(STOPPED_MODEL)
+    for names in values:
+        names.remove(STOPPED_MODEL)
     model['description'] = model['description'].replace(STOPPED_TEXT, '')
 
 
@@ -143,7 +167,9 @@ def build(fetch):
         raise ValueError(f'The overlay extends schemas that production no longer has: {gone}')
     if 4 in fetch:
         fail_if_public(specs[4], overlay)
-        remove_unavailable(specs[4])
+        fail_if_replaced_changed(specs[4], overlay)
+    # A local file can be raw production text or a file that this script already wrote.
+    remove_unavailable(specs[4], strict=4 in fetch)
     merge(specs[4], overlay)
     mark_legacy(specs)
     return specs
