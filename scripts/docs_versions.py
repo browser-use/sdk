@@ -15,11 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 BROWSER_USE = "1.0.12"
 BROWSER_USE_SDK = "3.15.0"
 
-# name, wanted version, pattern whose second group is the pinned version. "<version>" and "@latest" are not pins.
+# name, wanted version, pattern whose second group is what follows the name. "<version>", "@latest" and a 0.x range (",<1") are not pins.
 PINS = (
-    ("browser-use", BROWSER_USE, re.compile(r"(?<![\w/-])(browser-use(?:\[\w+\])?==)(\d[\w.]*\w)")),
-    ("browser-use-sdk", BROWSER_USE_SDK, re.compile(r"(?<![\w/-])(browser-use-sdk(?:==|@))(\d[\w.]*\w)")),
+    ("browser-use", f"=={BROWSER_USE}", re.compile(r"(?<![\w/-])(browser-use(?:\[[\w,]+\])?)((?:==|>=|~=|@[\^~]?)\d[\w.]*\w)(?![\w.]*,<1)")),
+    ("browser-use-sdk", BROWSER_USE_SDK, re.compile(r"(?<![\w/-])(browser-use-sdk(?:\[[\w,]+\])?(?:==|@))([\^~]?\d[\w.]*\w)")),
 )
+# An install or run command that names browser-use without a version.
+UNPINNED = re.compile(r"(?:pip install|uv add|uv tool install|--from) ['\"]?browser-use(?:\[[\w,]+\])?(?![\w=\[@>~<-])")
 
 
 def pages() -> list[Path]:
@@ -39,6 +41,7 @@ def check(write: bool = False) -> list[str]:
                 path.write_text(text)
             elif found:
                 errors.append(f"{path.relative_to(ROOT)} pins {name} {', '.join(sorted(found))}, not {wanted}")
+        errors += [f"{path.relative_to(ROOT)} has no version in: {m[0]}" for m in UNPINNED.finditer(text)]
     return errors
 
 
