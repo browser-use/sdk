@@ -11,6 +11,8 @@ import re
 import sys
 from pathlib import Path
 
+from docs_versions import BROWSER_USE
+
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 OUT = DOCS / "llms-full.txt"
 SITE = "https://docs.browser-use.com"
@@ -218,13 +220,14 @@ def build_index() -> str:
         "",
         config["description"],
         "",
-        "[Python library](/open-source/quickstart.md): `browser-use==1.0.6` alone. "
+        f"[Python library](/open-source/quickstart.md): `browser-use=={BROWSER_USE}` alone. "
         "`from browser_use import Agent, Browser`. `result = Agent(task, browser=Browser(live_view=False)).run_sync()` "
         "starts hosted Chrome (US), hides the control URL and stops it on exit. "
         "Check `result.is_done() and result.is_successful() is not False` and verify `result.final_result()` "
         "on that same result. Each rerun starts another browser. "
         "[Manual CDP](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. "
-        "[Hosted Agent API](/cloud/agent/quickstart.md): POST /runs.",
+        "[Hosted Agent API](/cloud/agent/quickstart.md): POST /runs. "
+        "TypeScript: `browser-use-sdk`. The npm package `browser-use` is not ours.",
         "",
         "US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. "
         "Same project and billing, separate keys and workload data. "

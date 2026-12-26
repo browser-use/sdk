@@ -1,6 +1,6 @@
 # Browser Use
 
-> Browser Use Cloud is stealth browser infrastructure for AI agents: 97.6% on Stealth Bench V2 (Dec 8, 2026), #1 on BrowserArena and ComputeSDK stealth tests. Connect Playwright or Puppeteer directly over CDP. The open-source Browser Use library is optional. Standard pay-as-you-go pricing requires no subscription. Each browser costs $0.06 per browser-hour, billed per minute. Managed residential proxies cost $5/GB. Direct traffic costs $0.20/GB. Enterprise customers can also use their own proxy at $0.20/GB. Check Billing for your project rate. Stealth and CAPTCHA solving are included. SOC 2 Type II, free self-serve HIPAA BAA. Also covers the Cloud Agent API and the open-source browser-use library.
+> Browser Use Cloud is stealth browser infrastructure for AI agents: 97.6% on Stealth Bench V2 (Dec 8, 2026), #1 of 5 on BrowserArena's stealth test (91%, Dec 7, 2026 run). Connect Playwright or Puppeteer directly over CDP. The open-source Browser Use library is optional. Standard pay-as-you-go pricing requires no subscription. Each browser costs $0.06 per browser-hour, billed per minute. Managed residential proxies cost $5/GB. Direct traffic costs $0.20/GB. Enterprise customers can also use their own proxy at $0.20/GB. Check Billing for your project rate. Stealth and CAPTCHA solving are included. SOC 2 Type II, free self-serve HIPAA BAA. Also covers the Cloud Agent API and the open-source browser-use library.
 
 > ## Agent Instructions
 > v4 auth: X-Browser-Use-API-Key: $BROWSER_USE_API_KEY (raw key) or Authorization: Bearer <OAuth access token>. Stop billing with PATCH /browsers/{id} {"action":"stop"} even after CDP disconnects.
@@ -52,7 +52,7 @@ Run one block in an empty directory with Bash or Zsh, then skip the manual steps
 set -eu
 : "${BROWSER_USE_API_KEY:?Set BROWSER_USE_API_KEY}"
 python3 -m venv .venv
-.venv/bin/python -m pip install browser-use==1.0.6
+.venv/bin/python -m pip install browser-use==1.0.12
 .venv/bin/python - <<'PY'
 from browser_use import Agent, Browser
 
@@ -182,7 +182,7 @@ Pick the same tab in both steps. Install in an empty directory. You can skip the
 # Python 3.11+
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install browser-use==1.0.6
+python -m pip install browser-use==1.0.12
 ```
 ```bash Playwright · Python
 # Python 3.10+
@@ -363,7 +363,7 @@ The [open-source library](/open-source/quickstart) uses the same key for its def
 # Python 3.11+
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install browser-use==1.0.6 browser-use-sdk==3.15.0
+python -m pip install browser-use==1.0.12 browser-use-sdk==3.15.0
 ```
 ```bash Playwright · Python
 # Python 3.10+
@@ -978,7 +978,7 @@ Source: https://docs.browser-use.com/cloud/browser/proxies
 
 > Use built-in residential proxies at $5/GB, choose a country or rotate IPs. Bring your own proxy with Enterprise.
 
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 Standalone cloud browsers use a built-in US residential proxy by default.
 To use another country, set `proxyCountryCode`. You don't need a separate proxy provider.
 
@@ -1216,9 +1216,9 @@ Source: https://docs.browser-use.com/cloud/browser/captcha-handling
 
 > Cloud browsers solve CAPTCHAs automatically, included in the $0.06 browser-hour. How to wait for the solver, turn it off and read its events.
 
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 CAPTCHA solving is on by default for every browser and agent run, at no extra
-cost. Cloudflare and other bot walls are handled by the
+cost. On `bu-ultrafast` and `bu-fast` runs, the agent asks for a solve when it meets one. Cloudflare and other bot walls are handled by the
 [stealth layer](/cloud/browser/stealth) and [residential proxies](/cloud/browser/proxies),
 not by the solver.
 
@@ -1235,10 +1235,12 @@ site blocks the browser instead of showing a challenge, try another
 
 ## Turn the solver off
 
-Set `"solveCaptchas": false` on `POST /api/v4/browsers` (or in a V4 run's
-`browserSettings`). Every EU project can use it; some US projects get `422` for
-this field, so switch it with the CDP commands below instead. They work while
-the browser runs (including a V4 run's browser).
+- **Browser:** set `"solveCaptchas": false` on `POST /api/v4/browsers`.
+- **V4 run:** set it in `browserSettings`. Every EU project can use it. Some US
+projects get `422`, and `bu-ultrafast` and `bu-fast` ignore it.
+
+Or switch it with the CDP commands below. They work while the browser runs,
+including a V4 run's browser.
 They apply to every tab and need no API key.
 
 | Command | Params | Result |
@@ -1708,12 +1710,11 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 
 Source: https://docs.browser-use.com/cloud/browser/stealth
 
-> #1 on the BrowserArena and ComputeSDK stealth tests, 97.6% on Stealth Bench V2. Hardened Chromium, fingerprints, residential proxies and CAPTCHA solving included.
+> 97.6% on Stealth Bench V2 (Dec 8, 2026), #1 of 5 on BrowserArena (Dec 7, 2026). Hardened Chromium, fingerprints, residential proxies and CAPTCHA solving included.
 
-**Ranked #1 on two independent stealth benchmarks.** Browser Use Cloud is stealth browser infrastructure for AI agents.
+Browser Use Cloud is stealth browser infrastructure for AI agents.
 
-- **#1 of 5** on BrowserArena's independent stealth test (91%). [browserarena.ai/stealth](https://www.browserarena.ai/stealth)
-- **#1 of 9** on ComputeSDK's protected-sites benchmark. [computesdk.com](https://www.computesdk.com/benchmarks/browsers/protected-sites)
+- **#1 of 5** on BrowserArena's independent stealth test (91%, Dec 7, 2026 run). [browserarena.ai/stealth](https://www.browserarena.ai/stealth)
 - **97.6%** on Stealth Bench V2, our own benchmark (Dec 8, 2026 run). [Results](https://browser-use.com/benchmarks/browsers) · [Method](https://github.com/browser-use/browser-infra-stealth-bench)
 - Live, hourly: [browser-use.com/benchmarks/status](https://browser-use.com/benchmarks/status)
 
@@ -3032,7 +3033,7 @@ Source: https://docs.browser-use.com/cloud/agent/quickstart
 
 > Send a task to POST /api/v4/runs and get the result. The agent drives a stealth cloud browser with proxies and CAPTCHA solving included.
 
-Send a task, get the result. The agent drives a stealth cloud browser: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers), #1 on [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites).
+Send a task, get the result. The agent drives a stealth cloud browser: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on [BrowserArena](https://www.browserarena.ai/stealth) (91%, Dec 7, 2026 run).
 
 Running the [open-source Browser Use library](/open-source/quickstart), Playwright or Puppeteer yourself? Connect to a [cloud browser](/cloud/browser/quickstart) directly.
 Use your [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1). For curl, you also need `jq`.
@@ -3191,27 +3192,34 @@ USD per 1 million tokens. Browser time ($0.06/hour) and proxy traffic bill separ
 | BU 4.0 Mini | `bu-4.0-mini` | $0.20 | $0.02 | $1.00 | - |
 | BU 4.0 | `bu-4.0` | $1.80 | $0.09 | $9.00 | - |
 | BU 4.0 Pro | `bu-4.0-pro` | $3.00 | $0.15 | $15.00 | - |
+| BU Ultrafast | `bu-ultrafast` | $0.24 | $0.024 | $1.20 | OpenAI |
+| BU Fast | `bu-fast` | $0.12 | $0.012 | $0.60 | OpenAI |
 | GPT-6 Luna | `gpt-6-luna` | $0.12 | $0.012 | $0.60 | OpenAI |
 | GPT-5.6 Luna | `gpt-5.6-luna` | $0.24 | $0.024 | $1.44 | OpenAI |
+| GPT-6.1 Terra | `gpt-6.1-terra` | $1.20 | $0.06 | $6.00 | OpenAI |
+| GPT-6 Sol | `gpt-6-sol` | $2.40 | $0.24 | $12.00 | OpenAI |
 | GPT-6.1 Sol | `gpt-6.1-sol` | $2.40 | $0.12 | $12.00 | OpenAI |
 | GPT-6.2 Sol | `gpt-6.2-sol` | $2.40 | $0.12 | $12.00 | OpenAI |
 | GPT-6.2 Astra | `gpt-6.2-astra` | $9.60 | $0.48 | $48.00 | OpenAI |
+| GPT-6 Astra | `gpt-6-astra` | $12.00 | $1.20 | $60.00 | OpenAI |
 | GPT-5.6 Sol | `gpt-5.6-sol` | $6.00 | $0.60 | $36.00 | OpenAI |
 | Claude Opus 5 | `claude-opus-5` | $6.00 | $0.60 | $30.00 | Anthropic |
 | Claude Opus 5.5 | `claude-opus-5-5` | $4.80 | $0.24 | $24.00 | Anthropic |
+| Claude Sonnet 5.5 | `claude-sonnet-5-5` | $2.40 | $0.12 | $12.00 | Anthropic |
 | Grok 4.5 | `grok-4.5` | $2.40 | $0.36 | $7.20 | - |
+| Grok 4.6 | `grok-4.6` | $2.40 | $0.60 | $7.20 | - |
 | Kimi K3 | `kimi-k3` | $5.40 | $0.54 | $27.00 | - |
 | GLM 5.3 Flash | `glm-5.3-flash` | $0.18 | $0.036 | $0.60 | - |
 | MiniMax M3 | `minimax-m3` | $0.36 | $0.072 | $1.44 | - |
 
-Other models are on [browser-use.com/pricing](https://browser-use.com/pricing).
+A third-party model that is not in the table bills the provider's rate plus 20%.
 
 ## Presets
 
 `bu-ultrafast` runs GPT-6 Luna with low reasoning on OpenAI's priority tier. `bu-fast` uses medium reasoning on the standard tier.
 
 - Presets take no `modelParams` (422).
-- V4 runs reject `browserSettings.solveCaptchas`. Avoid these presets if CAPTCHA images must stay in the EU. See [EU region](/cloud/eu-deployment).
+- Presets ignore `browserSettings.solveCaptchas` (some US projects get `422`): the automatic solver starts off, and the agent solves a CAPTCHA when it meets one. Other models can use the field, see [CAPTCHA solving](/cloud/browser/captcha-handling#turn-the-solver-off). Avoid these presets if CAPTCHA images must stay in the EU. See [EU region](/cloud/eu-deployment).
 - The preset sticks to the [session](/cloud/agent/sessions). A follow-up that sets another `model` or `modelParams` returns 422.
 - Preset sessions start without the residential proxy. Set `browserSettings.proxyCountryCode` (for example `"us"`) to add it.
 - Presets also reject `mode` and `harness: "browsercode"` (422).
@@ -4381,7 +4389,7 @@ Keep this Node process connected through shopping and approval. Attachment cover
 
 ## Run the agent on the same browser
 
-With the open-source library (`pip install browser-use`), pass `session.cdpUrl` to Python as `BROWSER_USE_CDP_URL`:
+With the open-source library (`pip install 'browser-use==1.0.12'`), pass `session.cdpUrl` to Python as `BROWSER_USE_CDP_URL`:
 
 ```python
 import asyncio, os
@@ -4566,7 +4574,7 @@ Authenticate with `Authorization: Bearer YOUR_API_KEY` ([get a key](https://clou
 ## Claude Code
 
 ```bash
-claude mcp add -t http -H "Authorization: Bearer YOUR_API_KEY" browser-use https://api.browser-use.com/v3/mcp
+claude mcp add --transport http browser-use https://api.browser-use.com/v3/mcp -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
 ## Claude Desktop
@@ -4650,7 +4658,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/playwright-mcp
 > Give Claude Code, Cursor or any MCP client a stealth cloud browser with one flag: point Playwright MCP or Chrome DevTools MCP at our CDP URL.
 
 [Playwright MCP](https://github.com/microsoft/playwright-mcp) and [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp) start a local Chrome by default. On a server, in CI or from a fresh automated profile, sites see a datacenter IP and a bot fingerprint, and block it. Add one flag and the MCP server drives a Browser Use stealth cloud browser instead.
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 ## One flag
 
 Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and use this URL as the browser endpoint:
@@ -4748,11 +4756,11 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/claude-code
 > Give Claude Code a stealth cloud browser in one command, with residential proxies and CAPTCHA solving. Setup, login sync and pricing.
 
 Claude Code can drive a browser through the Browser Use CLI: your own Chrome, or a Browser Use stealth cloud browser. Local and server Chrome gets blocked because sites see a datacenter IP or a fresh automated profile. The cloud browser fixes that, and works with any Claude Code login, including an API key.
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 ## Setup
 
 ```bash
-uv tool install browser-use
+uv tool install 'browser-use==1.0.12'
 browser-use doctor          # check the install
 browser-use skill install   # register the skill with Claude Code
 browser-use auth login      # API key for cloud browsers; skip to use only your Chrome
@@ -4767,7 +4775,7 @@ Get the key at [cloud.browser-use.com/settings](https://cloud.browser-use.com/se
 Prefer MCP? Add the CLI as an MCP server (tools `browser_exec`, `browser_screenshot`, `browser_login`, `browser_feedback`) and set `BROWSER_USE_API_KEY` in its env:
 
 ```bash
-claude mcp add browser-use -- uvx --from browser-use browser-use --cli-mcp
+claude mcp add browser-use -- uvx --from browser-use==1.0.12 browser-use --cli-mcp
 ```
 
 The first time the CLI attaches to your own Chrome, Chrome asks to allow remote debugging. Approve it and rerun.
@@ -4797,7 +4805,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/openclaw
 > Point OpenClaw at a Browser Use stealth cloud browser with one CDP URL so sites stop blocking it. Setup in two minutes.
 
 [OpenClaw](https://openclaw.ai) on a VPS or in Docker shows sites a datacenter IP and a fresh automated Chromium, so it gets blocked and CAPTCHA-walled. On your laptop with your own Chrome profile you may not need this. Everywhere else, point OpenClaw's browser tool at a Browser Use stealth cloud browser.
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 ## Setup
 
 Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then add a `browser-use` profile to `~/.openclaw/openclaw.json`:
@@ -4831,7 +4839,7 @@ openclaw browser screenshot
 
 Without `defaultProfile`, add `--browser-profile browser-use` to each command.
 
-Prefer a skill? Run `uv tool install browser-use && browser-use skill install`; the skill is also on [ClawHub](https://clawhub.ai/ShawnPana/browser-use). See the [Browser Use CLI](/open-source/browser-use-cli).
+Prefer a skill? Run `uv tool install 'browser-use==1.0.12' && browser-use skill install`; the skill is also on [ClawHub](https://clawhub.ai/ShawnPana/browser-use). See the [Browser Use CLI](/open-source/browser-use-cli).
 
 ## Send feedback
 
@@ -4854,7 +4862,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/hermes-agent
 > Connect Hermes Agent to a Browser Use stealth cloud browser over CDP: one config line, residential proxies and CAPTCHA solving included.
 
 [Hermes Agent](https://github.com/nousresearch/hermes-agent) ships browser tools (`browser_navigate`, `browser_click`, `browser_snapshot`) that run a local headless Chromium, which sites block on servers. Switch them to a Browser Use stealth cloud browser with one setting.
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 ## Setup
 
 Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and run `hermes setup tools`, then pick **Browser Automation** > **Browser Use**. Or set it by hand:
@@ -4897,7 +4905,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/claude-managed
 > Give Claude Managed Agents a stealth cloud browser instead of the sandbox's bare headless Chromium: proxies and CAPTCHA solving included.
 
 The [Claude Managed Agents](https://platform.claude.com/docs/en/managed-agents) sandbox only ships a bare headless Chromium: no stealth, no proxies, no CAPTCHA solving, so protected sites block it. Install the `browser-use` CLI in the environment and the agent drives a Browser Use stealth cloud browser instead, with live view and recording. Your API key stays in a credential vault; the model never sees it.
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 Create the vault in the [Claude Console](https://platform.claude.com/docs/en/managed-agents/onboarding). Create the environment and agent there too, or save their YAML blocks below and run [`ant apply`](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/apply) on each. Save the IDs as `ENVIRONMENT_ID`, `VAULT_ID` and `AGENT_ID`.
 
 ## 1. Environment
@@ -5003,7 +5011,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/vercel
 
 > Run Playwright or Puppeteer from Vercel functions on a stealth cloud browser: no Chromium binary to bundle. Marketplace install in one step.
 
-Vercel functions cannot comfortably bundle Chromium, and a datacenter IP gets blocked anyway. Connect to a Browser Use cloud browser over CDP instead. Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers), #1 on [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites).
+Vercel functions cannot comfortably bundle Chromium, and a datacenter IP gets blocked anyway. Connect to a Browser Use cloud browser over CDP instead. Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on [BrowserArena](https://www.browserarena.ai/stealth) (91%, Dec 7, 2026 run).
 
 ## Install
 
@@ -5096,7 +5104,7 @@ Source: https://docs.browser-use.com/cloud/tutorials/integrations/openai
 
 > Give an OpenAI tool-calling agent a stealth cloud browser over CDP. A small tool adapter, connect, act, stop.
 
-OpenAI runs the model loop, Playwright drives the page, and the page lives in a Browser Use cloud browser. Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers), #1 on [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites).
+OpenAI runs the model loop, Playwright drives the page, and the page lives in a Browser Use cloud browser. Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on [BrowserArena](https://www.browserarena.ai/stealth) (91%, Dec 7, 2026 run).
 
 ## Connect
 
@@ -6774,10 +6782,10 @@ Pay as you go. No subscription, no stealth tier.
 | Residential proxy traffic | **$5/GB** |
 | Proxy off or your own proxy | $0.20/GB. Bringing your own proxy requires [Enterprise](https://browser-use.com/enterprise#talk-to-sales). |
 | Stealth and CAPTCHA solving | Included |
-| Agent runs (V4) | Model tokens at the rates on [browser-use.com/pricing](https://browser-use.com/pricing) |
+| Agent runs (V4) | Model tokens, see [token prices](/cloud/agent/models#token-prices) |
 | Bring your own model key (BYOK) | Your provider bills tokens; we charge 0.2× that token cost for orchestration, plus browser and proxy at the rates above |
 
-Current rates for every model: [browser-use.com/pricing](https://browser-use.com/pricing).
+Rates for the main models: [token prices](/cloud/agent/models#token-prices).
 
 ## Credits
 
@@ -6983,7 +6991,7 @@ Each project needs its own BAA.
 
 - It covers every member and API key in the project from the moment you sign. Earlier data is not covered.
 - Only HIPAA-eligible models served through AWS Bedrock run.
-- Integrations, web search, skill generation, voice input and your own provider keys are turned off.
+- Integrations, web search, voice input and your own provider keys are turned off.
 - Keep session recording off and do not send health data through the Browser Use LLM gateway. [Recording storage](/cloud/recording-storage) does not change this rule.
 - To turn HIPAA off, contact [support@browser-use.com](mailto:support@browser-use.com).
 
@@ -7046,7 +7054,7 @@ Billing and account records stay. The **Active** badge confirms the policy, not 
 | Session sharing | Off |
 | Profiles, saved logins, extensions | Only with the profile exception |
 | Models that require data retention | Off |
-| Workspace and skill pages, new schedules, new integrations | Off |
+| Workspace pages, new schedules, new integrations | Off |
 
 ## Refused requests
 
@@ -7331,7 +7339,7 @@ Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and
 
 - **Account and billing data** stays in the US.
 - **AWS audit metadata** (CloudTrail: object paths, source IPs, identifiers, no file bodies) reaches the US. Keep personal data out of filenames.
-- **CAPTCHA images.** For hCaptcha, AWS WAF, Temu, GeeTest click, text and Arkose challenges, the solver sends a crop of the challenge, with no page URL or account ID, through OpenRouter to a provider outside the EU. Cloudflare, DataDome, PerimeterX, Akamai, reCAPTCHA grids and GeeTest slides are solved in Frankfurt. To keep every image in the EU, set `"solveCaptchas": false` on the browser, or turn the solver off over CDP on a run's browser ([how](/cloud/browser/captcha-handling#turn-the-solver-off)). `bu-ultrafast` and `bu-fast` ignore this setting.
+- **CAPTCHA images.** For hCaptcha, AWS WAF, Temu, GeeTest click, text and Arkose challenges, the solver sends a crop of the challenge, with no page URL or account ID, through OpenRouter to a provider outside the EU. Cloudflare, DataDome, PerimeterX, Akamai, reCAPTCHA grids and GeeTest slides are solved in Frankfurt. To keep every image in the EU, set `"solveCaptchas": false` on the browser or in a run's `browserSettings`, or turn the solver off over CDP ([how](/cloud/browser/captcha-handling#turn-the-solver-off)). `bu-ultrafast` and `bu-fast` ignore this setting.
 - **Your destinations.** Websites, your own client and any custom proxy or BYOK model provider follow their own locations. The dashboard runs on Vercel's global edge.
 
 ## Differences from the US region
@@ -7613,7 +7621,7 @@ Read the full response body before you retry or add credits.
 | `503 Could not verify API key right now` | Temporary. Retry; your key is fine. |
 
 ## Is it really stealth?
-Every cloud browser is stealth by default: #1 on the independent [BrowserArena](https://www.browserarena.ai/stealth) and [ComputeSDK](https://www.computesdk.com/benchmarks/browsers/protected-sites) stealth tests, [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
+Every cloud browser is stealth by default: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on the independent [BrowserArena](https://www.browserarena.ai/stealth) stealth test (91%, Dec 7, 2026 run). $0.06 per browser-hour billed per minute, $5/GB residential proxy, CAPTCHA solving included.
 What is inside: [Stealth and benchmarks](/cloud/browser/stealth).
 
 ## A site blocked me
@@ -8502,11 +8510,11 @@ Python 3.11 or newer.
 
 ```bash uv
 uv init --python 3.12 my-agent && cd my-agent
-uv add 'browser-use==1.0.6'
+uv add 'browser-use==1.0.12'
 ```
 ```bash pip
 python3 -m venv .venv && source .venv/bin/activate
-pip install 'browser-use==1.0.6'
+pip install 'browser-use==1.0.12'
 ```
 
 Pin the exact version with `==`, never `>=`: browser-use moves fast, and a new release can break your code. Upgrade on purpose by changing the pin.
@@ -8583,7 +8591,7 @@ asyncio.run(main())
 
 ## What it costs
 
-The library is free. The Browser Use model and cloud browsers bill to your Browser Use account; see [pricing](https://browser-use.com/pricing). Runs report model and judge costs, plus any web searches, in `result.cost_usd` when model pricing is known; otherwise it is `None`. Cloud browser and proxy charges are separate.
+The library is free (MIT). The Browser Use model and cloud browsers bill to your Browser Use account; see [pricing](https://browser-use.com/pricing). Runs report model and judge costs, plus any web searches, in `result.cost_usd` when model pricing is known; otherwise it is `None`. Cloud browser and proxy charges are separate.
 
 ## Next
 
@@ -8608,7 +8616,7 @@ Source: https://docs.browser-use.com/open-source/examples
 
 > Runnable browser-use 1.0 scripts: extraction to Pydantic, forms, logins with secrets, parallel agents, files, custom tools, cloud browsers and Playwright.
 
-Each script runs as is after the [Quickstart](/open-source/quickstart) (`uv add 'browser-use==1.0.6'` and `export BROWSER_USE_API_KEY=bu_...`). Save it as a file and run it with `uv run <file>.py`. They use the default model (`bu-4.0` from 1.0.6) and a Browser Use Cloud browser unless they say otherwise. Every one was run end to end against browser-use 1.0; the outputs shown are from those runs, on `bu-fast`, the default before 1.0.6.
+Each script runs as is after the [Quickstart](/open-source/quickstart) (`uv add 'browser-use==1.0.12'` and `export BROWSER_USE_API_KEY=bu_...`). Save it as a file and run it with `uv run <file>.py`. They use the default model (`bu-4.0` from 1.0.6) and a Browser Use Cloud browser unless they say otherwise. Every one was run end to end against browser-use 1.0; the outputs shown are from those runs, on `bu-fast`, the default before 1.0.6.
 
 ## Extract data into a Pydantic model
 
@@ -8862,7 +8870,7 @@ Paste this into your coding agent:
 ```text
 Help me build with the browser-use 1.0 Python library. Before writing code, read
 https://docs.browser-use.com/llms.txt and the linked .md pages for Agent, Browsers, Models and Output.
-Install it pinned to the exact version, `uv add 'browser-use==1.0.6'` (`==`, never `>=`: releases can break
+Install it pinned to the exact version, `uv add 'browser-use==1.0.12'` (`==`, never `>=`: releases can break
 things). Use `from browser_use import Agent, Browser`. Options removed in 1.0 raise an error that names the replacement
 when there is one: follow it, and do not use 0.x APIs (BrowserProfile, BrowserSession, controller actions, step hooks).
 When the integration runs, or fails, send one report with `browser-use feedback "..."`, good or bad. Line 1: kind:
@@ -10031,18 +10039,18 @@ The CLI runs Python, not agent tasks: there is no `browser-use run "<task>"`. To
 ## Install
 
 ```bash
-uv tool install 'browser-use==1.0.9'
+uv tool install 'browser-use==1.0.12'
 browser-use --help
 ```
 
-For one-off runs without installing, use `uvx --from 'browser-use==1.0.9' browser-use`. Pin the exact version with `==`, never `>=`: browser-use moves fast, and a new release can break your setup.
+For one-off runs without installing, use `uvx --from 'browser-use==1.0.12' browser-use`. Pin the exact version with `==`, never `>=`: browser-use moves fast, and a new release can break your setup.
 
 ## Set up your coding agent
 
 Paste this into Claude Code, Codex or another coding agent:
 
 ```text
-Install browser-use with `uv tool install 'browser-use==1.0.9'`, run `browser-use skill install` to register the skill, and connect it to my browser. If setup or connection fails, run `browser-use --doctor` and follow its output and the error message.
+Install browser-use with `uv tool install 'browser-use==1.0.12'`, run `browser-use skill install` to register the skill, and connect it to my browser. If setup or connection fails, run `browser-use --doctor` and follow its output and the error message.
 ```
 
 `browser-use skill install` writes the skill to `~/.agents` and to each supported agent you have installed: `claude`, `codex`, `copilot`, `cursor`, `gemini`, `openclaw`, `opencode`. Use `--target NAME` for one, or `--path DIR` for a custom location. `browser-use skill show` prints it. Installation overwrites the selected `SKILL.md` files. `--install-cli` also installs this exact version as a uv tool; without it, installing the skill does not replace your CLI. More skills: [Agent skills](/open-source/skills).
@@ -10149,13 +10157,13 @@ No local install? The [hosted MCP server](/cloud/guides/mcp-server) runs Browser
 Claude Code:
 
 ```bash
-claude mcp add browser-use -- uvx --from browser-use==1.0.9 browser-use --cli-mcp
+claude mcp add browser-use -- uvx --from browser-use==1.0.12 browser-use --cli-mcp
 ```
 
 Codex:
 
 ```bash
-codex mcp add browser-use -- uvx --from browser-use==1.0.9 browser-use --cli-mcp
+codex mcp add browser-use -- uvx --from browser-use==1.0.12 browser-use --cli-mcp
 ```
 
 Any other MCP client: add this to its config (Claude Desktop, Cursor, ...):
@@ -10165,13 +10173,13 @@ Any other MCP client: add this to its config (Claude Desktop, Cursor, ...):
   "mcpServers": {
     "browser-use": {
       "command": "uvx",
-      "args": ["--from", "browser-use==1.0.9", "browser-use", "--cli-mcp"]
+      "args": ["--from", "browser-use==1.0.12", "browser-use", "--cli-mcp"]
     }
   }
 }
 ```
 
-For cloud browsers, sign in with the `browser_login` tool, or add `"env": {"BROWSER_USE_API_KEY": "bu_..."}` next to `"args"`. A client launched from a desktop app may not inherit your shell's exports; set the key in its config if needed. The stored key from `browser-use login` works too. Keep the exact `==1.0.9` pin: browser-use moves fast, and a new release can break your setup.
+For cloud browsers, sign in with the `browser_login` tool, or add `"env": {"BROWSER_USE_API_KEY": "bu_..."}` next to `"args"`. A client launched from a desktop app may not inherit your shell's exports; set the key in its config if needed. The stored key from `browser-use login` works too. Keep the exact `==1.0.12` pin: browser-use moves fast, and a new release can break your setup.
 
 ## Tools
 
@@ -10187,7 +10195,7 @@ These are the same helpers as the [CLI](/open-source/browser-use-cli). The clien
 ## Local or cloud
 
 - **Local:** `browser_exec` drives the Chrome you have open, with your logins. When Chrome cannot be used (no display, remote debugging off or no usable browser), the server starts its own temporary Chromium, headless without a display. It can install Playwright's Chromium on a headless machine if none is available. The first attached call names the local browser in a separate text block.
-- **Turning on your Chrome later (from 1.0.9):** if you enable remote debugging in Chrome (`chrome://inspect/#remote-debugging`, tick "Allow remote debugging for this browser instance") while the server runs its temporary Chromium, the next call switches to your Chrome when the temporary Chromium has only blank or browser-internal tabs (such as `chrome://` pages or DevTools). With other pages open, the result says so once; call `use_my_chrome()` in `browser_exec` to switch. That closes the temporary Chromium and the pages open in it. No server restart is needed. On 1.0.8 and earlier, restart the server instead. `--mcp` keeps its own Chromium.
+- **Turning on your Chrome later (from 1.0.9):** if you enable remote debugging in Chrome (`chrome://inspect/#remote-debugging`, tick "Allow remote debugging for this browser instance") while the server runs its temporary Chromium, the next call switches to your Chrome when the temporary Chromium has only blank or browser-internal tabs (such as `chrome://` pages or DevTools). With other pages open, the result says so once; call `use_my_chrome()` in `browser_exec` to switch. That closes the temporary Chromium and the pages open in it. No server restart is needed. On 1.0.8 and earlier, restart the server instead. `--mcp` keeps its own Chromium on a machine with a 0.x setup, see the end of this page.
 - **Cloud:** call `start_remote_daemon()` in `browser_exec` (after `browser_login` if you are not signed in). Every later call drives that cloud browser. It lives 30 minutes unless you pass `timeout=<minutes>` (up to 240), and the server stops it when it exits.
 
 If the browser can't attach, the tool returns one error line with the reason and the cloud browser alternative.
@@ -10198,7 +10206,9 @@ The live view and CDP URLs grant control of the browser, so the server neither o
 
 ## Migrating from 0.x --mcp
 
-The 0.x `browser-use --mcp` server ran the removed engine. `--mcp` now prints a deprecation notice and serves the same four tools on its own temporary Chromium. Old tool names (`browser_navigate`, `browser_click`, `retry_with_browser_use_agent`, ...) return an error that points to `browser_exec`. It keeps the domain restrictions from the 0.x default browser profile and `BROWSER_USE_ALLOWED_DOMAINS`; with either set, starting a cloud browser is disabled. A configured local proxy fails instead of being ignored. Switch clients to `--cli-mcp`.
+The 0.x `browser-use --mcp` server ran the removed engine. From 1.0.11, `--mcp` is the same server as `--cli-mcp` and drives your open Chrome. Old tool names (`browser_navigate`, `browser_click`, `retry_with_browser_use_agent`, ...) return an error that points to `browser_exec`.
+
+On a machine with a 0.x setup, `--mcp` prints a notice and runs its own temporary Chromium instead. A 0.x setup is a 0.x config file (`~/.config/browseruse/config.json` by default), or one of `BROWSER_USE_ALLOWED_DOMAINS`, `BROWSER_USE_PROXY_URL`, `BROWSER_USE_NO_PROXY`, `BROWSER_USE_PROXY_USERNAME` and `BROWSER_USE_PROXY_PASSWORD`. There it keeps the domain restrictions from the 0.x default browser profile and `BROWSER_USE_ALLOWED_DOMAINS`; with either set, starting a cloud browser is disabled. A configured local proxy fails instead of being ignored. Before 1.0.11, `--mcp` always did this. Switch clients to `--cli-mcp`.
 
 ---
 
@@ -10232,7 +10242,7 @@ Direct browser control for your coding agent. The agent pipes Python to the `bro
 This skill comes with the CLI:
 
 ```bash
-uv tool install 'browser-use==1.0.9'
+uv tool install 'browser-use==1.0.12'
 browser-use skill install  # Claude Code, Codex, Copilot, Cursor, Gemini, OpenClaw, OpenCode
 ```
 
@@ -10344,7 +10354,7 @@ The coding agent writes the browser code itself, against your Chrome or a cloud 
 The CLI with its skill is the most direct:
 
 ```bash
-uv tool install 'browser-use==1.0.9'
+uv tool install 'browser-use==1.0.12'
 browser-use skill install
 ```
 
@@ -10353,7 +10363,7 @@ browser-use skill install
 Or add the MCP server:
 
 ```bash
-claude mcp add browser-use -- uvx --from browser-use==1.0.9 browser-use --cli-mcp
+claude mcp add browser-use -- uvx --from browser-use==1.0.12 browser-use --cli-mcp
 ```
 
 ### Claude Desktop and Cursor
@@ -10365,7 +10375,7 @@ Add the MCP server to `claude_desktop_config.json` (Claude Desktop: Settings > D
   "mcpServers": {
     "browser-use": {
       "command": "uvx",
-      "args": ["--from", "browser-use==1.0.9", "browser-use", "--cli-mcp"]
+      "args": ["--from", "browser-use==1.0.12", "browser-use", "--cli-mcp"]
     }
   }
 }
@@ -10376,7 +10386,7 @@ Add the MCP server to `claude_desktop_config.json` (Claude Desktop: Settings > D
 `browser-use skill install` covers Codex too. Or add the MCP server:
 
 ```bash
-codex mcp add browser-use -- uvx --from browser-use==1.0.9 browser-use --cli-mcp
+codex mcp add browser-use -- uvx --from browser-use==1.0.12 browser-use --cli-mcp
 ```
 
 That writes this to `~/.codex/config.toml`, which you can also add by hand:
@@ -10384,7 +10394,7 @@ That writes this to `~/.codex/config.toml`, which you can also add by hand:
 ```toml
 [mcp_servers.browser-use]
 command = "uvx"
-args = ["--from", "browser-use==1.0.9", "browser-use", "--cli-mcp"]
+args = ["--from", "browser-use==1.0.12", "browser-use", "--cli-mcp"]
 ```
 
 The server gives the client four tools: `browser_exec`, `browser_screenshot`, `browser_login` and `browser_feedback`. Local or cloud browser, and what the tools do: [MCP server](/open-source/mcp).
@@ -11208,20 +11218,20 @@ Every 0.x module 1.0 does not have, and every 0.x name a kept module lost, raise
 
 The CLI still runs piped Python, and `browser-use skill install` and `browser-use --cli-mcp` work as before. New: `browser-use login` / `logout` and a `browser_login` MCP tool. `browser-use run`, `init` and the 0.x subcommands (`open`, `state`, `click`, ...) print what replaced them.
 
-The 0.x `browser-use --mcp` server ran the removed engine. `--mcp` now prints a deprecation notice and serves the `--cli-mcp` tools (`browser_exec`, `browser_screenshot`, `browser_login`, `browser_feedback`) on its own temporary Chromium. The old tool names (`browser_navigate`, `browser_click`, `browser_type`, `browser_get_state`, `browser_extract_content`, `browser_get_html`, `browser_scroll`, `browser_go_back`, `browser_list_tabs`, `browser_switch_tab`, `browser_close_tab`, `retry_with_browser_use_agent`, `browser_list_sessions`, `browser_close_session`, `browser_close_all`) return an error that points to `browser_exec`. Switch clients to `--cli-mcp`:
+The 0.x `browser-use --mcp` server ran the removed engine. From 1.0.11, `--mcp` is the same server as `--cli-mcp` (`browser_exec`, `browser_screenshot`, `browser_login`, `browser_feedback`) and drives your open Chrome. On a machine with a [0.x setup](/open-source/mcp), and always before 1.0.11, it runs its own temporary Chromium. The old tool names (`browser_navigate`, `browser_click`, `browser_type`, `browser_get_state`, `browser_extract_content`, `browser_get_html`, `browser_scroll`, `browser_go_back`, `browser_list_tabs`, `browser_switch_tab`, `browser_close_tab`, `retry_with_browser_use_agent`, `browser_list_sessions`, `browser_close_session`, `browser_close_all`) return an error that points to `browser_exec`. Switch clients to `--cli-mcp`:
 
 ```json
 {
   "mcpServers": {
     "browser-use": {
       "command": "uvx",
-      "args": ["--from", "browser-use==1.0.9", "browser-use", "--cli-mcp"]
+      "args": ["--from", "browser-use==1.0.12", "browser-use", "--cli-mcp"]
     }
   }
 }
 ```
 
-`--cli-mcp` uses its own temporary Chromium when your Chrome cannot be used. The CLI does too. From 1.0.9, both switch to your Chrome once you turn on its remote debugging (`use_my_chrome()` when the temporary Chromium has pages open other than blank or browser-internal tabs). On 1.0.8 and earlier, use `browser-use --reload` in the CLI or restart the `--cli-mcp` server. `--mcp` preserves the 0.x default profile's domain restrictions and `BROWSER_USE_ALLOWED_DOMAINS`; starting a cloud browser is disabled under these restrictions, and a configured local proxy raises.
+`--cli-mcp` uses its own temporary Chromium when your Chrome cannot be used. The CLI does too. From 1.0.9, both switch to your Chrome once you turn on its remote debugging (`use_my_chrome()` when the temporary Chromium has pages open other than blank or browser-internal tabs). On 1.0.8 and earlier, use `browser-use --reload` in the CLI or restart the `--cli-mcp` server. On a 0.x setup, `--mcp` preserves the 0.x default profile's domain restrictions and `BROWSER_USE_ALLOWED_DOMAINS`; starting a cloud browser is disabled under these restrictions, and a configured local proxy raises.
 
 The command aliases `bu` and `browser` were removed; use `browser-use` or `browseruse`. The `[cli]`, `[mcp]`, `[anthropic]`, `[google]` and `[all]` extras still resolve; their dependencies are now included. Other 0.x extras were removed.
 
