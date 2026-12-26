@@ -208,7 +208,7 @@ class Context:
     def __exit__(self, *error): return False
 class BrowserUse(Context):
     browsers = types.SimpleNamespace(
-        create=call("create", types.SimpleNamespace(id="b1", cdp_url=URL)),
+        create=lambda *, timeout: (step("create"), types.SimpleNamespace(id="b1", cdp_url=URL))[1],
         stop=lambda id: (step(f"stop {id}"), types.SimpleNamespace(status=types.SimpleNamespace(value="stopped")))[1])
 page = types.SimpleNamespace(goto=call("goto"), title=call("title", "Example Domain"))
 browser = types.SimpleNamespace(contexts=[types.SimpleNamespace(new_page=call("newPage", page))])
@@ -222,9 +222,9 @@ const step = async (name, result) => {
   return result;
 };
 const page = {goto: () => step("goto"), title: () => step("title", "Example Domain")};
-export default {connect: () => step("connect", {newPage: () => step("newPage", page), disconnect: async () => {}})};
+export default {connect: ({browserWSEndpoint}) => browserWSEndpoint !== url ? Promise.reject(Error("wrong connect option")) : step("connect", {newPage: () => step("newPage", page), disconnect: async () => {}})};
 export class BrowserUse {
-  browsers = {create: () => step("create", {id: "b1", cdpUrl: url}), stop: (id) => step(`stop ${id}`, {status: "stopped"})};
+  browsers = {create: ({timeout}) => step(timeout ? "create" : "create without timeout", {id: "b1", cdpUrl: url}), stop: (id) => step(`stop ${id}`, {status: "stopped"})};
 }
 """
 with tempfile.TemporaryDirectory() as folder:
@@ -237,7 +237,7 @@ with tempfile.TemporaryDirectory() as folder:
             run = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=30, env={**os.environ, "AT": at})
             case = (command, at, run)
             assert (run.returncode != 0) == bool(at) and "SECRET" not in run.stdout + run.stderr, case
-            assert run.stdout.count("step stop b1") == (at != "create"), case
+            assert run.stdout.count("step create\n") == 1 and run.stdout.count("step stop b1") == (at != "create"), case
             assert run.stdout.endswith("stopped\n") == (at != "create") and ("Example Domain" in run.stdout) == (not at), case
 # The curl recipe must not create without jq, must reuse its key on a retry and must keep the ID until the API confirms the stop of that browser.
 # It must not print an API response: these can hold the CDP and live URLs.
