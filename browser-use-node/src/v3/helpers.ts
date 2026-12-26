@@ -108,9 +108,11 @@ export class SessionRun<T = string> implements PromiseLike<SessionResult<T>> {
   async *[Symbol.asyncIterator](): AsyncGenerator<MessageResponse> {
     const sessionId = await this._ensureSessionId();
     let cursor: string | undefined = this._options?._startCursor;
+    let readAhead = false;
     const deadline = Date.now() + this._timeout;
 
     while (Date.now() < deadline) {
+      const previous = cursor;
       const resp = await this._sessions.messages(sessionId, { after: cursor, limit: 100 });
       for (const msg of resp.messages) {
         yield msg;
@@ -135,6 +137,12 @@ export class SessionRun<T = string> implements PromiseLike<SessionResult<T>> {
 
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
+      // Read at most one extra page per interval when a backlog advances.
+      if (resp.hasMore && cursor !== previous && !readAhead) {
+        readAhead = true;
+        continue;
+      }
+      readAhead = false;
       await new Promise((r) => setTimeout(r, Math.min(this._interval, remaining)));
     }
 
