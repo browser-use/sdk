@@ -247,8 +247,9 @@ class Runs:
         Waiting for ``browser.ready`` also returns ``browser.reattached``, which a
         reused browser emits instead. Event reads share the project's general
         request budget. Set ``interval`` in seconds to tune latency and traffic
-        across concurrent waits.
+        across concurrent waits. Each poll reads up to two queued pages.
         """
+        followed = False
         accepted = _EVENT_ALIASES.get(event_type, {event_type})
         deadline = time.monotonic() + timeout
         while True:
@@ -266,12 +267,21 @@ class Runs:
                 raise RuntimeError(
                     f"Run {run_id} emitted {terminal.type} before {event_type}"
                 )
+            more = (
+                page.has_more
+                and bool(page.events)
+                and page.next_after is not None
+                and (after is None or page.next_after > after)
+            )
             after = page.next_after if page.next_after is not None else after
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError(
                     f"Run {run_id} did not emit {event_type} within {timeout}s"
                 )
+            followed = not followed and bool(more)
+            if followed:
+                continue
             time.sleep(min(interval, remaining))
 
     def cancel(self, run_id: str | UUID) -> RunSummary:
@@ -452,8 +462,9 @@ class AsyncRuns:
         Waiting for ``browser.ready`` also returns ``browser.reattached``, which a
         reused browser emits instead. Event reads share the project's general
         request budget. Set ``interval`` in seconds to tune latency and traffic
-        across concurrent waits.
+        across concurrent waits. Each poll reads up to two queued pages.
         """
+        followed = False
         accepted = _EVENT_ALIASES.get(event_type, {event_type})
         deadline = time.monotonic() + timeout
         while True:
@@ -471,12 +482,21 @@ class AsyncRuns:
                 raise RuntimeError(
                     f"Run {run_id} emitted {terminal.type} before {event_type}"
                 )
+            more = (
+                page.has_more
+                and bool(page.events)
+                and page.next_after is not None
+                and (after is None or page.next_after > after)
+            )
             after = page.next_after if page.next_after is not None else after
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError(
                     f"Run {run_id} did not emit {event_type} within {timeout}s"
                 )
+            followed = not followed and bool(more)
+            if followed:
+                continue
             await asyncio.sleep(min(interval, remaining))
 
     async def cancel(self, run_id: str | UUID) -> RunSummary:

@@ -91,7 +91,7 @@ export class Runs {
   }
 
   /**
-   * Poll immediately, then every 3 seconds until the requested event appears (5-minute timeout).
+   * Poll every 3 seconds (5-minute timeout), reading up to two queued pages per poll.
    * Waiting for `browser.ready` also returns `browser.reattached`, which a reused browser emits instead.
    * Event reads share the project's general request budget; tune interval across concurrent waits.
    */
@@ -104,6 +104,7 @@ export class Runs {
     const interval = options?.interval ?? 3_000;
     const deadline = Date.now() + timeout;
     let after = options?.after ?? null;
+    let followed = false;
     const accepted = new Set(EVENT_ALIASES.get(type) ?? [type]);
 
     for (;;) {
@@ -114,9 +115,13 @@ export class Runs {
       if (terminal) {
         throw new Error(`Run ${runId} emitted ${terminal.type} before ${type}`);
       }
+      const more = page.hasMore && page.events.length > 0 && page.nextAfter != null &&
+        (after == null || page.nextAfter > after);
       after = page.nextAfter ?? after;
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error(`Run ${runId} did not emit ${type} within ${timeout}ms`);
+      followed = !followed && !!more;
+      if (followed) continue;
       await new Promise((resolve) => setTimeout(resolve, Math.min(interval, remaining)));
     }
   }
