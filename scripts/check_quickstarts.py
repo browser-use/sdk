@@ -1,8 +1,11 @@
 """Exercise the standalone Markdown recipes without Cloud credentials or network access. Needs Node 22.13+, bash and jq."""
 
+import os
 import re
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from build_llms_full import DOCS, inline_snippets
@@ -101,6 +104,43 @@ confirm = {
 for source, count in ((intro, 5), (human, 4), (browser, 3)):
     scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and "base.extend" not in block]
     assert len(scripts) == count and all(re.search(confirm["js" if "const session" in block else "python"], block) for block in scripts), "confirm the stop"
+# Ctrl-C and SIGTERM at any step must stop the one browser once and exit 1, also when the create answers after the signal.
+node_stub = """
+const step = async (name) => {
+  console.error(`step ${name}`);
+  if (!process.env.AT.split(" ").includes(name)) return;
+  process.kill(process.pid, process.env.SIGNAL);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  if (name === "connect" || name === "goto") await new Promise(() => {});
+};
+const page = {goto: () => step("goto"), title: async () => "Example Domain"};
+const newPage = async () => page;
+const connect = async () => {
+  await step("connect");
+  return {newPage, contexts: () => [{newPage}], close: async () => {}, disconnect: async () => {}};
+};
+export const chromium = {connectOverCDP: connect};
+export default {connect};
+export class BrowserUse {
+  browsers = {
+    create: async () => (await step("create"), {id: "b1", cdpUrl: "ws://SECRET-cdp"}),
+    stop: async (id) => (await step("stop"), {status: id === "b1" ? "stopped" : "active"}),
+  };
+}
+"""
+(node_script,) = [code for code in re.findall(r"^```js\n(.*?)\n```$", browser, re.M | re.S) if "checkTitle" in code]
+with tempfile.TemporaryDirectory() as folder:
+    Path(folder, "stub.mjs").write_text(node_stub)
+    main = Path(folder, "main.mjs")
+    main.write_text(re.sub(r'"(browser-use-sdk/v4|playwright-core|puppeteer-core)"', '"./stub.mjs"', node_script))
+    for args in ([], ["puppeteer"]):
+        for at in ("", "create", "connect", "goto", "stop", "create stop"):
+            for signal in ("SIGINT", "SIGTERM") if at else ("",):
+                run = subprocess.run(["node", main, *args], capture_output=True, text=True, timeout=30, env={**os.environ, "AT": at, "SIGNAL": signal})
+                case = (args, at, signal, run)
+                assert run.returncode == (1 if at else 0) and "SECRET" not in run.stdout + run.stderr, case
+                assert run.stderr.count("step create\n") == run.stderr.count("step stop\n") == 1, case
+                assert run.stdout == ("Example Domain\n" if at in ("", "stop") else ""), case
 # The curl recipe must not create without jq, must reuse its key on a retry and must keep the ID until the API confirms the stop of that browser.
 # It must not print an API response: these can hold the CDP and live URLs.
 curl_page = (DOCS / "cloud/browser/quickstart.mdx").read_text()
