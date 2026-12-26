@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import UUID
@@ -841,6 +842,7 @@ def test_extensions_create_resends_multipart_file_after_429(
     zip_path.write_bytes(zip_bytes)
     file = {"path": zip_path, "bytes": zip_bytes, "file": io.BytesIO(zip_bytes)}[kind]
     monkeypatch.setattr(http_module, "_BACKOFF_BASE", 0)
+    monkeypatch.setattr(http_module, "random", SimpleNamespace(random=lambda: 0.0))
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
