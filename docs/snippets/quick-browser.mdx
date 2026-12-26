@@ -1,0 +1,57 @@
+Create a browser, connect over CDP, stop it in `finally`. Set `BROWSER_USE_API_KEY` to a [full-access key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), or use the one that is already configured. Use the script for your language.
+
+### Python and Playwright
+
+`pip install browser-use-sdk==3.15.0 playwright==1.66.0` (Python 3.10+). No browser download.
+
+```python
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse() as client:
+    session = client.browsers.create(timeout=5)  # minutes, then it stops itself
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.connect_over_cdp(session.cdp_url)
+            except Exception:  # the original error can print the private CDP URL
+                raise SystemExit("CDP connection failed") from None
+            page = browser.contexts[0].new_page()
+            page.goto("https://example.com")
+            print(page.title())
+    finally:
+        print(client.browsers.stop(session.id).status.value)  # stopped
+```
+
+### TypeScript and Puppeteer
+
+`npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15`, then `npx tsx index.ts` (Node 22.12+).
+
+```ts
+import { BrowserUse } from "browser-use-sdk/v4";
+import puppeteer from "puppeteer-core";
+
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 5 }); // minutes, then it stops itself
+  try {
+    const url = session.cdpUrl!;
+    const target = url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url };
+    const browser = await puppeteer.connect(target).catch(() => {
+      throw new Error("CDP connection failed"); // the original error can print the private CDP URL
+    });
+    const page = await browser.newPage();
+    await page.goto("https://example.com");
+    console.log(await page.title());
+    await browser.disconnect();
+  } finally {
+    console.log((await client.browsers.stop(session.id)).status); // stopped
+  }
+}
+
+main();
+```
+
+With Playwright in TypeScript, use `chromium.connectOverCDP(session.cdpUrl!)` from `playwright-core@1.66.0` and `browser.close()`. The rest is the same.
+
+Closing CDP does not stop a browser that you created. Check that the last line is `stopped`: the exit code does not tell you. If it is not, stop the browser in the [dashboard](https://cloud.browser-use.com).
