@@ -130,12 +130,15 @@ def source(audit):
         if not file.is_file() or "snippets" in file.relative_to(DOCS).parts:
             continue
         path = "/" + file.relative_to(DOCS).as_posix()
-        if file.suffix not in {".mdx", ".md"} or file.name in {"README.md", "skill.md"}:
+        if file.suffix not in {".mdx", ".md"} or file.name == "README.md":
             known.add(path)
             continue
         path = path.removesuffix(file.suffix)
         known.update((path, path + ".md"))
         meta, body = frontmatter(file.read_text())
+        if path == "/skill":  # The docs skill, served at /skill.md. It is not a page, but its links must work.
+            links.update((path, match) for match in re.findall(r"https://docs\.browser-use\.com[^\s)`]*", body))
+            continue
         if meta.get("noindex") == "true" or meta.get("hidden") == "true":
             audit.check(path not in public, f"Excluded page in index {path}")
             if meta.get("noindex") == "true":

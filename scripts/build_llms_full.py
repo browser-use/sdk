@@ -278,7 +278,8 @@ def build_index() -> str:
         "Test with GET /browsers (browsers:list, free, starts nothing). "
         "200 valid, 401 check key/region/expiry/revocation, 403 check permission or IP policy.",
         "",
-        *config["markdown"]["instructions"][1:],
+        # The first instruction sends a reader of any page to this index.
+        *[line for line in config["markdown"]["instructions"] if "/llms.txt" not in line],
         "",
         "Tools for coding agents: docs MCP server https://docs.browser-use.com/mcp. "
         "Docs skill: `npx skills add https://docs.browser-use.com`. "

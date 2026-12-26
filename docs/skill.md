@@ -32,5 +32,5 @@ API: `https://api.browser-use.com/api/v4`, header `X-Browser-Use-API-Key: $BROWS
 - Check `result.is_done() and result.is_successful() is not False`, then verify `result.final_result()`.
 - Keep passwords out of the task text. Use `sensitive_data` in the library or [secrets](https://docs.browser-use.com/cloud/guides/secrets.md) on a run.
 - Set `maxCostUsd` on a run. It caps the session's model and search charges. New API sessions default to $25.
-- `402` means no credit or a spend cap. `429` means a [browser or request limit](https://docs.browser-use.com/cloud/guides/concurrency.md). `409` means the session already has an active run. `403` names the missing permission.
+- `402` means no credit or a spend cap. `429` means a [browser or request limit](https://docs.browser-use.com/cloud/guides/concurrency.md). `409` on `POST /runs` means the session already has an active run. `403` often names a missing permission. Read `detail`.
 - After the integration runs or fails, send one [feedback report](https://docs.browser-use.com/cloud/guides/feedback.md). No key needed. No user data or secrets.
