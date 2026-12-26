@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from urllib.request import urlopen
 
+from build_llms_full import SITE, operations
+
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = {2: ' Legacy, use v4 for new work.', 3: ' Legacy, use v4 for new work.', 4: ''}
 
@@ -25,6 +27,31 @@ def public_info(spec, version):
     }
     # Keep info and externalDocs at the top, where readers and tools look first.
     return {'openapi': spec.pop('openapi'), 'info': spec.pop('info'), 'externalDocs': spec.pop('externalDocs'), **spec}
+
+
+def operation_list(spec):
+    return [op for path in spec['paths'].values() for op in path.values() if isinstance(op, dict) and 'summary' in op]
+
+
+def mark_legacy(specs):
+    """Open each v2 and v3 page with the word legacy and where to go in v4."""
+    current = {route.removesuffix('.md') for _, route in operations(specs[4], 'v4')}
+    guides = {2: '/cloud/legacy/migrate-v2-to-v4', 3: '/cloud/api-v4-overview'}
+    for version, guide in guides.items():
+        for op, (summary, route) in zip(operation_list(specs[version]), operations(specs[version], 'v4'), strict=True):
+            call = route.removesuffix('.md')
+            start = f'**Legacy V{version} API.** For new code, use [V4]({SITE}{guide}).'
+            # A session or task call with the same name does something else in v4, so those link the guide.
+            if call in current and call.split('/')[1] in ('browsers', 'profiles', 'workspaces'):
+                start = f'**Legacy V{version} API.** For new code, use [{summary} in V4]({SITE}/cloud/api-{call}).'
+                if call == 'v4/workspaces/delete-workspace':
+                    start += ' It archives the workspace and keeps the files, so delete the files first.'
+            elif call.split('/')[1] in ('billing', 'x402'):
+                start = f'**Legacy V{version} API.** V4 has no call for this yet, so you can still use this one. For all other new code, use [V4]({SITE}{guide}).'
+            text = op.get('description', '')
+            if text.startswith('**Legacy V'):
+                text = text.partition('\n\n')[2]
+            op['description'] = f'{start}\n\n{text}'.rstrip()
 
 
 def merge(spec, overlay):
@@ -56,6 +83,7 @@ def refresh(local=False):
     if gone := [name for name, schema in overlay['components']['schemas'].items() if 'type' not in schema and name not in specs[4]['components']['schemas']]:
         raise ValueError(f'The overlay extends schemas that production no longer has: {gone}')
     merge(specs[4], overlay)
+    mark_legacy(specs)
     # Fetch and parse every version successfully before replacing any local file.
     for version, spec in specs.items():
         for directory, indent in [('docs/openapi', 2), ('docs/cloud/openapi', 4)]:

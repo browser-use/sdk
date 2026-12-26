@@ -23,7 +23,7 @@
           "Sessions"
         ],
         "summary": "Create Session",
-        "description": "Create a session and/or dispatch a task.\n\n- Without session_id, without task: creates a new idle session (e.g. for file uploads).\n- Without session_id, with task: creates a new session and dispatches the task.\n- With session_id, with task: dispatches the task to an existing idle session.\n- With session_id, without task: 422 \u2014 task is required when targeting an existing session.\n\nIf keep_alive is false (default), the session auto-stops when the task finishes.\nIf keep_alive is true, the session stays idle after the task, ready for follow-ups.",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nCreate a session and/or dispatch a task.\n\n- Without session_id, without task: creates a new idle session (e.g. for file uploads).\n- Without session_id, with task: creates a new session and dispatches the task.\n- With session_id, with task: dispatches the task to an existing idle session.\n- With session_id, without task: 422 \u2014 task is required when targeting an existing session.\n\nIf keep_alive is false (default), the session auto-stops when the task finishes.\nIf keep_alive is true, the session stays idle after the task, ready for follow-ups.",
         "operationId": "create_session_sessions_post",
         "security": [
           {
@@ -68,7 +68,7 @@
           "Sessions"
         ],
         "summary": "List Sessions",
-        "description": "List sessions for the authenticated project.\n\nList responses intentionally omit per-session presigned URLs\n(`screenshot_url`, `recording_urls`). Each presign is a synchronous boto3\nSigV4 signing call that holds the GIL and blocks the event loop. With\npage_size up to 100 this CPU-pegs the worker and starves the DB pool,\ncascading into pool exhaustion across the fleet. Clients should fetch\nthese URLs on demand via `GET /api/v3/sessions/{id}`, which signs exactly\none screenshot URL plus any recording URLs for a single session.",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nList sessions for the authenticated project.\n\nList responses intentionally omit per-session presigned URLs\n(`screenshot_url`, `recording_urls`). Each presign is a synchronous boto3\nSigV4 signing call that holds the GIL and blocks the event loop. With\npage_size up to 100 this CPU-pegs the worker and starves the DB pool,\ncascading into pool exhaustion across the fleet. Clients should fetch\nthese URLs on demand via `GET /api/v3/sessions/{id}`, which signs exactly\none screenshot URL plus any recording URLs for a single session.",
         "operationId": "list_sessions_sessions_get",
         "security": [
           {
@@ -134,7 +134,7 @@
           "Sessions"
         ],
         "summary": "Get Session",
-        "description": "Get session details. Use this to poll for task completion and output.",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nGet session details. Use this to poll for task completion and output.",
         "operationId": "get_session_sessions__session_id__get",
         "security": [
           {
@@ -181,7 +181,7 @@
           "Sessions"
         ],
         "summary": "Delete Session",
-        "description": "Soft-delete a session. Stops the sandbox first if still running.",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nSoft-delete a session. Stops the sandbox first if still running.",
         "operationId": "delete_session_sessions__session_id__delete",
         "security": [
           {
@@ -223,7 +223,7 @@
           "Sessions"
         ],
         "summary": "Stop Session",
-        "description": "Stop a session or the running task.\n\n- strategy=session (default): destroy sandbox entirely, session \u2192 stopped.\n- strategy=task: stop the running query, session stays alive (\u2192 idle).",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nStop a session or the running task.\n\n- strategy=session (default): destroy sandbox entirely, session \u2192 stopped.\n- strategy=task: stop the running query, session stays alive (\u2192 idle).",
         "operationId": "stop_session_sessions__session_id__stop_post",
         "security": [
           {
@@ -289,7 +289,7 @@
           "Sessions"
         ],
         "summary": "List Session Messages",
-        "description": "Return messages for a session with cursor-based pagination (chronological order).",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nReturn messages for a session with cursor-based pagination (chronological order).",
         "operationId": "list_session_messages_sessions__session_id__messages_get",
         "security": [
           {
@@ -390,7 +390,7 @@
           "Browsers"
         ],
         "summary": "List Browser Sessions",
-        "description": "Get paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
+        "description": "**Legacy V3 API.** For new code, use [List Browser Sessions in V4](https://docs.browser-use.com/cloud/api-v4/browsers/list-browser-sessions).\n\nGet paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
         "operationId": "list_browser_sessions_browsers_get",
         "security": [
           {
@@ -504,7 +504,7 @@
           "Browsers"
         ],
         "summary": "Create Browser Session",
-        "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
+        "description": "**Legacy V3 API.** For new code, use [Create Browser Session in V4](https://docs.browser-use.com/cloud/api-v4/browsers/create-browser-session).\n\nCreate a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
         "operationId": "create_browser_session_browsers_post",
         "security": [
           {
@@ -591,7 +591,7 @@
           "Browsers"
         ],
         "summary": "Get Browser Session",
-        "description": "Get detailed browser session information including status and URLs.",
+        "description": "**Legacy V3 API.** For new code, use [Get Browser Session in V4](https://docs.browser-use.com/cloud/api-v4/browsers/get-browser-session).\n\nGet detailed browser session information including status and URLs.",
         "operationId": "get_browser_session_browsers__session_id__get",
         "security": [
           {
@@ -648,7 +648,7 @@
           "Browsers"
         ],
         "summary": "Update Browser Session",
-        "description": "Stop a browser session.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
+        "description": "**Legacy V3 API.** For new code, use [Update Browser Session in V4](https://docs.browser-use.com/cloud/api-v4/browsers/update-browser-session).\n\nStop a browser session.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
         "operationId": "update_browser_session_browsers__session_id__patch",
         "security": [
           {
@@ -717,7 +717,7 @@
           "Browsers"
         ],
         "summary": "List Browser Session Downloads",
-        "description": "List files the browser downloaded to S3 during the session.\n\nPass ``includeUrls=true`` to receive presigned download URLs (15 min expiry) inline.\nFiles are stored at ``downloads/projects/{project_id}/sessions/{session_id}/`` in\nthe private bucket.",
+        "description": "**Legacy V3 API.** For new code, use [List Browser Session Downloads in V4](https://docs.browser-use.com/cloud/api-v4/browsers/list-browser-session-downloads).\n\nList files the browser downloaded to S3 during the session.\n\nPass ``includeUrls=true`` to receive presigned download URLs (15 min expiry) inline.\nFiles are stored at ``downloads/projects/{project_id}/sessions/{session_id}/`` in\nthe private bucket.",
         "operationId": "list_browser_session_downloads_browsers__session_id__downloads_get",
         "security": [
           {
@@ -814,7 +814,7 @@
           "Browsers"
         ],
         "summary": "Get Browser Proxy",
-        "description": "Return the current proxy of a running standalone browser: `mode`, `country` and `exitIp`.",
+        "description": "**Legacy V3 API.** For new code, use [Get Browser Proxy in V4](https://docs.browser-use.com/cloud/api-v4/browsers/get-browser-proxy).\n\nReturn the current proxy of a running standalone browser: `mode`, `country` and `exitIp`.",
         "operationId": "get_browser_proxy_browsers__session_id__proxy_get",
         "security": [
           {
@@ -861,7 +861,7 @@
           "Browsers"
         ],
         "summary": "Update Browser Proxy",
-        "description": "Change the proxy of a running standalone browser. The browser does not restart, so tabs, cookies and local storage stay.",
+        "description": "**Legacy V3 API.** For new code, use [Update Browser Proxy in V4](https://docs.browser-use.com/cloud/api-v4/browsers/update-browser-proxy).\n\nChange the proxy of a running standalone browser. The browser does not restart, so tabs, cookies and local storage stay.",
         "operationId": "update_browser_proxy_browsers__session_id__proxy_patch",
         "security": [
           {
@@ -927,7 +927,7 @@
           "Profiles"
         ],
         "summary": "List Profiles",
-        "description": "Get paginated list of profiles.\n\nUse the `query` parameter to search profiles by name or user_id.\nThis is useful when you have many profiles and need to find a specific user.\n\nExample: If you set `user_id` to your internal user identifier when creating profiles,\nyou can later search for that user by passing their identifier as the `query` parameter.",
+        "description": "**Legacy V3 API.** For new code, use [List Profiles in V4](https://docs.browser-use.com/cloud/api-v4/profiles/list-profiles).\n\nGet paginated list of profiles.\n\nUse the `query` parameter to search profiles by name or user_id.\nThis is useful when you have many profiles and need to find a specific user.\n\nExample: If you set `user_id` to your internal user identifier when creating profiles,\nyou can later search for that user by passing their identifier as the `query` parameter.",
         "operationId": "list_profiles_profiles_get",
         "security": [
           {
@@ -1004,7 +1004,7 @@
           "Profiles"
         ],
         "summary": "Create Profile",
-        "description": "Profiles allow you to preserve the state of the browser between tasks.\n\nThey are most commonly used to allow users to preserve the log-in state in the agent between tasks.\nYou'd normally create one profile per user and then use it for all their tasks.\n\nYou can set a `user_id` when creating a profile to associate it with a user in your system.\nThis allows you to later search for the profile using the GET /profiles endpoint with a query parameter.",
+        "description": "**Legacy V3 API.** For new code, use [Create Profile in V4](https://docs.browser-use.com/cloud/api-v4/profiles/create-profile).\n\nProfiles allow you to preserve the state of the browser between tasks.\n\nThey are most commonly used to allow users to preserve the log-in state in the agent between tasks.\nYou'd normally create one profile per user and then use it for all their tasks.\n\nYou can set a `user_id` when creating a profile to associate it with a user in your system.\nThis allows you to later search for the profile using the GET /profiles endpoint with a query parameter.",
         "operationId": "create_profile_profiles_post",
         "security": [
           {
@@ -1060,7 +1060,7 @@
           "Profiles"
         ],
         "summary": "Get Profile",
-        "description": "Get profile details.",
+        "description": "**Legacy V3 API.** For new code, use [Get Profile in V4](https://docs.browser-use.com/cloud/api-v4/profiles/get-profile).\n\nGet profile details.",
         "operationId": "get_profile_profiles__profile_id__get",
         "security": [
           {
@@ -1117,7 +1117,7 @@
           "Profiles"
         ],
         "summary": "Update Profile",
-        "description": "Update a browser profile's information.",
+        "description": "**Legacy V3 API.** For new code, use [Update Profile in V4](https://docs.browser-use.com/cloud/api-v4/profiles/update-profile).\n\nUpdate a browser profile's information.",
         "operationId": "update_profile_profiles__profile_id__patch",
         "security": [
           {
@@ -1184,7 +1184,7 @@
           "Profiles"
         ],
         "summary": "Delete Browser Profile",
-        "description": "Permanently delete a browser profile and its configuration.",
+        "description": "**Legacy V3 API.** For new code, use [Delete Browser Profile in V4](https://docs.browser-use.com/cloud/api-v4/profiles/delete-browser-profile).\n\nPermanently delete a browser profile and its configuration.",
         "operationId": "delete_browser_profile_profiles__profile_id__delete",
         "security": [
           {
@@ -1226,7 +1226,7 @@
           "Workspaces"
         ],
         "summary": "List Workspaces",
-        "description": "Get paginated list of workspaces.",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nGet paginated list of workspaces.",
         "operationId": "list_workspaces_workspaces_get",
         "security": [
           {
@@ -1286,7 +1286,7 @@
           "Workspaces"
         ],
         "summary": "Create Workspace",
-        "description": "Create a new workspace for persistent shared file storage across sessions.",
+        "description": "**Legacy V3 API.** For new code, use [Create Workspace in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/create-workspace).\n\nCreate a new workspace for persistent shared file storage across sessions.",
         "operationId": "create_workspace_workspaces_post",
         "security": [
           {
@@ -1332,7 +1332,7 @@
           "Workspaces"
         ],
         "summary": "Get Workspace",
-        "description": "Get workspace details.",
+        "description": "**Legacy V3 API.** For new code, use [Get Workspace in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/get-workspace).\n\nGet workspace details.",
         "operationId": "get_workspace_workspaces__workspace_id__get",
         "security": [
           {
@@ -1379,7 +1379,7 @@
           "Workspaces"
         ],
         "summary": "Update Workspace",
-        "description": "Update a workspace's name.",
+        "description": "**Legacy V3 API.** For new code, use [Update Workspace in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/update-workspace).\n\nUpdate a workspace's name.",
         "operationId": "update_workspace_workspaces__workspace_id__patch",
         "security": [
           {
@@ -1436,7 +1436,7 @@
           "Workspaces"
         ],
         "summary": "Delete Workspace",
-        "description": "Delete a workspace and its S3 data.",
+        "description": "**Legacy V3 API.** For new code, use [Delete Workspace in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/delete-workspace). It archives the workspace and keeps the files, so delete the files first.\n\nDelete a workspace and its S3 data.",
         "operationId": "delete_workspace_workspaces__workspace_id__delete",
         "security": [
           {
@@ -1478,7 +1478,7 @@
           "Workspaces"
         ],
         "summary": "List Workspace Files",
-        "description": "List files in a workspace's S3 prefix.",
+        "description": "**Legacy V3 API.** For new code, use [List Workspace Files in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/list-workspace-files).\n\nList files in a workspace's S3 prefix.",
         "operationId": "list_workspace_files_workspaces__workspace_id__files_get",
         "security": [
           {
@@ -1583,7 +1583,7 @@
           "Workspaces"
         ],
         "summary": "Delete Workspace File",
-        "description": "Delete a single file from a workspace.",
+        "description": "**Legacy V3 API.** For new code, use [Delete Workspace File in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/delete-workspace-file).\n\nDelete a single file from a workspace.",
         "operationId": "delete_workspace_file_workspaces__workspace_id__files_delete",
         "security": [
           {
@@ -1636,7 +1636,7 @@
           "Workspaces"
         ],
         "summary": "Get Workspace Size",
-        "description": "Get current storage usage for a workspace.",
+        "description": "**Legacy V3 API.** For new code, use [Get Workspace Size in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/get-workspace-size).\n\nGet current storage usage for a workspace.",
         "operationId": "get_workspace_size_workspaces__workspace_id__size_get",
         "security": [
           {
@@ -1683,7 +1683,7 @@
           "Workspaces"
         ],
         "summary": "Upload Workspace Files",
-        "description": "Get presigned PUT URLs for uploading files to a workspace.",
+        "description": "**Legacy V3 API.** For new code, use [Upload Workspace Files in V4](https://docs.browser-use.com/cloud/api-v4/workspaces/upload-workspace-files).\n\nGet presigned PUT URLs for uploading files to a workspace.",
         "operationId": "upload_workspace_files_workspaces__workspace_id__files_upload_post",
         "security": [
           {
@@ -1754,7 +1754,7 @@
           "Billing"
         ],
         "summary": "Get Account Billing",
-        "description": "Get authenticated account information including credit balance and account details.",
+        "description": "**Legacy V3 API.** V4 has no call for this yet, so you can still use this one. For all other new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nGet authenticated account information including credit balance and account details.",
         "operationId": "get_account_billing_billing_account_get",
         "responses": {
           "200": {
@@ -1801,7 +1801,7 @@
           "x402"
         ],
         "summary": "X402 Balance",
-        "description": "Read a wallet-derived project's credit balance auth by off-chain wallet signature",
+        "description": "**Legacy V3 API.** V4 has no call for this yet, so you can still use this one. For all other new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nRead a wallet-derived project's credit balance auth by off-chain wallet signature",
         "operationId": "x402_balance_x402_balance_post",
         "requestBody": {
           "content": {
