@@ -16,7 +16,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from build_llms_full import DOCS, SITE, build_index, clean_body, frontmatter, inline_snippets, schema_groups
+from build_llms_full import DOCS, SITE, clean_body, frontmatter, inline_snippets, published_routes, schema_groups
 
 
 class Audit:
@@ -116,7 +116,7 @@ def check_link(audit, path, href, known, rules, anchors=None):
 
 def source(audit):
     config = json.loads((DOCS / "docs.json").read_text())
-    routes = set(re.findall(r"^- .*?\]\((/[^)]+)\)", build_index(), re.M))
+    routes = published_routes()
     public = {p[:-3] for p in routes if p.endswith(".md")}
     audit.check(bool(public), "Empty page inventory")
     known = routes | public | {"/llms.txt", "/llms-full.txt"}
@@ -136,6 +136,9 @@ def source(audit):
         path = path.removesuffix(file.suffix)
         known.update((path, path + ".md"))
         meta, body = frontmatter(file.read_text())
+        if path == "/skill":  # The docs skill, served at /skill.md. It is not a page, but its links must work.
+            links.update((path, match) for match in re.findall(r"https://docs\.browser-use\.com[^\s)`]*[^\s)`.]", body))
+            continue
         if meta.get("noindex") == "true" or meta.get("hidden") == "true":
             audit.check(path not in public, f"Excluded page in index {path}")
             if meta.get("noindex") == "true":

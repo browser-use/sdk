@@ -189,6 +189,28 @@ TOPICS = {
     "cloud/api-v2-overview": "Legacy v2",
     "open-source/quickstart": "Browser Use Python library quickstart",
     "open-source/output": "Structured output",
+    "cloud/tutorials/integrations/claude-code": "Claude Code setup and plugin",
+    "open-source/browser-use-cli": "Browser Use CLI and Browser Harness",
+}
+
+# One short answer beside the pages agents need most, so a simple question can stop at the index.
+# Each repeats a fact from its page. Change both together.
+ANSWERS = {
+    "cloud/browser/quickstart": "POST /browsers, connect to cdpUrl, stop in finally",
+    "cloud/browser/live-preview": "embed liveUrl, readOnly=true to only watch",
+    "cloud/browser/sticky-identity": "same profileId keeps cookies and localStorage",
+    "cloud/browser/proxies": "US by default on POST /browsers, set proxyCountryCode",
+    "cloud/browser/settings": "browser timeout 1 to 240 minutes, default 60",
+    "cloud/browser/captcha-handling": "on by default, no extra cost, not guaranteed",
+    "cloud/agent/quickstart": "POST /runs with a task, then poll its status",
+    "cloud/agent/models": "price per million tokens for each model",
+    "cloud/agent/sessions": "pass sessionId to continue",
+    "cloud/guides/billing": "$0.06 per browser-hour, residential proxy $5/GB",
+    "cloud/guides/concurrency": "10 browsers at once on a new project, 50 after $100 paid",
+    "cloud/hipaa": "free, sign it yourself, US only",
+    "cloud/eu-deployment": "own API key and base URL",
+    "cloud/faq": "API-key runs cannot use dashboard-connected apps",
+    "open-source/browser-use-cli": "lets coding agents drive Chrome, free, MIT",
 }
 
 
@@ -205,6 +227,24 @@ def schema_groups(node: object):
 
 def slug(text: str) -> str:
     return re.sub("[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def operations(group: dict[str, str]):
+    """Summary and page route of each operation, as Mintlify names them."""
+    spec = json.loads((DOCS / group["source"]).read_text())
+    for ops in spec["paths"].values():
+        for method, op in ops.items():
+            if method in ("get", "post", "put", "patch", "delete", "options", "head", "trace"):
+                yield op["summary"], f"{group['directory']}/{slug(op['tags'][0])}/{slug(op['summary'])}.md"
+
+
+def published_routes() -> set[str]:
+    """Every published route. The index names each guide and v4 call, but only the entry pages of legacy APIs."""
+    routes = set(re.findall(r"^- .*?\]\((/[^)]+)\)", build_index(), re.M))
+    for group in schema_groups(json.loads((DOCS / "docs.json").read_text())["navigation"]):
+        routes.update("/" + path for _, path in operations(group))
+        routes.update("/" + p for p in (group["source"], "openapi/" + Path(group["source"]).name) if (DOCS / p).is_file())
+    return routes
 
 
 def build_index() -> str:
@@ -238,16 +278,25 @@ def build_index() -> str:
         "Test with GET /browsers (browsers:list, free, starts nothing). "
         "200 valid, 401 check key/region/expiry/revocation, 403 check permission or IP policy.",
         "",
-        *config["markdown"]["instructions"],
+        # The first instruction sends a reader of any page to this index.
+        *[line for line in config["markdown"]["instructions"] if "/llms.txt" not in line],
+        "",
+        "Tools for coding agents: docs MCP server https://docs.browser-use.com/mcp. "
+        "Docs skill: `npx skills add https://docs.browser-use.com`. "
+        "Claude Code plugin: `claude plugin marketplace add browser-use/plugins`, "
+        "then `claude plugin install browser-use@browser-use`.",
     ]
     seen: set[str] = set()
+    used: set[str] = set()
 
-    def link(label: str, path: str) -> None:
+    def link(label: str, path: str, answer: str = "") -> None:
         if path in seen:
             raise ValueError(f"Duplicate index route {path}")
         seen.add(path)
-        lines.append(f"- [{label}](/{path})")
+        lines.append(f"- [{label}](/{path})" + (f": {answer}" if answer else ""))
 
+    specs = {Path(group["source"]).stem: group for group in schema_groups(nav)}
+    legacy = {"cloud/api-reference": "v3", "cloud/api-v2-overview": "v2"}
     section = None
     for page in dict.fromkeys(nav_pages(nav, [])):
         path = DOCS / f"{page}.mdx"
@@ -257,28 +306,23 @@ def build_index() -> str:
         if meta.get("noindex") == "true" or meta.get("hidden") == "true":
             continue
         group = "Open source" if page.startswith("open-source/") else (
-            "Legacy APIs" if page in ("cloud/api-reference", "cloud/api-v2-overview") else "Cloud"
+            "Legacy APIs" if page in legacy else "Cloud"
         )
         if group != section:
             lines.extend(["", f"## {group}", ""])
             section = group
-        link(TOPICS.get(page) or meta.get("sidebarTitle") or meta["title"], page + ".md")
+        answer = ANSWERS.get(page, "")
+        if page in legacy:
+            answer = f"existing code only, [every call](/{specs[legacy[page]]['source']})"
+        link(TOPICS.get(page) or meta.get("sidebarTitle") or meta["title"], page + ".md", answer)
+        used.add(page)
+    if missing := ANSWERS.keys() - used:
+        raise ValueError(f"Answers for pages that are not in the index: {sorted(missing)}")
 
-    for group in schema_groups(nav):
-        source = group["source"]
-        version = Path(source).stem
-        lines.extend(["", f"## REST {version}" + (" (legacy)" if version != "v4" else ""), ""])
-        link("OpenAPI", source)
-        alias = "openapi/" + Path(source).name
-        if (DOCS / alias).is_file():
-            link("Spec mirror", alias)
-        spec = json.loads((DOCS / source).read_text())
-        for ops in spec["paths"].values():
-            for method, op in ops.items():
-                if method not in ("get", "post", "put", "patch", "delete", "options", "head", "trace"):
-                    continue
-                page = f"{group['directory']}/{slug(op['tags'][0])}/{slug(op['summary'])}.md"
-                link(op["summary"], page)
+    lines.extend(["", "## REST v4", ""])
+    link("OpenAPI", specs["v4"]["source"])
+    for summary, path in operations(specs["v4"]):
+        link(summary, path)
     return "\n".join(lines) + "\n"
 
 
