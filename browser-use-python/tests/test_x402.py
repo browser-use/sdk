@@ -92,7 +92,10 @@ PRICE = {
         }
     ],
 }
-FREE = re.compile(r"/(sessions/[^/]+(/messages|/stop)?|tasks/[^/]+(/status|/logs)?)$")
+FREE = re.compile(
+    r"GET .*/(sessions/[^/]+(/messages)?|tasks/[^/]+(/status|/logs)?)"
+    r"|POST .*/sessions/[^/]+/stop|PATCH .*/(sessions|tasks)/[^/]+|DELETE .*/sessions/[^/]+"
+)
 
 
 class Cloud:
@@ -180,7 +183,7 @@ class Cloud:
                 self.payments.append(f"{method} {path}")
         if paid:
             return 200, self.new_token() if gives_tokens else {}
-        if FREE.search(path):
+        if FREE.fullmatch(f"{method} {path}"):
             if gives_tokens and token in self.valid:
                 return 200, {}
             v3 = "/v3/" in path
