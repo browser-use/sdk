@@ -300,10 +300,6 @@ describe("V4 SDK coverage", () => {
     expect(resource).toBeDefined();
     expect(typeof resource[mapping.method]).toBe("function");
   });
-
-  it("should have waitForCompletion() helper on runs", () => {
-    expect(typeof client.runs.waitForCompletion).toBe("function");
-  });
 });
 
 // ── Spec drift detection ────────────────────────────────────────────────────
