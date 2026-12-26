@@ -814,7 +814,7 @@ iframe.src = viewer.toString();
 Recording is off by default. Create the browser with `"enableRecording": true` (`enable_recording=True` in
 Python). After you [stop it](/cloud/browser/quickstart#lifetime-and-billing),
 poll `GET /api/v4/browsers/{id}` until `recordingUrl` is set. Recordings expire after 7 days,
-so download what you want to keep. If
+so download what you want to keep. Files in your own S3 bucket follow your rules. If
 `recordingAvailable` is `false`, stop polling: there will be no `recordingUrl`.
 Zero Data Retention projects do not record, unless Browser Use turned on
 recordings for the project or the project sends them to your own S3 bucket with
@@ -3130,7 +3130,7 @@ printf '%s' "$COST" | jq .
 The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default, including cleanup. Free and zero data retention projects always use the 120-second idle timeout. Check the session cost again after the browser stops and charges settle.
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
-Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to $25; browser time and proxy traffic are not included. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
+Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to $25 ($10 limit on the free plan); browser time and proxy traffic are not included. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
 
 Next: pick a [model](/cloud/agent/models), get [typed JSON](/cloud/agent/structured-output), or [follow up](/cloud/agent/sessions).
 
@@ -3743,15 +3743,17 @@ Every weekday at 9:00 Berlin time, open example.com/prices and tell me what chan
 Your schedules are on the [Scheduled](https://cloud.browser-use.com/scheduled-jobs) page. Pause and resume them there. To delete one, ask the agent in its chat. Each run continues the same chat, so the agent keeps its files and what it learned.
 
 - The agent saves a repeating time in UTC, so a local time moves by one hour when the clocks change.
-- A project can have 50 schedules.
+- A project can have 50 active schedules.
+- All runs of a schedule share one chat, and they can share its [spend cap](/cloud/guides/billing#cap-what-one-session-can-spend). Raise the cap or start a new chat when it is used up.
+- If you stop the chat's last run, the schedule waits until you send a message there.
 - Not available in the [EU region](/cloud/eu-deployment).
-- With [zero data retention](/cloud/zero-data-retention) you cannot create new schedules.
+- With [zero data retention](/cloud/zero-data-retention) schedules do not run.
 
 ## From your code
 
-Let your own scheduler call `POST /api/v4/runs`. This works in the EU and with zero data retention too.
+Let your own scheduler call `POST /api/v4/runs`. In the EU, use an EU key and `https://api.eu.browser-use.com`. With zero data retention, save the result [within 15 minutes](/cloud/zero-data-retention).
 
-Save as `run-task.sh`:
+Save as `run-task.sh` and run `chmod +x run-task.sh`:
 
 ```bash
 #!/bin/sh
@@ -3763,13 +3765,13 @@ curl --fail-with-body -sS https://api.browser-use.com/api/v4/runs \
 
 Then start it on weekdays at 9:00:
 
-- **cron:** `0 9 * * 1-5 . /path/to/key.env && /path/to/run-task.sh`. The file `key.env` holds `export BROWSER_USE_API_KEY=...`. Only you should be able to read it. Cron uses the time zone of the machine.
-- **GitHub Actions:** `on: schedule: - cron: "0 9 * * 1-5"`, with the key as a repository secret. The time is UTC.
+- **cron:** `0 9 * * 1-5 . /path/to/key.env && /path/to/run-task.sh`. The file `key.env` holds `export BROWSER_USE_API_KEY=...`. Run `chmod 600 key.env`, so only you can read it. Cron uses the time zone of the machine.
+- **GitHub Actions:** a workflow with the `schedule` trigger and `cron: "0 9 * * 1-5"` that runs the script, with the key as a repository secret. The time is UTC.
 - **n8n:** a Schedule Trigger node before the [Browser Use node](/cloud/tutorials/integrations/n8n).
 
 The call returns at once with the run's `id`. Poll `GET /api/v4/runs/{id}/status` until it is `completed`, `failed` or `cancelled`, then read `GET /api/v4/runs/{id}`. V4 runs send no webhooks.
 
-`maxCostUsd` caps the [model and search charges](/cloud/guides/billing#cap-what-one-session-can-spend). To stay logged in between runs, pass a [profile](/cloud/browser/sticky-identity).
+`maxCostUsd` caps the [model and search charges](/cloud/guides/billing#cap-what-one-session-can-spend). To stay logged in between runs, pass a [profile](/cloud/browser/sticky-identity) as `browserSettings.profileId`. Full zero data retention refuses profiles.
 
 ## Schedules API
 
@@ -3783,7 +3785,7 @@ Source: https://docs.browser-use.com/cloud/guides/integrations
 
 > Connect Gmail, Slack, GitHub and other apps for dashboard chats. Runs started with an API key cannot use them. What to use instead.
 
-**Runs you start with an API key cannot use connected apps.** Only chats in the [dashboard](https://cloud.browser-use.com) can.
+**Runs you start with an API key cannot use connected apps.** Chats in the [dashboard](https://cloud.browser-use.com) can.
 
 For an API run, give the agent a way to log in instead:
 
@@ -6560,7 +6562,7 @@ says what it permits. The checkboxes are in five groups: **Browsers**,
 shows a count, such as "3 of 8", and a control that selects all or none.
 
 A permission that can spend money, control a browser, make a public link,
-start runs on a schedule, act in a connected app, or read the audit log has
+start runs on a schedule, use a 1Password secret, or read the audit log has
 the mark **Sensitive**:
 `browsers:connect`, `schedules:create`, `shares:create`, `integrations:use`,
 `wallets:use`, `link:use`, `link:pay`, and `audit:read`.
@@ -6607,7 +6609,7 @@ a schedule use something that costs money or reaches another service.
 |---|---|
 | `wallets:use` | a run names a wallet |
 | `link:use` | a run names a Stripe Link connection |
-| `integrations:use` | a run uses a [1Password](/cloud/guides/1password) secret. [Connected apps](/cloud/guides/integrations) work in dashboard chats only |
+| `integrations:use` | a run uses a [1Password](/cloud/guides/1password) secret. It does not give an API run [connected apps](/cloud/guides/integrations) |
 
 The API checks them when the work starts, not only when you create it. A
 schedule whose credential lost `wallets:use` does not start its next run.
@@ -6986,8 +6988,8 @@ curl https://api.browser-use.com/api/v4/runs \
 ```
 
 - It caps the model and search charges of the whole session. **Browser time and proxy traffic are not included.**
-- New API sessions default to $25. A follow-up keeps the current cap unless you send a new value.
-- It is checked before each model call. Read or change it on a running session with [`GET`](/cloud/api-v4/sessions/get-session-cost-cap) and [`PATCH /sessions/{id}/cost-cap`](/cloud/api-v4/sessions/update-session-cost-cap).
+- New API sessions default to $25. On the free plan a session stops at $10, whatever you set. A follow-up keeps the current cap unless you send a new value.
+- The cap is not exact. It is checked before each model call, so the last call can go above it. Read or change it on a running session with [`GET`](/cloud/api-v4/sessions/get-session-cost-cap) and [`PATCH /sessions/{id}/cost-cap`](/cloud/api-v4/sessions/update-session-cost-cap).
 
 To limit a whole key, use a monthly cap.
 
