@@ -44,6 +44,8 @@ def mark_legacy(specs):
             # A session or task call with the same name does something else in v4, so those link the guide.
             if call in current and call.split('/')[1] in ('browsers', 'profiles', 'workspaces'):
                 start = f'**Legacy V{version} API.** For new code, use [{summary} in V4]({SITE}/cloud/api-{call}).'
+                if call == 'v4/workspaces/delete-workspace':
+                    start += ' It archives the workspace and keeps the files, so delete the files first.'
             elif call.split('/')[1] in ('billing', 'x402'):
                 start = f'**Legacy V{version} API.** V4 has no call for this yet, so you can still use this one. For all other new code, use [V4]({SITE}{guide}).'
             text = op.get('description', '')
