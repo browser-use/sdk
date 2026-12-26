@@ -211,7 +211,7 @@ class AsyncHttpClient:
     """Asynchronous HTTP client with retry and error handling.
 
     Pass ``x402_client`` to authenticate via the x402 payment protocol instead
-    of an API key. When ``x402_client`` is set, an ``x402HttpxClient`` is used
+    of an API key. When ``x402_client`` is set, a client that can pay is used
     as the underlying transport. ``api_key`` is optional in that mode — if
     non-empty, it triggers top-up behavior (backend credits the API key's
     project instead of one auto-created from the wallet).
@@ -225,6 +225,7 @@ class AsyncHttpClient:
         max_retries: int = _DEFAULT_MAX_RETRIES,
         *,
         x402_client: Any = None,
+        x402_private_key: str | None = None,
         auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
@@ -236,7 +237,11 @@ class AsyncHttpClient:
         if x402_client is not None:
             from .x402 import x402_async_httpx_client
             self._client = x402_async_httpx_client(
-                x402_client, base_url=base_url, timeout=timeout, api_key=api_key
+                x402_client,
+                base_url=base_url,
+                timeout=timeout,
+                api_key=api_key,
+                private_key=x402_private_key,
             )
         else:
             self._client = httpx.AsyncClient(
