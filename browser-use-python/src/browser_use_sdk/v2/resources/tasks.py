@@ -213,7 +213,10 @@ class Tasks:
             status = self.status(task_id)
             if status.status.value in TERMINAL_STATUSES:
                 return self.get(task_id)
-            time.sleep(interval)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(interval, remaining))
         raise TimeoutError(f"Task {task_id} did not complete within {timeout}s")
 
     # Deprecated aliases for older browser-use versions (<=0.11.x)
@@ -349,7 +352,10 @@ class AsyncTasks:
             status = await self.status(task_id)
             if status.status.value in TERMINAL_STATUSES:
                 return await self.get(task_id)
-            await asyncio.sleep(interval)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(interval, remaining))
         raise TimeoutError(f"Task {task_id} did not complete within {timeout}s")
 
     # Deprecated aliases for older browser-use versions (<=0.11.x)
