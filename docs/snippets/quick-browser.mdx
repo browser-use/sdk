@@ -35,7 +35,9 @@ async function main() {
   const client = new BrowserUse();
   const session = await client.browsers.create({ timeout: 5 }); // minutes, then it stops itself
   try {
-    const browser = await puppeteer.connect({ browserURL: session.cdpUrl! }).catch(() => {
+    const url = session.cdpUrl!;
+    const target = url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url };
+    const browser = await puppeteer.connect(target).catch(() => {
       throw new Error("CDP connection failed"); // the original error can print the private CDP URL
     });
     const page = await browser.newPage();

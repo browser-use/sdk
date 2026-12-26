@@ -77,7 +77,7 @@ assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 # The browser quickstart opens with one short script per language, and links the long ones.
 assert "/cloud/browser/production-scripts)" in short and len(short) < 8_500, "keep the agent view of the browser quickstart short"
 (short_python,), (short_node,) = (re.findall(rf"^```{kind}\n(.*?)\n```$", short, re.M | re.S) for kind in ("python", "ts"))
-assert short.index(short_node) + len(short_node) < 3_000, "both scripts must stay at the top of the page"
+assert short.index(short_python) < short.index(short_node) < 3_000 - len(short_node), "both scripts must stay at the top of the page"
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
 assert "<QuickPlaywrightPython />" in human
