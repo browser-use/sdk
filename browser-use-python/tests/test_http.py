@@ -1,13 +1,15 @@
 import copy
 import pickle
+import traceback
 from collections.abc import Callable
 from unittest.mock import patch
 
+import h11
 import httpx
 import pytest
 
 from browser_use_sdk import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
-from browser_use_sdk._core.http import SyncHttpClient, _clean_params
+from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient, _check_api_key, _clean_params
 from browser_use_sdk.v4.resources.runs import Runs
 from browser_use_sdk.v4.resources.sessions import Sessions
 
@@ -79,6 +81,33 @@ def test_request_forwards_headers_alongside_authentication() -> None:
 
     assert requested_headers["X-V4-Queue-Deduplicate"] == "exact-text-v1"
     assert requested_headers["X-Browser-Use-API-Key"] == "test"
+
+
+@pytest.mark.parametrize("client", [SyncHttpClient, AsyncHttpClient])
+@pytest.mark.parametrize("key", ["SECRET\n", "SECRET\r\n", "SECRET ", " SECRET", "SEC\nRET", "SECRET\0", "SECRET\u2019"])
+def test_an_invalid_api_key_is_refused_and_not_printed(
+    client: type[SyncHttpClient] | type[AsyncHttpClient], key: str
+) -> None:
+    with pytest.raises(ValueError, match="API key has a character that is not allowed") as raised:
+        client("https://api.example.com", key)
+    printed = repr(raised.value) + "".join(traceback.format_exception(raised.type, raised.value, raised.tb))
+    assert "SEC" not in printed
+
+
+def test_the_api_key_check_refuses_only_what_the_http_library_refuses() -> None:
+    for code in range(128):
+        for key in (f"{chr(code)}ab", f"a{chr(code)}b", f"ab{chr(code)}"):
+            errors = []
+            for send in (
+                lambda: h11.Request(method="GET", target="/", headers=[("Host", "a"), ("X-Key", key)]),
+                lambda: _check_api_key(key),
+            ):
+                try:
+                    send()
+                    errors.append(False)
+                except (h11.LocalProtocolError, ValueError):
+                    errors.append(True)
+            assert errors[0] == errors[1], repr(key)
 
 
 def _mock_client(handler: Callable[[httpx.Request], httpx.Response]) -> SyncHttpClient:

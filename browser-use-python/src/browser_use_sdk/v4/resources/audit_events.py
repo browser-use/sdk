@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from ..._core.http import AsyncHttpClient, SyncHttpClient
+from ..._core.models import BaseModel
 
 if TYPE_CHECKING:
     from uuid import UUID

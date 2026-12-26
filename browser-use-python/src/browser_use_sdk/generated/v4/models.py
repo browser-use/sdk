@@ -8,15 +8,8 @@ from enum import Enum
 from typing import Any, Dict, List, Literal
 from uuid import UUID
 
-from pydantic import (
-    AnyUrl,
-    AwareDatetime,
-    BaseModel,
-    ConfigDict,
-    Field,
-    RootModel,
-    SecretStr,
-)
+from browser_use_sdk._core.models import BaseModel
+from pydantic import AnyUrl, AwareDatetime, ConfigDict, Field, RootModel, SecretStr
 
 
 class APIKeySpendLimitDetail(BaseModel):
