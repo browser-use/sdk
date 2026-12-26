@@ -123,6 +123,9 @@ def remove_unavailable(spec, strict=True):
         call.pop('parameters', None)
         if kept:
             call['parameters'] = kept
+    # An SDK snapshot can still name this call, which production leaves out because it is not open to all projects.
+    if not strict:
+        spec['paths'].pop('/browsers/{session_id}/files', None)
     # V4 answers 403 for this model. V2 and V3 still accept it.
     model = spec['components']['schemas']['RunCreateRequest']['properties']['model']
     values = [item['enum'] for item in [model, *model.get('anyOf', [])] if STOPPED_MODEL in item.get('enum', [])]

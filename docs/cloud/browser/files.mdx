@@ -37,20 +37,23 @@ await page.$eval("input[type=file]", (input, name, base64) => {
 
 ## Download
 
-Files the browser downloads are saved to Browser Use storage. **Wait until the file is in the list, then stop the browser.** After a stop, Browser Use waits at most 8 seconds for finished downloads to save, so a big file can be lost. These examples wait up to 2 minutes for the first file. For several files, wait until all are listed.
+Files the browser downloads are saved to Browser Use storage. **Wait until the file is in the list, then stop the browser.** A stop ends unfinished downloads, and finished ones get at most 8 seconds to save, so a big file can be lost.
+
+The Python and TypeScript examples wait up to 2 minutes. The quickstart scripts stop the browser after 60 seconds, so raise that limit. In async Python, use `await asyncio.sleep(2)`.
 
 <CodeGroup>
 ```python Python
 import time
 from urllib.request import urlretrieve
 
+expected = 1  # files you started
 for _ in range(60):
     files = client.browsers.downloads(session.id, include_urls=True).files
-    if files:
+    if len(files) >= expected:
         break
     time.sleep(2)
 else:
-    raise TimeoutError("The file is not saved yet. Do not stop the browser.")
+    raise TimeoutError("Not saved after 2 minutes")
 
 for file in files:
     urlretrieve(file.url, file.path)
@@ -58,10 +61,11 @@ for file in files:
 ```typescript TypeScript
 import { writeFile } from "node:fs/promises";
 
+const expected = 1; // files you started
 const deadline = Date.now() + 120_000;
 let { files } = await client.browsers.downloads(session.id, { includeUrls: true });
-while (files.length === 0) {
-  if (Date.now() > deadline) throw new Error("The file is not saved yet. Do not stop the browser.");
+while (files.length < expected) {
+  if (Date.now() > deadline) throw new Error("Not saved after 2 minutes");
   await new Promise((resolve) => setTimeout(resolve, 2000));
   ({ files } = await client.browsers.downloads(session.id, { includeUrls: true }));
 }
@@ -83,7 +87,7 @@ The list still works after the browser has stopped. Playwright's `download.saveA
 | | |
 | --- | --- |
 | Upload size | Under 50 MB in total per Playwright call |
-| Download links | Work for 15 minutes. List again for a new link. |
+| Download links | Work for 15 minutes (5 with a [restricted key](/cloud/guides/restricted-api-keys)). List again for a new link. |
 | Files per page | 50, up to 100 with `limit`. Next page: `cursor` = `nextCursor`. |
 | Zero data retention | Downloads are [deleted automatically](/cloud/zero-data-retention), so copy them at once. |
 
