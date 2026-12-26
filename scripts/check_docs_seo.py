@@ -16,7 +16,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from build_llms_full import DOCS, SITE, build_index, clean_body, frontmatter, inline_snippets, schema_groups
+from build_llms_full import DOCS, SITE, clean_body, frontmatter, inline_snippets, published_routes, schema_groups
 
 
 class Audit:
@@ -116,7 +116,7 @@ def check_link(audit, path, href, known, rules, anchors=None):
 
 def source(audit):
     config = json.loads((DOCS / "docs.json").read_text())
-    routes = set(re.findall(r"^- .*?\]\((/[^)]+)\)", build_index(), re.M))
+    routes = published_routes()
     public = {p[:-3] for p in routes if p.endswith(".md")}
     audit.check(bool(public), "Empty page inventory")
     known = routes | public | {"/llms.txt", "/llms-full.txt"}
