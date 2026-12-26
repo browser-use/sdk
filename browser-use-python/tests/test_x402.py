@@ -93,8 +93,8 @@ PRICE = {
     ],
 }
 FREE = re.compile(
-    r"GET .*/(sessions/[^/]+(/messages)?|tasks/[^/]+(/status|/logs)?)"
-    r"|POST .*/sessions/[^/]+/stop|PATCH .*/(sessions|tasks)/[^/]+|DELETE .*/sessions/[^/]+"
+    r"GET /api/v[23]/(sessions/[^/]+(/messages)?|tasks/[^/]+(/status|/logs)?)"
+    r"|POST /api/v[23]/sessions/[^/]+/stop|PATCH /api/v[23]/(sessions|tasks)/[^/]+|DELETE /api/v[23]/sessions/[^/]+"
 )
 
 
