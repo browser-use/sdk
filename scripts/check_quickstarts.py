@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,8 +25,13 @@ def recipes(page: str) -> str:
     humans, agents = inline_snippets(source).split('<Visibility for="agents">')
     assert "live_view=False, cloud_timeout=5" not in humans, page
     assert "BROWSER_USE_API_KEY" in agents, page
-    endpoints = {urlsplit(url).hostname for url in re.findall(r"https://[\w.-]+/api/v4/browsers", agents)}
-    assert endpoints == {"api.browser-use.com", "api.eu.browser-use.com"}, page
+    if page != "cloud/browser":
+        endpoints = {urlsplit(url).hostname for url in re.findall(r"https://[\w.-]+/api/v4/browsers", agents)}
+        assert endpoints == {"api.browser-use.com", "api.eu.browser-use.com"}, page
+    return check_syntax(page, agents)
+
+
+def check_syntax(page: str, agents: str) -> str:
     assert "<Quick" not in agents, page
     blocks = re.findall(r"^```([^\n]*)\n(.*?)\n```$", agents, re.M | re.S)
     assert blocks and len(blocks) * 2 == agents.count("```"), page
@@ -37,6 +43,8 @@ def recipes(page: str) -> str:
             subprocess.run(["node", "--input-type=module", "--check"], input=code, text=True, check=True)
         elif kind == "ts":
             check_typescript(code)
+        elif kind == "text":
+            pass
         elif kind == "bash":
             subprocess.run(["bash", "-n"], input=code, text=True, check=True)
         else:
@@ -46,9 +54,10 @@ def recipes(page: str) -> str:
 
 library = recipes("open-source")
 cloud = recipes("cloud")
-browser = recipes("cloud/browser")
+short = recipes("cloud/browser")
+browser = check_syntax("production-scripts", inline_snippets((DOCS / "cloud/browser/production-scripts.mdx").read_text()))
 agent = recipes("cloud/agent")
-for page in (library, cloud, browser):
+for page in (library, cloud):
     first = re.findall(r"^```python[^\n]*\n(.*?)\n```$", page, re.M | re.S)[0]
     assert "from browser_use import Agent, Browser" in first and "browser_use_sdk" not in first
     assert "live_view=False" in first and "cloud_timeout=5" in first
@@ -65,6 +74,10 @@ for source, count in ((intro, 3), (human, 2)):
     for tab in tabs:
         check_typescript("".join(tab))
 assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
+# The browser quickstart opens with one short script per language, and links the long ones.
+assert "/cloud/browser/production-scripts)" in short and len(short) < 8_500, "keep the agent view of the browser quickstart short"
+(short_python,), (short_node,) = (re.findall(rf"^```{kind}\n(.*?)\n```$", short, re.M | re.S) for kind in ("python", "ts"))
+assert short.index(short_node) + len(short_node) < 3_000, "both scripts must stay at the top of the page"
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
 assert "<QuickPlaywrightPython />" in human
@@ -179,6 +192,53 @@ with tempfile.TemporaryDirectory() as folder:
         assert [float(ms) for ms in re.findall("^wait (.*)$", run.stderr, re.M) if ms != "60000"] == waits, (limited, run)
         assert run.returncode == refused and run.stderr.count("step create\n") == len(waits) + 1 and run.stderr.count("step stop\n") == 1 - refused, (limited, run)
         assert len(set(re.findall("^key (.*)$", run.stderr, re.M))) == 1, (limited, run)
+# The short scripts stop the one browser once, whatever step fails, and never print the CDP URL.
+python_stub = """
+import os, types
+URL = "ws://SECRET-cdp"
+def step(name):
+    print(f"step {name}")
+    if os.environ["AT"] == name:
+        raise RuntimeError(f"failed at {URL if name == 'connect' else name}")
+def call(name, result=None):
+    return lambda *args, **kwargs: (step(name), result)[1]
+class Context:
+    def __init__(self, value=None): self.value = value
+    def __enter__(self): return self.value or self
+    def __exit__(self, *error): return False
+class BrowserUse(Context):
+    browsers = types.SimpleNamespace(
+        create=call("create", types.SimpleNamespace(id="b1", cdp_url=URL)),
+        stop=lambda id: (step(f"stop {id}"), types.SimpleNamespace(status=types.SimpleNamespace(value="stopped")))[1])
+page = types.SimpleNamespace(goto=call("goto"), title=call("title", "Example Domain"))
+browser = types.SimpleNamespace(contexts=[types.SimpleNamespace(new_page=call("newPage", page))])
+sync_playwright = lambda: Context(types.SimpleNamespace(chromium=types.SimpleNamespace(connect_over_cdp=call("connect", browser))))
+"""
+short_node_stub = """
+const url = "ws://SECRET-cdp";
+const step = async (name, result) => {
+  console.log(`step ${name}`);
+  if (process.env.AT === name) throw Error(`failed at ${name === "connect" ? url : name}`);
+  return result;
+};
+const page = {goto: () => step("goto"), title: () => step("title", "Example Domain")};
+export default {connect: () => step("connect", {newPage: () => step("newPage", page), disconnect: async () => {}})};
+export class BrowserUse {
+  browsers = {create: () => step("create", {id: "b1", cdpUrl: url}), stop: (id) => step(`stop ${id}`, {status: "stopped"})};
+}
+"""
+with tempfile.TemporaryDirectory() as folder:
+    Path(folder, "stub.py").write_text(python_stub)
+    Path(folder, "main.py").write_text(re.sub(r"^from (browser_use_sdk\.v4|playwright\.sync_api) ", "from stub ", short_python, flags=re.M))
+    Path(folder, "stub.mjs").write_text(short_node_stub)
+    Path(folder, "main.mts").write_text(re.sub(r'"(browser-use-sdk/v4|puppeteer-core)"', '"./stub.mjs"', short_node))
+    for command in ([sys.executable, "main.py"], ["node", "--experimental-strip-types", "main.mts"]):
+        for at in ("", "create", "connect", "newPage", "goto", "title"):
+            run = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=30, env={**os.environ, "AT": at})
+            case = (command, at, run)
+            assert (run.returncode != 0) == bool(at) and "SECRET" not in run.stdout + run.stderr, case
+            assert run.stdout.count("step stop b1") == (at != "create"), case
+            assert run.stdout.endswith("stopped\n") == (at != "create") and ("Example Domain" in run.stdout) == (not at), case
 # The curl recipe must not create without jq, must reuse its key on a retry and must keep the ID until the API confirms the stop of that browser.
 # It must not print an API response: these can hold the CDP and live URLs.
 curl_page = (DOCS / "cloud/browser/quickstart.mdx").read_text()

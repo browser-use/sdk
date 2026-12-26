@@ -138,7 +138,8 @@ def build() -> str:
             body = human
         elif page in {"cloud/quickstart", "cloud/browser/quickstart", "cloud/agent/quickstart", "open-source/quickstart"}:
             human, marker, digest = body.partition('<Visibility for="agents">')
-            if not marker or "<QuickAuth />" not in digest:
+            recipe = "<QuickBrowser />" if page == "cloud/browser/quickstart" else "<QuickAuth />"
+            if not marker or recipe not in digest:
                 raise ValueError(f"Missing standalone recipe for {page}")
             body = human
         cleaned = clean_body(inline_snippets(body))

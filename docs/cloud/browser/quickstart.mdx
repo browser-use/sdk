@@ -5,9 +5,8 @@ description: "Connect the open-source Browser Use Python library, Playwright or 
 icon: "plug"
 ---
 
-import QuickAuth from '/snippets/quick-auth.mdx';
-import QuickPython from '/snippets/quick-python.mdx';
-import QuickCdp from '/snippets/quick-cdp.mdx';
+import QuickBrowser from '/snippets/quick-browser.mdx';
+import QuickConnectUrl from '/snippets/quick-connect-url.mdx';
 import QuickPlaywrightPython from '/snippets/quick-playwright-python.mdx';
 import QuickPlaywrightTest from '/snippets/quick-playwright-test.mdx';
 
@@ -280,6 +279,10 @@ The commands do not print API responses, because `cdpUrl` and `liveUrl` let anyo
 
 <QuickPlaywrightTest />
 
+### One URL, no create call
+
+<QuickConnectUrl />
+
 **Selenium** cannot attach to a remote WebSocket CDP URL. Choose Browser Use, Playwright or Puppeteer.
 
 ## If it fails
@@ -295,7 +298,7 @@ Other errors: [FAQ](/cloud/faq#errors).
 
 ## Lifetime and billing
 
-- When the SDK creates a session, disconnecting any CDP client leaves that session running. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
+- When the SDK or API creates a session, disconnecting any CDP client leaves that session running. Only a browser from [`connect.browser-use.com`](#one-url-no-create-call) stops when its connection closes. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
 - Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded. Stopping cannot be undone.
 - `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
 - Billed per minute (1 minute minimum) at your account rate, \$0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
@@ -329,19 +332,20 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 
 <Visibility for="agents">
 
-<QuickAuth />
-
 ## Install
 
-<QuickPython />
+<QuickBrowser />
 
 ## Launch and connect
 
-<QuickCdp />
+<QuickConnectUrl />
 
-<QuickPlaywrightPython />
-
-<QuickPlaywrightTest />
+- **EU:** use an EU key and `BrowserUse(base_url="https://api.eu.browser-use.com/api/v4")`, in TypeScript `baseUrl`.
+- **Restricted key or OAuth client:** `cdpUrl` is empty. Get a [one-use ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser).
+- **Check a key for free:** `GET /browsers` answers `200` and starts nothing. [Key errors](/cloud/guides/credentials#new-answer-codes).
+- **Before production:** the [production scripts](/cloud/browser/production-scripts) also stop the browser after Ctrl-C, retry `429` and end a frozen page. They fit an existing Playwright project too.
+- **An AI agent on this browser:** the [Python library](/open-source/quickstart) starts and stops its own, or takes yours with [`Browser(cdp_url=...)`](/open-source/browsers#any-cdp-endpoint).
+- **Selenium** cannot attach to a remote CDP URL.
 
 ## If it fails
 
@@ -349,7 +353,7 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 
 ## Lifetime and billing
 
-Manual sessions bill until stopped, even after disconnect. Timeout in minutes (60 default, 240 max), no idle timeout. One minute minimum. [List active sessions](/cloud/api-v4/browsers/list-browser-sessions) with `filterBy=active`.
+Browsers you create bill until stopped, even after disconnect: \$0.06 per browser-hour on current plans. Unused time is refunded. Timeout in minutes (60 default, 240 max), no idle timeout. One minute minimum. [List active sessions](/cloud/api-v4/browsers/list-browser-sessions) with `filterBy=active`.
 
 ## Viewport and device emulation
 
