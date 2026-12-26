@@ -813,7 +813,8 @@ iframe.src = viewer.toString();
 
 Recording is off by default. Create the browser with `"enableRecording": true` (`enable_recording=True` in
 Python). After you [stop it](/cloud/browser/quickstart#lifetime-and-billing),
-poll `GET /api/v4/browsers/{id}` until `recordingUrl` is set. If
+poll `GET /api/v4/browsers/{id}` until `recordingUrl` is set. Recordings expire after 7 days,
+so download what you want to keep. If
 `recordingAvailable` is `false`, stop polling: there will be no `recordingUrl`.
 Zero Data Retention projects do not record, unless Browser Use turned on
 recordings for the project or the project sends them to your own S3 bucket with
@@ -1178,6 +1179,12 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Labels | `metadata` | Up to 10 key-value pairs. |
 | Secrets | `secretBindings`, `secureTokens` | Private beta. [Secure tokens](/cloud/guides/secure-tokens). |
 
+## Settings for agent runs
+
+`browserSettings` on `POST /api/v4/runs` takes these fields: `profileId`, `networkPolicyId`, `proxyCountryCode`, `customProxy`, `extensionIds`, `allowResizing`, `solveCaptchas`, `screenWidth`, `screenHeight` and `record`. The last three have other names than above. A run has no `timeout`: use [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs) for the time after it.
+
+`bu-ultrafast` and `bu-fast` sessions start with no proxy and with the solver off: [Presets](/cloud/agent/models#presets).
+
 ## Viewport and device emulation
 
 The screen size is part of the fingerprint, so set it at create time. Without
@@ -1229,10 +1236,22 @@ Stop driving the page and wait about 10 seconds. Do not refresh, click the
 challenge or replace the browser. To know exactly when it is done, listen for
 `BrowserUse.captchaSolverFinished` (below).
 
-Solving is not guaranteed. If the challenge stays, open the
+Solving is **not guaranteed**. If the challenge stays, open the
 [live view](/cloud/browser/live-preview) and let a person solve it. If the whole
 site blocks the browser instead of showing a challenge, try another
 [proxy country](/cloud/browser/proxies).
+
+## What happens for each type
+
+Test your own site first. None of these is guaranteed.
+
+| Challenge | What the browser does |
+| --- | --- |
+| reCAPTCHA | Tries to solve it on the page, image grids included. |
+| hCaptcha | Can solve it on the page. Support is newer. |
+| Cloudflare challenge pages, PerimeterX | Stealth and residential proxies get through many. Some sites still block. |
+| Cloudflare Turnstile | May pass without a click. If a checkbox stays, complete it in the live view. |
+| FunCaptcha (Arkose Labs), GeeTest, text CAPTCHAs | Support varies by challenge. |
 
 ## Turn the solver off
 
@@ -3111,6 +3130,8 @@ printf '%s' "$COST" | jq .
 The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default, including cleanup. Free and zero data retention projects always use the 120-second idle timeout. Check the session cost again after the browser stops and charges settle.
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
+Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to $25; browser time and proxy traffic are not included. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
+
 Next: pick a [model](/cloud/agent/models), get [typed JSON](/cloud/agent/structured-output), or [follow up](/cloud/agent/sessions).
 
 ## Chat UI
@@ -3702,6 +3723,119 @@ console.log(done.result ?? done.error);
 Tell the agent never to hard-code results in the script, so every rerun returns live data.
 
 Problem with files or scripts? [Send feedback](/cloud/guides/feedback), no API key needed.
+
+---
+
+# Schedule a browser agent task
+
+Source: https://docs.browser-use.com/cloud/guides/scheduling
+
+> Run a Browser Use agent every day, every weekday or once later. Ask the V4 agent in the dashboard, or start runs from cron, GitHub Actions or n8n.
+
+## In the dashboard
+
+Tell the V4 agent at [cloud.browser-use.com](https://cloud.browser-use.com) what to do and when. It sets up the timing:
+
+```text
+Every weekday at 9:00 Berlin time, open example.com/prices and tell me what changed.
+```
+
+Your schedules are on the [Scheduled](https://cloud.browser-use.com/scheduled-jobs) page. Pause and resume them there. To delete one, ask the agent in its chat. Each run continues the same chat, so the agent keeps its files and what it learned.
+
+- The agent saves a repeating time in UTC, so a local time moves by one hour when the clocks change.
+- A project can have 50 schedules.
+- Not available in the [EU region](/cloud/eu-deployment).
+- With [zero data retention](/cloud/zero-data-retention) you cannot create new schedules.
+
+## From your code
+
+Let your own scheduler call `POST /api/v4/runs`. This works in the EU and with zero data retention too.
+
+Save as `run-task.sh`:
+
+```bash
+#!/bin/sh
+curl --fail-with-body -sS https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Open https://example.com and return the page title", "maxCostUsd": 2}'
+```
+
+Then start it on weekdays at 9:00:
+
+- **cron:** `0 9 * * 1-5 . /path/to/key.env && /path/to/run-task.sh`. The file `key.env` holds `export BROWSER_USE_API_KEY=...`. Only you should be able to read it. Cron uses the time zone of the machine.
+- **GitHub Actions:** `on: schedule: - cron: "0 9 * * 1-5"`, with the key as a repository secret. The time is UTC.
+- **n8n:** a Schedule Trigger node before the [Browser Use node](/cloud/tutorials/integrations/n8n).
+
+The call returns at once with the run's `id`. Poll `GET /api/v4/runs/{id}/status` until it is `completed`, `failed` or `cancelled`, then read `GET /api/v4/runs/{id}`. V4 runs send no webhooks.
+
+`maxCostUsd` caps the [model and search charges](/cloud/guides/billing#cap-what-one-session-can-spend). To stay logged in between runs, pass a [profile](/cloud/browser/sticky-identity).
+
+## Schedules API
+
+`/api/v4/schedules` is not generally available. It is switched on per project and answers `404` for all others.
+
+---
+
+# Connected apps
+
+Source: https://docs.browser-use.com/cloud/guides/integrations
+
+> Connect Gmail, Slack, GitHub and other apps for dashboard chats. Runs started with an API key cannot use them. What to use instead.
+
+**Runs you start with an API key cannot use connected apps.** Only chats in the [dashboard](https://cloud.browser-use.com) can.
+
+For an API run, give the agent a way to log in instead:
+
+- a [profile](/cloud/browser/sticky-identity) that is already logged in to Gmail or Slack
+- [secrets](/cloud/guides/secrets) for a login, bound to its website
+- [1Password](/cloud/guides/1password)
+
+Connect an app once per project with OAuth. The endpoints below manage the project's connections. They do not add tools to API runs.
+
+## Connect an app
+
+Find the provider name:
+
+```bash
+curl "https://api.browser-use.com/api/v4/integrations?search=gmail" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+Each item has `provider`, `display_name`, `category`, and `is_connected`. Use
+`popular_only=true` or `connected_only=true` to filter the list, but not both.
+`GET /api/v4/integrations/categories` lists the categories.
+
+Start OAuth and open the returned `redirect_url` in a browser:
+
+```bash
+curl -X POST "https://api.browser-use.com/api/v4/integrations/gmail/authorize" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+After you approve access, poll until `is_connected` is `true`:
+
+```bash
+curl "https://api.browser-use.com/api/v4/integrations/gmail/status" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+## Disconnect an app
+
+```bash
+curl -X DELETE "https://api.browser-use.com/api/v4/integrations/gmail" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+## Limits
+
+- Connections belong to the project, not to one API key or session.
+- Zero Data Retention and PHI projects get `403` on authorize. They can still
+list and disconnect existing connections.
+- Connected apps are not available on the [EU deployment](/cloud/eu-deployment).
+- An API key with chosen [permissions](/cloud/guides/permissions#integrations-and-imessage)
+needs `integrations:read` to list categories and connections and to check status,
+`integrations:create` to authorize, and `integrations:delete` to disconnect.
 
 ---
 
@@ -6473,7 +6607,7 @@ a schedule use something that costs money or reaches another service.
 |---|---|
 | `wallets:use` | a run names a wallet |
 | `link:use` | a run names a Stripe Link connection |
-| `integrations:use` | a run uses a [connected app](/cloud/guides/integrations) or a [1Password](/cloud/guides/1password) secret |
+| `integrations:use` | a run uses a [1Password](/cloud/guides/1password) secret. [Connected apps](/cloud/guides/integrations) work in dashboard chats only |
 
 The API checks them when the work starts, not only when you create it. A
 schedule whose credential lost `wallets:use` does not start its next run.
@@ -6566,6 +6700,8 @@ Paths are under `/api/v4`.
 
 ### Schedules
 
+The schedules API is not generally available: it is switched on per project, and answers `404` for all others. To run a task on a schedule today, see [Schedule tasks](/cloud/guides/scheduling).
+
 | Permission | What it permits | Endpoints |
 |---|---|---|
 | `schedules:list` | See which schedules exist | `GET /schedules` |
@@ -6590,7 +6726,7 @@ Paths are under `/api/v4`.
 | `integrations:read` | See the integrations and their state | `GET /integrations`, `GET /integrations/categories`, `GET /integrations/{provider}/status` |
 | `integrations:create` | Connect an app | `POST /integrations/{provider}/authorize` |
 | `integrations:delete` | Disconnect an app | `DELETE /integrations/{provider}` |
-| `integrations:use` | Let a run use a connected app or a 1Password secret | named in a run |
+| `integrations:use` | Let a run use a 1Password secret. Runs with an API key cannot use connected apps | named in a run |
 | `imessage:read` | See the iMessage state | `GET /imessage` |
 | `imessage:create` | Make a chat, and make a new code for it. Each message of the chat also needs it when it starts a run | `POST /imessage/chats`, `POST /imessage/chats/{id}/code` |
 
@@ -6837,6 +6973,23 @@ It returns `llmCostUsd`, `searchCostUsd`, `browserCostUsd`, `proxyCostUsd`, `pro
 ## Out of credits (402)
 
 Creating a run or browser without credit returns `402`. A run that drains the balance mid-way ends `failed` with an error starting `Out of credits. Buy credits:`. Top up and start a new run; the old one does not resume. Runs on your own model key (BYOK), free-tier runs and projects with auto recharge on are not stopped this way. With auto recharge on, the stop is skipped even when the recharge fails, so a failed recharge does not top up the balance: check payment history.
+
+## Cap what one session can spend
+
+Set `maxCostUsd` (`max_cost_usd` in Python) on `POST /api/v4/runs`:
+
+```bash
+curl https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Find the top Hacker News story", "maxCostUsd": 2}'
+```
+
+- It caps the model and search charges of the whole session. **Browser time and proxy traffic are not included.**
+- New API sessions default to $25. A follow-up keeps the current cap unless you send a new value.
+- It is checked before each model call. Read or change it on a running session with [`GET`](/cloud/api-v4/sessions/get-session-cost-cap) and [`PATCH /sessions/{id}/cost-cap`](/cloud/api-v4/sessions/update-session-cost-cap).
+
+To limit a whole key, use a monthly cap.
 
 ## API key monthly spending caps
 

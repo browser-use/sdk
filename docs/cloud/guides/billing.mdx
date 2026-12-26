@@ -72,6 +72,23 @@ It returns `llmCostUsd`, `searchCostUsd`, `browserCostUsd`, `proxyCostUsd`, `pro
 
 Creating a run or browser without credit returns `402`. A run that drains the balance mid-way ends `failed` with an error starting `Out of credits. Buy credits:`. Top up and start a new run; the old one does not resume. Runs on your own model key (BYOK), free-tier runs and projects with auto recharge on are not stopped this way. With auto recharge on, the stop is skipped even when the recharge fails, so a failed recharge does not top up the balance: check payment history.
 
+## Cap what one session can spend
+
+Set `maxCostUsd` (`max_cost_usd` in Python) on `POST /api/v4/runs`:
+
+```bash
+curl https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Find the top Hacker News story", "maxCostUsd": 2}'
+```
+
+- It caps the model and search charges of the whole session. **Browser time and proxy traffic are not included.**
+- New API sessions default to \$25. A follow-up keeps the current cap unless you send a new value.
+- It is checked before each model call. Read or change it on a running session with [`GET`](/cloud/api-v4/sessions/get-session-cost-cap) and [`PATCH /sessions/{id}/cost-cap`](/cloud/api-v4/sessions/update-session-cost-cap).
+
+To limit a whole key, use a monthly cap.
+
 ## API key monthly spending caps
 
 A key, restricted key or OAuth client can have a monthly USD cap (UTC month), set under **Monthly spend limit (USD)**. At the cap, new runs and browsers get:

@@ -179,6 +179,8 @@ TOPICS = {
     "cloud/guides/credentials": "API keys & OAuth, create, test, rotate, revoke, errors",
     "cloud/guides/credential-security": "Production credentials",
     "cloud/guides/billing": "Pricing, credits and spend limits",
+    "cloud/guides/scheduling": "Schedule tasks, cron",
+    "cloud/guides/integrations": "Connected apps such as Gmail and Slack",
     "cloud/guides/permissions": "Permissions, ready sets and scopes",
     "cloud/guides/oauth-client-credentials": "OAuth client credentials, JWT, access tokens",
     "cloud/guides/secrets": "Website logins and secrets",
@@ -197,7 +199,7 @@ TOPICS = {
 # Each repeats a fact from its page. Change both together.
 ANSWERS = {
     "cloud/browser/quickstart": "POST /browsers, connect to cdpUrl, stop in finally",
-    "cloud/browser/live-preview": "embed liveUrl, readOnly=true to only watch",
+    "cloud/browser/live-preview": "embed liveUrl, readOnly=true to only watch, recordings expire after 7 days",
     "cloud/browser/sticky-identity": "same profileId keeps cookies and localStorage",
     "cloud/browser/proxies": "US by default on POST /browsers, set proxyCountryCode",
     "cloud/browser/settings": "browser timeout 1 to 240 minutes, default 60",
@@ -205,11 +207,12 @@ ANSWERS = {
     "cloud/agent/quickstart": "POST /runs with a task, then poll its status",
     "cloud/agent/models": "price per million tokens for each model",
     "cloud/agent/sessions": "pass sessionId to continue",
-    "cloud/guides/billing": "$0.06 per browser-hour, residential proxy $5/GB",
+    "cloud/guides/billing": "maxCostUsd caps a session's model and search charges, $25 default for new API sessions",
+    "cloud/guides/scheduling": "ask the V4 agent in the dashboard, or POST /runs from cron or n8n",
+    "cloud/guides/integrations": "dashboard only, API-key runs cannot use them",
     "cloud/guides/concurrency": "10 browsers at once on a new project, 50 after $100 paid",
     "cloud/hipaa": "free, sign it yourself, US only",
     "cloud/eu-deployment": "own API key and base URL",
-    "cloud/faq": "API-key runs cannot use dashboard-connected apps",
     "open-source/browser-use-cli": "lets coding agents drive Chrome, free, MIT",
 }
 

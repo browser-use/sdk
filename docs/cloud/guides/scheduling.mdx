@@ -1,0 +1,49 @@
+---
+title: "Schedule a browser agent task"
+sidebarTitle: "Schedule tasks"
+description: "Run a Browser Use agent every day, every weekday or once later. Ask the V4 agent in the dashboard, or start runs from cron, GitHub Actions or n8n."
+icon: "calendar-clock"
+---
+
+## In the dashboard
+
+Tell the V4 agent at [cloud.browser-use.com](https://cloud.browser-use.com) what to do and when. It sets up the timing:
+
+```text
+Every weekday at 9:00 Berlin time, open example.com/prices and tell me what changed.
+```
+
+Your schedules are on the [Scheduled](https://cloud.browser-use.com/scheduled-jobs) page. Pause and resume them there. To delete one, ask the agent in its chat. Each run continues the same chat, so the agent keeps its files and what it learned.
+
+- The agent saves a repeating time in UTC, so a local time moves by one hour when the clocks change.
+- A project can have 50 schedules.
+- Not available in the [EU region](/cloud/eu-deployment).
+- With [zero data retention](/cloud/zero-data-retention) you cannot create new schedules.
+
+## From your code
+
+Let your own scheduler call `POST /api/v4/runs`. This works in the EU and with zero data retention too.
+
+Save as `run-task.sh`:
+
+```bash
+#!/bin/sh
+curl --fail-with-body -sS https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Open https://example.com and return the page title", "maxCostUsd": 2}'
+```
+
+Then start it on weekdays at 9:00:
+
+- **cron:** `0 9 * * 1-5 . /path/to/key.env && /path/to/run-task.sh`. The file `key.env` holds `export BROWSER_USE_API_KEY=...`. Only you should be able to read it. Cron uses the time zone of the machine.
+- **GitHub Actions:** `on: schedule: - cron: "0 9 * * 1-5"`, with the key as a repository secret. The time is UTC.
+- **n8n:** a Schedule Trigger node before the [Browser Use node](/cloud/tutorials/integrations/n8n).
+
+The call returns at once with the run's `id`. Poll `GET /api/v4/runs/{id}/status` until it is `completed`, `failed` or `cancelled`, then read `GET /api/v4/runs/{id}`. V4 runs send no webhooks.
+
+`maxCostUsd` caps the [model and search charges](/cloud/guides/billing#cap-what-one-session-can-spend). To stay logged in between runs, pass a [profile](/cloud/browser/sticky-identity).
+
+## Schedules API
+
+`/api/v4/schedules` is not generally available. It is switched on per project and answers `404` for all others.
