@@ -105,16 +105,17 @@ for source, count in ((intro, 5), (human, 4), (browser, 3)):
     scripts = [block for block in re.findall(r"^```.*?^```$", source, re.M | re.S) if "browsers.create(" in block and "base.extend" not in block]
     assert len(scripts) == count and all(re.search(confirm["js" if "const session" in block else "python"], block) for block in scripts), "confirm the stop"
 # Ctrl-C and SIGTERM at any step must stop the one browser once and exit 1, also when the create answers after the signal.
+# A create refused with 429 is retried with the same key, but not after a signal or when Retry-After is over 10 seconds.
 node_stub = """
 const step = async (name) => {
   console.error(`step ${name}`);
   if (!process.env.AT.split(" ").includes(name)) return;
   process.kill(process.pid, process.env.SIGNAL);
   await new Promise((resolve) => setTimeout(resolve, 100));
-  if (name === "connect" || name === "goto") await new Promise(() => {});
+  if (name !== "create" && name !== "stop") await new Promise(() => {});
 };
-const page = {goto: () => step("goto"), title: async () => "Example Domain"};
-const newPage = async () => page;
+const page = {goto: () => step("goto"), title: async () => (await step("title"), "Example Domain")};
+const newPage = async () => (await step("newPage"), page);
 const connect = async () => {
   await step("connect");
   return {newPage, contexts: () => [{newPage}], close: async () => {}, disconnect: async () => {}};
@@ -122,10 +123,21 @@ const connect = async () => {
 export const chromium = {connectOverCDP: connect};
 export default {connect};
 export class BrowserUse {
-  browsers = {
-    create: async () => (await step("create"), {id: "b1", cdpUrl: "ws://SECRET-cdp"}),
-    stop: async (id) => (await step("stop"), {status: id === "b1" ? "stopped" : "active"}),
-  };
+  constructor({maxRetries = 3}) {
+    this.browsers = {
+      create: async (body, {idempotencyKey = crypto.randomUUID()} = {}) => {
+        const send = () => (console.error(`key ${idempotencyKey}`), step("create"));
+        await send();
+        const retryAfter = Number(process.env.LIMITED);
+        delete process.env.LIMITED;
+        if (retryAfter && process.env.AT === "backoff") setTimeout(step, 100, "backoff");
+        if (retryAfter && !maxRetries) throw Object.assign(Error("limited"), {statusCode: 429, retryAfter});
+        if (retryAfter) await new Promise((resolve) => setTimeout(resolve, 1000)).then(send);
+        return {id: "b1", cdpUrl: "ws://SECRET-cdp"};
+      },
+      stop: async (id) => (await step("stop"), {status: id === "b1" && maxRetries ? "stopped" : "active"}),
+    };
+  }
 }
 """
 (node_script,) = [code for code in re.findall(r"^```js\n(.*?)\n```$", browser, re.M | re.S) if "checkTitle" in code]
@@ -134,13 +146,19 @@ with tempfile.TemporaryDirectory() as folder:
     main = Path(folder, "main.mjs")
     main.write_text(re.sub(r'"(browser-use-sdk/v4|playwright-core|puppeteer-core)"', '"./stub.mjs"', node_script))
     for args in ([], ["puppeteer"]):
-        for at in ("", "create", "connect", "goto", "stop", "create stop"):
+        steps = ("", "create", "connect", "newPage", "goto", "title", "stop", "create stop")
+        for at, limited in (*((at, "") for at in steps), ("", "1"), ("", "11"), ("create", "1"), ("backoff", "1")):
             for signal in ("SIGINT", "SIGTERM") if at else ("",):
-                run = subprocess.run(["node", main, *args], capture_output=True, text=True, timeout=30, env={**os.environ, "AT": at, "SIGNAL": signal})
-                case = (args, at, signal, run)
-                assert run.returncode == (1 if at else 0) and "SECRET" not in run.stdout + run.stderr, case
-                assert run.stderr.count("step create\n") == run.stderr.count("step stop\n") == 1, case
-                assert run.stdout == ("Example Domain\n" if at in ("", "stop") else ""), case
+                env = {**os.environ, "AT": at, "SIGNAL": signal, "LIMITED": limited}
+                run = subprocess.run(["node", main, *args], capture_output=True, text=True, timeout=30, env=env)
+                case = (args, at, signal, limited, run)
+                retried, refused = limited == "1" and not at, limited == "11" or bool(limited and at)
+                assert run.returncode == (1 if at or refused else 0) and "SECRET" not in run.stdout + run.stderr, case
+                assert run.stderr.count("step create\n") == 1 + retried and run.stderr.count("step stop\n") == 1 - refused, case
+                keys = re.findall("^key (.*)$", run.stderr, re.M)
+                assert len(keys) == 1 + retried and len(set(keys)) == 1 and len(keys[0]) == 36, case
+                assert run.stdout == ("Example Domain\n" if at in ("", "stop") and not refused else ""), case
+                assert "create" not in at or "step connect\n" not in run.stderr, case
 # The curl recipe must not create without jq, must reuse its key on a retry and must keep the ID until the API confirms the stop of that browser.
 # It must not print an API response: these can hold the CDP and live URLs.
 curl_page = (DOCS / "cloud/browser/quickstart.mdx").read_text()

@@ -26,18 +26,34 @@ async function checkTitle(url) {
   }
 }
 
-const client = new BrowserUse({baseUrl: "https://api.browser-use.com/api/v4"});
+const baseUrl = "https://api.browser-use.com/api/v4";
+const client = new BrowserUse({baseUrl});
 // Ctrl-C and SIGTERM skip finally. Listen before create, so a browser that is still starting gets stopped too.
 const interrupted = new Promise((_, reject) => {
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
-    console.error("Interrupted. Stopping the browser before exit.");
+    console.error("Interrupted. Stopping any browser before exit.");
     process.exitCode = 1;
-    reject();
+    reject(Error("Interrupted"));
   });
 });
 interrupted.catch(() => {});
-const session = await client.browsers.create({timeout: 5});
+// The SDK cannot cancel its own 429 retries, so one could start a browser after Ctrl-C. Retry here instead.
+async function create() {
+  const once = new BrowserUse({baseUrl, maxRetries: 0});
+  const idempotencyKey = crypto.randomUUID();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await once.browsers.create({timeout: 5}, {idempotencyKey});
+    } catch (error) {
+      const wait = Math.max(2 ** attempt, error.retryAfter ?? 0);
+      if (error.statusCode !== 429 || attempt === 3 || wait > 10) throw error;
+      await Promise.race([interrupted, new Promise((resolve) => setTimeout(resolve, wait * 1000))]);
+    }
+  }
+}
+const session = await create();
 try {
+  if (process.exitCode) throw Error("Interrupted");
   if (!session.cdpUrl) throw Error("Missing CDP URL");
   console.log(await Promise.race([
     checkTitle(session.cdpUrl),
