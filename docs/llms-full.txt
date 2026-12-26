@@ -748,7 +748,7 @@ Set `browserScreenWidth` and `browserScreenHeight` when you create the browser. 
 - [Use Evervault tokens at checkout](/cloud/tutorials/integrations/evervault#3-switch-only-at-the-payment-step) to keep card numbers out of the browser. This example requires custom proxy access.
 - Every create option: [Settings](/cloud/browser/settings). Watch or record it: [Live view](/cloud/browser/live-preview).
 - Label browsers with up to 10 `metadata` pairs (keys up to 100 characters, values up to 1,000) and filter the list with `metadata=key=value` or `metadata=key`; repeated terms must all match. `agentSessionId` filters to an agent's browser. [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
-- Files the browser downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` (`limit` up to 100, page with `cursor` / `nextCursor`; download links expire after 15 minutes). [Reference](/cloud/api-v4/browsers/list-browser-session-downloads).
+- Files: [upload and download guide](/cloud/browser/files). Downloads: `GET /api/v4/browsers/{id}/downloads?includeUrls=true` (`limit` up to 100, page with `cursor` / `nextCursor`; download links expire after 15 minutes). [Reference](/cloud/api-v4/browsers/list-browser-session-downloads).
 - Viewport, device emulation and PDF rendering: [Settings](/cloud/browser/settings#viewport-and-device-emulation).
 
 ## Send feedback
@@ -1103,6 +1103,17 @@ A profile is a saved browser identity. Log in once, then start every later
 browser with the same `profileId`: it opens already logged in, and the site
 sees the same device each time.
 
+## Ways to log in
+
+| Way | Use it when |
+| --- | --- |
+| [Profile](#use-a-profile) | You log in once and reuse the session |
+| [Profile sync](#sync-local-logins) | You are already logged in on your own Chrome (some sites ask again) |
+| [Human takeover](#two-factor-logins) | A person must enter a code or approve |
+| [Secrets](/cloud/guides/secrets) | An agent run needs a password that must not be in the prompt |
+| [1Password](/cloud/guides/1password) | Logins and one-time codes are in a vault |
+| [Secure tokens](/cloud/guides/secure-tokens) (private beta) | The value must stay out of the browser too |
+
 ## What a profile saves
 
 | Data | Saved |
@@ -1243,6 +1254,8 @@ Avoid both presets if CAPTCHA images must stay in the EU. Some challenges can se
 | --- | --- |
 | Price | $5/GB residential. See [Pricing](/cloud/guides/billing). |
 | Country | `proxyCountryCode` (two-letter code). China (`cn`) is not offered. |
+| City | No. Country only. |
+| Datacenter proxies | No. Built-in proxies are residential. |
 | No proxy | `proxyCountryCode: null` |
 | New IP or country while running | `PATCH /api/v4/browsers/{id}/proxy`, or `BrowserUse.setProxy` over CDP |
 | Your own proxy | [Contact sales about Enterprise](https://browser-use.com/enterprise#talk-to-sales) · [Custom proxy settings](#custom-proxy) |
@@ -1427,7 +1440,16 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
 | Labels | `metadata` | Up to 10 key-value pairs. |
-| Secrets | `secretBindings`, `secureTokens` | Private beta. [Secure tokens](/cloud/guides/secure-tokens). |
+| Secrets | `secretBindings`, `secureTokens` | Private beta on this endpoint. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) without `category` need no beta access. |
+
+Several at once:
+
+```bash
+curl https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"timeout": 15, "browserScreenWidth": 1440, "browserScreenHeight": 900, "proxyCountryCode": "de", "enableRecording": true, "metadata": {"job": "invoices"}}'
+```
 
 ## Settings for agent runs
 
@@ -1451,6 +1473,8 @@ and `hasTouch`, and Puppeteer's `setViewport()` and `emulate()`, do nothing.
 
 ## What you can't set
 
+**Timezone and locale.** No create field: they follow the exit IP and country. Over CDP, `Emulation.setTimezoneOverride` works and `Emulation.setLocaleOverride` does not change `navigator.language`. Playwright's `browser.newContext({ timezoneId, locale })` sets both, but a new context does not have the profile's cookies.
+
 **User agent.** `Network.setUserAgentOverride` is always ignored, even with
 `allowResizing`, so Puppeteer's `setUserAgent()` has no effect.
 
@@ -1465,6 +1489,82 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 ```
 
 `kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)
+
+---
+
+# Upload and download files in a cloud browser
+
+Source: https://docs.browser-use.com/cloud/browser/files
+
+> Attach a file to an upload field and get downloads out of a cloud browser that you drive with Playwright or Puppeteer. Limits and storage.
+
+For a browser you drive yourself: `page`, `client` and `session` are the ones from the [quickstart](/cloud/browser/quickstart). With an async Python client, add `await`. An agent run uses a [workspace](/cloud/agent/workspaces) instead.
+
+## Upload
+
+Playwright sends a file from your machine through the CDP connection, under 50 MB in total per call:
+
+```python Python
+page.set_input_files("input[type=file]", "people.csv")
+```
+```typescript TypeScript
+await page.setInputFiles("input[type=file]", "people.csv");
+```
+
+Puppeteer's `uploadFile()` fails, because it looks for the path on the browser's machine. Build the file in the page:
+
+```typescript
+import { readFile } from "node:fs/promises";
+
+const base64 = (await readFile("people.csv")).toString("base64");
+await page.$eval("input[type=file]", (input, name, base64) => {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const data = new DataTransfer();
+  data.items.add(new File([bytes], name));
+  (input as HTMLInputElement).files = data.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}, "people.csv", base64);
+```
+
+`POST /browsers/{id}/files` is not open to all projects. A project without it gets `404 page not found`.
+
+## Download
+
+Files the browser downloads are saved to Browser Use storage. List them a few seconds after the click, also after the browser has stopped (these examples read the first 50):
+
+```python Python
+from urllib.request import urlretrieve
+
+for file in client.browsers.downloads(session.id, include_urls=True).files:
+    urlretrieve(file.url, file.path)
+```
+```typescript TypeScript
+import { writeFile } from "node:fs/promises";
+
+const { files } = await client.browsers.downloads(session.id, { includeUrls: true });
+for (const file of files) {
+  const response = await fetch(file.url!);
+  await writeFile(file.path, Buffer.from(await response.arrayBuffer()));
+}
+```
+```bash curl
+curl -s "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/downloads?includeUrls=true" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+Playwright's `download.saveAs()` fails, because the file is not on your machine.
+
+## Limits and storage
+
+| | |
+| --- | --- |
+| Upload size | Under 50 MB in total per Playwright call |
+| Download links | Work for 15 minutes. List again for a new link. |
+| Files per page | 50, up to 100 with `limit`. Next page: `cursor` = `nextCursor`. |
+| Download size, storage time | No published limit or time. Copy each file to your own storage when the job ends. |
+| Zero data retention | Downloads are [deleted automatically](/cloud/zero-data-retention), so copy them at once. |
+
+Problem with files? [Send feedback](/cloud/guides/feedback), no API key needed.
 
 ---
 
@@ -3428,8 +3528,8 @@ In the web app, a new chat starts on BU 4.0 where it is available, until you pic
 | BU 4.0 | `bu-4.0` | Most tasks. Best balance of accuracy and cost. Default for new US projects. |
 | BU 4.0 Pro | `bu-4.0-pro` | The hardest tasks. Needs credits. |
 | BU 4.0 Mini | `bu-4.0-mini` | Simple tasks at low cost. US and EU. |
-| BU Ultrafast | `bu-ultrafast` | Short, click-heavy flows where latency matters. |
-| BU Fast | `bu-fast` | Like ultrafast, more reasoning per step. |
+| BU Ultrafast | `bu-ultrafast` | Short, click-heavy flows where latency matters. US and EU. |
+| BU Fast | `bu-fast` | Like ultrafast, more reasoning per step. US and EU. |
 | Kimi K3 | `kimi-k3` | Open model, vision and long context. |
 | GLM 5.3 Flash | `glm-5.3-flash` | Open model, low cost per step. |
 
@@ -4153,6 +4253,8 @@ Events cover the run lifecycle, model calls, browser, tools, artifacts and compl
 
 `browser_session_id` is a [cloud browser](/cloud/browser/quickstart) ID. `GET /api/v4/browsers/{id}` returns its `cdpUrl` (restricted credentials use a [ticket](/cloud/guides/restricted-api-keys#connect-to-a-browser)), so you can attach your own CDP client, for example to [capture network events](/cloud/agent/network-capture).
 
+**Page console logs are not saved.** Playwright's and Puppeteer's `console` events stay silent on cloud browsers. While the browser runs, send `Console.enable` over CDP and listen for `Console.messageAdded`.
+
 Problem with events? [Send feedback](/cloud/guides/feedback), no API key needed.
 
 ---
@@ -4266,7 +4368,7 @@ Source: https://docs.browser-use.com/cloud/guides/secrets
 
 > Give a V4 agent run credentials without putting them in the prompt: bind secrets to domains, and the two errors you can hit.
 
-Pass credentials as `secretBindings`. Each binding has an alias, a value and the hostnames where it may be typed. The task refers to the alias, never the value, and the server types it into the focused field.
+Pass credentials as `secretBindings` on an agent run (no beta access needed without `category`). Each binding has an alias, a value and the hostnames where it may be typed. The task refers to the alias, never the value, and the server types it into the focused field.
 
 Once typed, the value is visible to the page and to anything with CDP access. To keep it out of the browser, use [Secure Tokens](/cloud/guides/secure-tokens) (private beta).
 
@@ -4304,6 +4406,7 @@ const run = await client.runs.create({
 ```
 
 - `allowedDomains` takes bare hostnames (no scheme, port, path or wildcard). A host covers its subdomains. It limits where the secret is typed; it is not a browser allowlist (use [network policies](/cloud/browser/network-policies) for that).
+- [Zero data retention](/cloud/zero-data-retention#refused-requests) projects get `403` for `secretBindings` and `opVaultId`.
 - Bindings last one run. A follow-up that needs the credential sends it again.
 - Up to 20 bindings per run, 20 domains per binding. Aliases are 1 to 64 lowercase letters, digits, `-` or `_`. Inline values up to 4,096 bytes after JSON encoding.
 - Once typed, the value is in the page, so treat the browser as holding it.
@@ -6891,7 +6994,7 @@ Paths are under `/api/v4`.
 | `browsers:read` | See the detail of a browser, its downloads, and its recording | `GET /browsers/{id}`, `GET /browsers/{id}/downloads` |
 | `browsers:create` | Start a browser | `POST /browsers` |
 | `browsers:stop` | Stop a browser | `PATCH /browsers/{id}` |
-| `browsers:update` | Read and change the proxy of a running browser, and upload a file to it | `GET /browsers/{id}/proxy`, `PATCH /browsers/{id}/proxy`, `POST /browsers/{id}/files` |
+| `browsers:update` | Read and change the proxy of a running browser, and upload a file to it (not open to all projects) | `GET /browsers/{id}/proxy`, `PATCH /browsers/{id}/proxy`, `POST /browsers/{id}/files` |
 | `browsers:connect` | Get a ticket or a token to control a browser, or a live view link | `POST /browsers/{id}/access-tokens`, `POST /browsers/{id}/live-links` |
 | `browsers:access-read` | See the tokens of a browser and who connected to it | `GET /browsers/{id}/access-tokens`, `GET /browsers/{id}/access-events` |
 | `browsers:revoke` | End one token or every token of a browser | `DELETE /browsers/{id}/access-tokens/{token}`, `POST /browsers/{id}/access-tokens/revoke-all` |
@@ -7189,11 +7292,14 @@ Pay as you go. No subscription, no stealth tier.
 | Proxy off or your own proxy | $0.20/GB. Bringing your own proxy requires [Enterprise](https://browser-use.com/enterprise#talk-to-sales). |
 | Stealth and CAPTCHA solving | Included |
 | Agent runs (V4) | Model tokens, see [token prices](/cloud/agent/models#token-prices) |
+| Web search in agent runs | The search provider's price, no markup: about $0.007 per search. Not in the EU or HIPAA projects. |
 | Bring your own model key (BYOK) | Your provider bills tokens; we charge 0.2× that token cost for orchestration, plus browser and proxy at the rates above |
 
-Rates for the main models: [token prices](/cloud/agent/models#token-prices).
+Rates for the main models: [token prices](/cloud/agent/models#token-prices). Main prices as plain text: [pricing.md](https://browser-use.com/pricing.md).
 
 ## Credits
+
+**Free to start.** The first sign-up with Google, GitHub, Microsoft or Apple gets $1 once. Email sign-ups, with a code or a password, start at $0. Before you pay, you can run 10 browsers at once and use the [free-plan models](/cloud/agent/models#availability).
 
 Top up from $5 in [Settings → Billing](https://cloud.browser-use.com/settings?tab=billing), in whole dollars. Purchased credits never expire; signup credits are a one-time grant. Invoices are under **Billing History → Invoices**.
 
@@ -7366,6 +7472,40 @@ The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three time
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
 
+```python Python
+from concurrent.futures import ThreadPoolExecutor
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+tasks = ["Get the title of example.com", "Get the title of example.org"]
+
+def job(task):
+    run = client.runs.create(task)
+    done = client.runs.wait_for_completion(run.id)
+    return done.status.value, done.result
+
+with ThreadPoolExecutor(max_workers=5) as pool:  # below concurrentSessionLimit
+    print(list(pool.map(job, tasks)))
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const queue = ["Get the title of example.com", "Get the title of example.org"];
+
+async function worker() {
+  for (let task = queue.shift(); task; task = queue.shift()) {
+    const run = await client.runs.create({ task });
+    const { status, result } = await client.runs.waitForCompletion(run.id);
+    console.log(task, status, result);
+  }
+}
+
+await Promise.all(Array.from({ length: 5 }, worker)); // below concurrentSessionLimit
+```
+
+Catch errors inside each job, so one failure does not lose the other results.
+
 ### Keep track of browser lifetime
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).
@@ -7414,12 +7554,12 @@ Each project needs its own BAA.
 ## What changes
 
 - It covers every member and API key in the project from the moment you sign. Earlier data is not covered.
-- Only HIPAA-eligible models served through AWS Bedrock run.
+- Only HIPAA-eligible models served through AWS Bedrock run: `gpt-5.6-luna` (default), `gpt-5.6`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.5`, `gpt-6-luna`, `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4.8`, `claude-opus-4.7`, `claude-sonnet-5-5`, `claude-sonnet-5`, `bu-4.0-mini`, and the `bu-ultrafast` and `bu-fast` presets. A model that is not eligible returns `422`.
 - Integrations, web search, voice input and your own provider keys are turned off.
 - Keep session recording off and do not send health data through the Browser Use LLM gateway. [Recording storage](/cloud/recording-storage) does not change this rule.
 - To turn HIPAA off, contact [support@browser-use.com](mailto:support@browser-use.com).
 
-HIPAA is US only. The [EU region](/cloud/eu-deployment) refuses the BAA, and a HIPAA project cannot run agents in the EU.
+HIPAA is US only. The [EU region](/cloud/eu-deployment) refuses the BAA, and a HIPAA project cannot run agents in the EU. For healthcare in the EU, you therefore cannot combine EU hosting with our BAA: email [sales@browser-use.com](mailto:sales@browser-use.com) before you send health data.
 
 [Zero data retention](/cloud/zero-data-retention) is a separate setting and does not sign a BAA. The [DPA](https://browser-use.com/legal/dpa) needs no signature; health data is covered by the BAA, not the DPA.
 
@@ -7769,7 +7909,7 @@ Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and
 ## Differences from the US region
 
 - Agents are V4 only. Legacy agent endpoints return an error and never fall back to the US.
-- BU 4.0 Mini and supported OpenAI models only. `gpt-6.2-sol` and `gpt-6.2-astra` are US-only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
+- BU 4.0 Mini, `bu-ultrafast`, `bu-fast` and supported OpenAI models only. `gpt-6.2-sol` and `gpt-6.2-astra` are US-only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
 - Managed proxies default to Germany (`de`). Pick another country or `null`. When the agent changes its proxy mid-run, it can only pick EU member states.
 - No [proxy endpoint](/cloud/browser/proxy-endpoint), no browser response caching.
 - Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password and secure tokens, judge and hosted web search.
@@ -8098,7 +8238,9 @@ EU projects reject `judge` with 422. Elsewhere, pass `judge: {}` when you create
 
 ## Can I use Browser Use, Playwright, Puppeteer or Selenium?
 
-The [Browser Use Python library](/open-source/browsers#any-cdp-endpoint), Playwright and Puppeteer [connect over CDP](/cloud/browser/quickstart). Selenium’s `debugger_address` takes a `host:port` pair and cannot use the browser’s WebSocket URL directly.
+The [Browser Use Python library](/open-source/browsers#any-cdp-endpoint), Playwright and Puppeteer [connect over CDP](/cloud/browser/quickstart). **Selenium does not work:** its `debugger_address` takes a `host:port` pair, not the browser’s WebSocket URL. Move the script to Playwright or Puppeteer, or keep Selenium with a provider that supports it.
+
+Every cloud browser is Chromium. **Firefox and WebKit are not supported:** test those with Playwright's own browsers on your machine or in CI.
 
 ## How do I watch the browser?
 
@@ -9602,7 +9744,7 @@ print(agent.run_sync().final_result())
 ```
 
 - The model must support tool calling. Small models (a few billion parameters) reach the page but often fail to finish the task; use the largest model your machine runs well.
-- `Browser('chromium')` keeps the whole run on your machine.
+- `Browser('chromium')` runs the browser on your machine. [Telemetry](/open-source/telemetry) is on by default and sends usage data, including URLs and the final result. Turn it off with `export ANONYMIZED_TELEMETRY=false`.
 - `ChatOllama` from 0.x is replaced by this; importing it raises an `ImportError` that says so.
 
 ## Pydantic AI model strings

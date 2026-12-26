@@ -105,6 +105,42 @@ The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three time
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
 
+<CodeGroup>
+```python Python
+from concurrent.futures import ThreadPoolExecutor
+from browser_use_sdk.v4 import BrowserUse
+
+client = BrowserUse()
+tasks = ["Get the title of example.com", "Get the title of example.org"]
+
+def job(task):
+    run = client.runs.create(task)
+    done = client.runs.wait_for_completion(run.id)
+    return done.status.value, done.result
+
+with ThreadPoolExecutor(max_workers=5) as pool:  # below concurrentSessionLimit
+    print(list(pool.map(job, tasks)))
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const queue = ["Get the title of example.com", "Get the title of example.org"];
+
+async function worker() {
+  for (let task = queue.shift(); task; task = queue.shift()) {
+    const run = await client.runs.create({ task });
+    const { status, result } = await client.runs.waitForCompletion(run.id);
+    console.log(task, status, result);
+  }
+}
+
+await Promise.all(Array.from({ length: 5 }, worker)); // below concurrentSessionLimit
+```
+</CodeGroup>
+
+Catch errors inside each job, so one failure does not lose the other results.
+
 ### Keep track of browser lifetime
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).

@@ -23,7 +23,16 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
 | Labels | `metadata` | Up to 10 key-value pairs. |
-| Secrets | `secretBindings`, `secureTokens` | Private beta. [Secure tokens](/cloud/guides/secure-tokens). |
+| Secrets | `secretBindings`, `secureTokens` | Private beta on this endpoint. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) without `category` need no beta access. |
+
+Several at once:
+
+```bash
+curl https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"timeout": 15, "browserScreenWidth": 1440, "browserScreenHeight": 900, "proxyCountryCode": "de", "enableRecording": true, "metadata": {"job": "invoices"}}'
+```
 
 ## Settings for agent runs
 
@@ -46,6 +55,8 @@ So Playwright's `setViewportSize()`, `emulateMedia()`, `viewport`, `isMobile`
 and `hasTouch`, and Puppeteer's `setViewport()` and `emulate()`, do nothing.
 
 ## What you can't set
+
+**Timezone and locale.** No create field: they follow the exit IP and country. Over CDP, `Emulation.setTimezoneOverride` works and `Emulation.setLocaleOverride` does not change `navigator.language`. Playwright's `browser.newContext({ timezoneId, locale })` sets both, but a new context does not have the profile's cookies.
 
 **User agent.** `Network.setUserAgentOverride` is always ignored, even with
 `allowResizing`, so Puppeteer's `setUserAgent()` has no effect.
