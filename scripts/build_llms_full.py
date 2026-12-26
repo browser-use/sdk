@@ -233,20 +233,23 @@ def slug(text: str) -> str:
     return re.sub("[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def operations(group: dict[str, str]):
+def load_spec(group: dict[str, str]) -> dict:
+    return json.loads((DOCS / group["source"]).read_text())
+
+
+def operations(spec: dict, directory: str):
     """Summary and page route of each operation, as Mintlify names them."""
-    spec = json.loads((DOCS / group["source"]).read_text())
     for ops in spec["paths"].values():
         for method, op in ops.items():
             if method in ("get", "post", "put", "patch", "delete", "options", "head", "trace"):
-                yield op["summary"], f"{group['directory']}/{slug(op['tags'][0])}/{slug(op['summary'])}.md"
+                yield op["summary"], f"{directory}/{slug(op['tags'][0])}/{slug(op['summary'])}.md"
 
 
 def published_routes() -> set[str]:
     """Every published route. The index names each guide and v4 call, but only the entry pages of legacy APIs."""
     routes = set(re.findall(r"^- .*?\]\((/[^)]+)\)", build_index(), re.M))
     for group in schema_groups(json.loads((DOCS / "docs.json").read_text())["navigation"]):
-        routes.update("/" + path for _, path in operations(group))
+        routes.update("/" + path for _, path in operations(load_spec(group), group["directory"]))
         routes.update("/" + p for p in (group["source"], "openapi/" + Path(group["source"]).name) if (DOCS / p).is_file())
     return routes
 
@@ -325,7 +328,7 @@ def build_index() -> str:
 
     lines.extend(["", "## REST v4", ""])
     link("OpenAPI", specs["v4"]["source"])
-    for summary, path in operations(specs["v4"]):
+    for summary, path in operations(load_spec(specs["v4"]), specs["v4"]["directory"]):
         link(summary, path)
     return "\n".join(lines) + "\n"
 
