@@ -137,7 +137,7 @@ def source(audit):
         known.update((path, path + ".md"))
         meta, body = frontmatter(file.read_text())
         if path == "/skill":  # The docs skill, served at /skill.md. It is not a page, but its links must work.
-            links.update((path, match) for match in re.findall(r"https://docs\.browser-use\.com[^\s)`]*", body))
+            links.update((path, match) for match in re.findall(r"https://docs\.browser-use\.com[^\s)`]*[^\s)`.]", body))
             continue
         if meta.get("noindex") == "true" or meta.get("hidden") == "true":
             audit.check(path not in public, f"Excluded page in index {path}")
