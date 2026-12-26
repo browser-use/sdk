@@ -1,0 +1,27 @@
+name: docs-openapi
+
+# The V4 reference pages come from docs/cloud/openapi/v4.json: the public API file of production,
+# plus the changes in scripts/refresh_docs_openapi.py. The daily run fails on any other difference.
+on:
+  pull_request:
+    paths:
+      - 'docs/openapi/**'
+      - 'docs/cloud/openapi/**'
+      - 'scripts/refresh_docs_openapi.py'
+      - 'scripts/docs_openapi_private_beta.json'
+      - '.github/workflows/docs-openapi.yml'
+  schedule:
+    - cron: '41 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the V4 docs with production
+        run: python3 scripts/refresh_docs_openapi.py --check

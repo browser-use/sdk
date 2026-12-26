@@ -734,7 +734,7 @@ Other errors: [FAQ](/cloud/faq#errors).
 ## Lifetime and billing
 
 - When the SDK or API creates a session, disconnecting any CDP client leaves that session running. Only a browser from [`connect.browser-use.com`](#one-url-no-create-call) stops when its connection closes. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). Unused time is refunded. Stopping cannot be undone.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). You pay for the time it ran. Stopping cannot be undone.
 - `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
 - Billed per minute (1 minute minimum) at your account rate, $0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
 - Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
@@ -3382,7 +3382,7 @@ The wait gives up after 4 hours by default. To change that, pass `timeout`: **se
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
-Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to $25 ($10 limit on the free plan); browser time and proxy traffic are not included. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
+Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to $25 ($10 limit on the free plan); browser time and proxy traffic are not included. A call that has started can take the session over the cap. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
 
 Next: pick a [model](/cloud/agent/models), get [typed JSON](/cloud/agent/structured-output), or [follow up](/cloud/agent/sessions).
 
@@ -3410,13 +3410,20 @@ Source: https://docs.browser-use.com/cloud/agent/models
 
 > Pick the model for a V4 agent run: the default, fast presets, open models like Kimi and GLM, and reasoning effort via modelParams.
 
-Omit `model` to use your project's default. New US projects default to **BU 4.0** with `high` reasoning; older US projects and EU projects use GPT-6 Luna (`gpt-6-luna`, high); Bedrock-only projects keep their own default. Set `model` to pin one.
+Omit `model` on a new session to get your project's default. Set `model` to pin one.
+
+| Project | Default |
+| --- | --- |
+| US, created on or after 16 November 2026 (UTC) | `bu-4.0`, or `gpt-6-luna` if the project cannot use `bu-4.0` |
+| US, older | `gpt-6-luna` |
+| EU | `gpt-6-luna` |
+| US, HIPAA-restricted (Bedrock-only) | `gpt-5.6-luna` |
 
 ## Recommended
 
 | Model | `model` | Use it for |
 | --- | --- | --- |
-| BU 4.0 (default) | `bu-4.0` | Most tasks. Best balance of accuracy and cost. |
+| BU 4.0 | `bu-4.0` | Most tasks. Best balance of accuracy and cost. Default for new US projects. |
 | BU 4.0 Pro | `bu-4.0-pro` | The hardest tasks. Needs credits. |
 | BU 4.0 Mini | `bu-4.0-mini` | Simple tasks at low cost. US and EU. |
 | BU Ultrafast | `bu-ultrafast` | Short, click-heavy flows where latency matters. |
@@ -3484,7 +3491,6 @@ USD per 1 million tokens. Browser time ($0.06/hour) and proxy traffic bill separ
 | Grok 4.6 | `grok-4.6` | $2.40 | $0.60 | $7.20 | - |
 | Kimi K3 | `kimi-k3` | $5.40 | $0.54 | $27.00 | - |
 | GLM 5.3 Flash | `glm-5.3-flash` | $0.18 | $0.036 | $0.60 | - |
-| MiniMax M3 | `minimax-m3` | $0.36 | $0.072 | $1.44 | - |
 
 A third-party model that is not in the table bills the provider's rate plus 20%.
 
@@ -3526,7 +3532,7 @@ Using the open-source library instead? Point `ChatOpenAI` at `https://api.firewo
 | `deepseek-v4.1-flash` | `reasoning_effort` | `low`, `high`, `max` |
 | `mimo-v2.6-pro`, `mimo-v2.6-flash` | `thinking.type` | `enabled`, `disabled` |
 
-GLM, Grok, Kimi, MiniMax, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values, for example `Model "gemini-3.1-pro" does not support modelParams.thinkingConfig.thinkingLevel='minimal'. Supported values: high, low, medium`.
+GLM, Grok, Kimi, Claude Fable 5 and the presets take no `modelParams`. An unsupported path or value returns 422 naming the accepted values, for example `Model "gemini-3.1-pro" does not support modelParams.thinkingConfig.thinkingLevel='minimal'. Supported values: high, low, medium`.
 
 **Defaults when you omit `modelParams`:** BU 4.0 models and `gpt-6-luna` use `high`. `gpt-6.1-terra`, `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-astra` and both GPT-6.2 models use `xhigh`. `claude-opus-5`, `claude-sonnet-5` and `claude-opus-5-5` use `thinking: {type: adaptive, display: summarized}`. MiMo and `deepseek-v4.1-flash` use `thinking.type: disabled`.
 
@@ -3552,10 +3558,10 @@ V2 and V3 use a provider-neutral `thinkingLevel` instead: see [Thinking levels (
 
 ## Availability
 
-- **Free plan:** `bu-4.0`, `bu-4.0-mini`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash`, `gemini-3-flash`, `minimax-m3`, `bu-ultrafast`, `bu-fast`. Other models return 403 until you buy credits.
+- **Free plan:** `bu-4.0`, `bu-4.0-mini`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash`, `gemini-3-flash`, `bu-ultrafast`, `bu-fast`. Other models return 403 until you buy credits.
 - **Zero data retention:** `claude-fable-5`, `deepseek-v4.1-flash` and `mimo-*` return 403.
 - **US only:** `bu-4.0`, `bu-4.0-pro`, `kimi-k3`, `glm-5.3-flash`, `gpt-6.2-sol`, `gpt-6.2-astra`. US-only Bedrock projects get 422 for the GPT-6.2 models.
-- **Not in the dashboard picker:** `gpt-6.2-astra` and `minimax-m3` are API-only for now.
+- **Not in the dashboard picker:** `gpt-6.2-astra` is API-only for now.
 - **LLM gateway:** send GPT-6.2 tool calls to `/responses`; `/chat/completions` with tools returns 422.
 
 ## Bring your own key
@@ -3906,7 +3912,7 @@ for (const file of files.files) {
 }
 ```
 
-Uploads appear under `uploads/` in every run that passes the `workspaceId`. Files the agent writes are saved when the run ends. Download URLs expire after 60 seconds; list the files again for fresh ones.
+Uploads appear under `uploads/` in every run that passes the `workspaceId`. Files the agent writes are saved when the run ends. Download URLs expire within 5 minutes, for some projects after 60 seconds. Use them at once, and list the files again for fresh ones.
 
 Workspace files sync between runs, not live. Finish one writer before starting another run that reads its files.
 
@@ -3921,7 +3927,7 @@ To point the agent at specific uploads in one run, pass their upload IDs (from `
 | Agent output under `outputs/`, per file | 500 MiB |
 | Saved per run | 500 files, 500 MiB total |
 
-The agent runs on a 1 GiB disk, so the upload allowance leaves room for runtime files. Files over a limit are not saved, and an oversized output can fail the run; to keep large results, write them to `outputs/`, compress them or split them across runs. A `413` means a limit was hit: remove files, split them or use a fresh workspace, and do not retry the same upload. Check usage with `GET /api/v4/workspaces/{id}/size` (`usedBytes`, `maxBytes`). A download URL expiring after 60 seconds does not mean the file expires. Archiving a workspace is not deleting its files. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
+The agent runs on a 1 GiB disk, so the upload allowance leaves room for runtime files. Files over a limit are not saved, and an oversized output can fail the run; to keep large results, write them to `outputs/`, compress them or split them across runs. A `413` means a limit was hit: remove files, split them or use a fresh workspace, and do not retry the same upload. Check usage with `GET /api/v4/workspaces/{id}/size` (`usedBytes`, `maxBytes`). An expired download URL does not mean that the file expired. Archiving a workspace is not deleting its files. Details in the [workspace API reference](/cloud/api-v4/workspaces/list-workspace-files).
 
 ## Rerunnable scripts
 
@@ -7240,8 +7246,9 @@ curl https://api.browser-use.com/api/v4/runs \
 ```
 
 - It caps the model and search charges of the whole session. **Browser time and proxy traffic are not included.**
-- New API sessions default to $25. On the free plan a session stops at $10 at the latest, even with a higher cap. A follow-up keeps the current cap unless you send a new value.
-- The cap is not exact. It is checked before each model call, so the last call can go above it. Read or change it on a running session with [`GET`](/cloud/api-v4/sessions/get-session-cost-cap) and [`PATCH /sessions/{id}/cost-cap`](/cloud/api-v4/sessions/update-session-cost-cap) with `{"maxCostUsd": 5}`. The new value is the total: money already spent counts against it.
+- New API sessions default to $25. Free-plan sessions also have a $10 limit, even with a higher cap, and that limit includes browser and proxy cost. A follow-up keeps the current cap unless you send a new value.
+- **It is not a hard cap.** It is checked before each model call and search, so a call that has started can take the session over it. Leave some room.
+- Read or change it on a running session with [`GET`](/cloud/api-v4/sessions/get-session-cost-cap) and [`PATCH /sessions/{id}/cost-cap`](/cloud/api-v4/sessions/update-session-cost-cap) with `{"maxCostUsd": 5}`. The new value is the total: money already spent counts against it.
 
 To limit a whole key, use a monthly cap.
 

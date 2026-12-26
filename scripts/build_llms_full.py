@@ -208,7 +208,7 @@ ANSWERS = {
     "cloud/agent/quickstart": "POST /runs with a task, then poll its status",
     "cloud/agent/models": "price per million tokens for each model",
     "cloud/agent/sessions": "pass sessionId to continue",
-    "cloud/guides/billing": "maxCostUsd caps a session's model and search charges, not browser or proxy, default $25, free plan $10",
+    "cloud/guides/billing": "maxCostUsd limits a session's model and search charges, not browser or proxy, a started call can go over, default $25, free plan $10",
     "cloud/guides/scheduling": "ask the V4 agent in the dashboard, or POST /runs from cron, GitHub Actions or n8n",
     "cloud/guides/integrations": "for dashboard chats, API-key runs cannot use them",
     "cloud/guides/concurrency": "10 browsers at once on a new project, 50 after $100 paid",
@@ -261,7 +261,7 @@ def build_index() -> str:
         "# Browser Use",
         "",
         f"> Resolve paths against {SITE}. Read only the relevant Markdown. "
-        f"[Full guides](/llms-full.txt). Use v4 for new Cloud code.",
+        f"[Full guides](/llms-full.txt). [Every feature](https://browser-use.com/features/all.md). Use v4 for new Cloud code.",
         "",
         "## Start here",
         "",
