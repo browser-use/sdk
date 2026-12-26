@@ -19,22 +19,49 @@ async function checkTitle(url) {
     await page.goto("https://example.com");
     const title = await page.title();
     assert.equal(title, "Example Domain");
-    console.log(title);
+    return title;
   } finally {
     if (pup) await browser.disconnect();
     else await browser.close();
   }
 }
 
-const client = new BrowserUse({baseUrl: "https://api.browser-use.com/api/v4"});
-const session = await client.browsers.create({timeout: 5});
+const baseUrl = "https://api.browser-use.com/api/v4";
+const client = new BrowserUse({baseUrl});
+// Ctrl-C and SIGTERM skip finally. Listen before create, so a browser that is still starting gets stopped too.
+const interrupted = new Promise((_, reject) => {
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
+    console.error("Interrupted. Stopping any browser before exit.");
+    process.exitCode = 1;
+    reject(Error("Interrupted"));
+  });
+});
+interrupted.catch(() => {});
+// The SDK cannot cancel its own 429 retries, so one could start a browser after Ctrl-C. Retry here instead.
+async function create() {
+  const once = new BrowserUse({baseUrl, maxRetries: 0});
+  const idempotencyKey = crypto.randomUUID();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await once.browsers.create({timeout: 5}, {idempotencyKey});
+    } catch (error) {
+      const wait = Math.max(2 ** attempt, error.retryAfter ?? 0);
+      if (error.statusCode !== 429 || attempt === 3 || wait > 10) throw error;
+      const delay = Math.min(wait * 1000 + Math.random() * 250, 10_000);
+      await Promise.race([interrupted, new Promise((resolve) => setTimeout(resolve, delay))]);
+    }
+  }
+}
+const session = await create();
 try {
+  if (process.exitCode) throw Error("Interrupted");
   if (!session.cdpUrl) throw Error("Missing CDP URL");
-  await Promise.race([
+  console.log(await Promise.race([
     checkTitle(session.cdpUrl),
     // Some browser calls have no timeout. Without this one, a frozen Chrome would never reach the stop.
     new Promise((_, reject) => setTimeout(reject, 60_000).unref()),
-  ]);
+    interrupted,
+  ]));
 } catch {
   // Uncaught, so Node exits even if the connection is still frozen.
   throw Error("Browser check failed. Check connectivity and the expected title.");
