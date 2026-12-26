@@ -1,7 +1,7 @@
 ---
 title: "Upload and download files in a cloud browser"
 sidebarTitle: "Files"
-description: "Attach a file to an upload field and get downloads out of a cloud browser that you drive with Playwright or Puppeteer. Limits and storage."
+description: "Attach a file to an upload field and get downloads out of a cloud browser that you drive with Playwright or Puppeteer. Limits and links."
 icon: "file-up"
 ---
 
@@ -35,23 +35,36 @@ await page.$eval("input[type=file]", (input, name, base64) => {
 }, "people.csv", base64);
 ```
 
-`POST /browsers/{id}/files` is not open to all projects. A project without it gets `404 page not found`.
-
 ## Download
 
-Files the browser downloads are saved to Browser Use storage. List them a few seconds after the click, also after the browser has stopped (these examples read the first 50):
+Files the browser downloads are saved to Browser Use storage. **Wait until the file is in the list, then stop the browser.** After a stop, Browser Use waits at most 8 seconds for finished downloads to save, so a big file can be lost. These examples wait up to 2 minutes for the first file. For several files, wait until all are listed.
 
 <CodeGroup>
 ```python Python
+import time
 from urllib.request import urlretrieve
 
-for file in client.browsers.downloads(session.id, include_urls=True).files:
+for _ in range(60):
+    files = client.browsers.downloads(session.id, include_urls=True).files
+    if files:
+        break
+    time.sleep(2)
+else:
+    raise TimeoutError("The file is not saved yet. Do not stop the browser.")
+
+for file in files:
     urlretrieve(file.url, file.path)
 ```
 ```typescript TypeScript
 import { writeFile } from "node:fs/promises";
 
-const { files } = await client.browsers.downloads(session.id, { includeUrls: true });
+const deadline = Date.now() + 120_000;
+let { files } = await client.browsers.downloads(session.id, { includeUrls: true });
+while (files.length === 0) {
+  if (Date.now() > deadline) throw new Error("The file is not saved yet. Do not stop the browser.");
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  ({ files } = await client.browsers.downloads(session.id, { includeUrls: true }));
+}
 for (const file of files) {
   const response = await fetch(file.url!);
   await writeFile(file.path, Buffer.from(await response.arrayBuffer()));
@@ -63,16 +76,15 @@ curl -s "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/downloads?inclu
 ```
 </CodeGroup>
 
-Playwright's `download.saveAs()` fails, because the file is not on your machine.
+The list still works after the browser has stopped. Playwright's `download.saveAs()` fails, because the file is not on your machine.
 
-## Limits and storage
+## Limits
 
 | | |
 | --- | --- |
 | Upload size | Under 50 MB in total per Playwright call |
 | Download links | Work for 15 minutes. List again for a new link. |
 | Files per page | 50, up to 100 with `limit`. Next page: `cursor` = `nextCursor`. |
-| Download size, storage time | No published limit or time. Copy each file to your own storage when the job ends. |
 | Zero data retention | Downloads are [deleted automatically](/cloud/zero-data-retention), so copy them at once. |
 
 Problem with files? [Send feedback](/cloud/guides/feedback), no API key needed.
