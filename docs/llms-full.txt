@@ -796,6 +796,34 @@ full control. For a watch-only embed, also make the iframe inert so clicks
 never reach it: `<iframe inert style="pointer-events: none" ...>`. `allowResizing` makes the browser easier to detect, see
 [Stealth](/cloud/browser/stealth).
 
+## Talk to the embed
+
+The embedded viewer and your page exchange `postMessage` events.
+
+**Switch read-only without a reload.** Post this to the iframe. The viewer only
+accepts it from its direct parent page, and `readOnly` must be a boolean. The
+`readOnly` URL parameter is the starting value.
+
+```javascript
+iframe.contentWindow.postMessage({ type: "browser-use:read-only", readOnly: true }, new URL(liveUrl).origin);
+```
+
+**Show the connection state.** The viewer posts
+`{ type: "browser-use:connection", status }` to your page each time the state
+changes. `status` is `connecting`, `connected`, `reconnecting` or `lost`. `lost`
+means the viewer shows an error; it can still move back to `reconnecting` or
+`connected` on a retry. The first `connecting` message means the viewer is
+listening, so send `browser-use:read-only` after it.
+
+```javascript
+window.addEventListener("message", (event) => {
+  if (event.origin !== new URL(liveUrl).origin || event.source !== iframe.contentWindow) return;
+  if (event.data?.type === "browser-use:connection") {
+    showStatus(event.data.status);
+  }
+});
+```
+
 ## Fit the browser to a phone
 
 Create the browser with `allowResizing: true`. Give the iframe the phone's width and height, then set `fit=1` on the existing live URL. Keep any other query parameters intact.
