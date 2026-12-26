@@ -79,6 +79,16 @@ REPLACED = {
 }
 
 
+NOT_OPEN = '**Not open to all projects.** A project without this route gets `404 page not found`, with or without a key. To upload from your own script, see [Files](%s/cloud/browser/files).' % SITE
+
+
+def mark_not_open(spec):
+    """Say on the browser upload page that the route is not open to all projects."""
+    op = spec['paths']['/browsers/{session_id}/files']['post']
+    if not op['description'].startswith(NOT_OPEN):
+        op['description'] = f"{NOT_OPEN}\n\n{op['description']}"
+
+
 def fail_if_replaced_changed(spec, overlay):
     """Stop when the overlay would hide a change of production."""
     def replaced(old, new, where=()):
@@ -171,6 +181,7 @@ def build(fetch):
     # A local file can be raw production text or a file that this script already wrote.
     remove_unavailable(specs[4], strict=4 in fetch)
     merge(specs[4], overlay)
+    mark_not_open(specs[4])
     mark_legacy(specs)
     return specs
 

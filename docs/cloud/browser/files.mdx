@@ -1,0 +1,78 @@
+---
+title: "Upload and download files in a cloud browser"
+sidebarTitle: "Files"
+description: "Attach a file to an upload field and get downloads out of a cloud browser that you drive with Playwright or Puppeteer. Limits and storage."
+icon: "file-up"
+---
+
+For a browser you drive yourself. An agent run uses a [workspace](/cloud/agent/workspaces) instead.
+
+## Upload
+
+Playwright sends a file from your machine through the CDP connection, up to 50 MB per file:
+
+<CodeGroup>
+```python Python
+page.set_input_files("input[type=file]", "people.csv")
+```
+```typescript TypeScript
+await page.setInputFiles("input[type=file]", "people.csv");
+```
+</CodeGroup>
+
+Puppeteer's `uploadFile()` fails, because it looks for the path on the browser's machine. Build the file in the page:
+
+```typescript
+import { readFile } from "node:fs/promises";
+
+const base64 = (await readFile("people.csv")).toString("base64");
+await page.$eval("input[type=file]", (input, name, base64) => {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const data = new DataTransfer();
+  data.items.add(new File([bytes], name));
+  (input as HTMLInputElement).files = data.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}, "people.csv", base64);
+```
+
+`POST /browsers/{id}/files` is not open to all projects. A project without it gets `404 page not found`.
+
+## Download
+
+Files the browser downloads are saved to Browser Use storage. List them a few seconds after the click, also after the browser has stopped:
+
+<CodeGroup>
+```python Python
+from urllib.request import urlretrieve
+
+for file in client.browsers.downloads(session.id, include_urls=True).files:
+    urlretrieve(file.url, file.path)
+```
+```typescript TypeScript
+import { writeFile } from "node:fs/promises";
+
+const { files } = await client.browsers.downloads(session.id, { includeUrls: true });
+for (const file of files) {
+  const response = await fetch(file.url!);
+  await writeFile(file.path, Buffer.from(await response.arrayBuffer()));
+}
+```
+```bash curl
+curl -s "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/downloads?includeUrls=true" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+</CodeGroup>
+
+Playwright's `download.saveAs()` fails, because the file is not on your machine.
+
+## Limits and storage
+
+| | |
+| --- | --- |
+| Upload size | 50 MB per file with Playwright |
+| Download links | Work for 15 minutes. List again for a new link. |
+| Files per page | 50, up to 100 with `limit`. Next page: `cursor` = `nextCursor`. |
+| Download size, storage time | No published limit or time. Copy each file to your own storage when the job ends. |
+| Zero data retention | Downloads are [deleted automatically](/cloud/zero-data-retention). |
+
+Problem with files? [Send feedback](/cloud/guides/feedback), no API key needed.
