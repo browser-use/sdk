@@ -105,6 +105,42 @@ The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three time
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
 
+### Run four jobs in two slots
+
+This standalone Python example opens four billable browsers, at most two at a time. Check for two spare slots first. Other workers in the same project can use those slots before you do. Install the [Playwright dependencies](/cloud/browser/quickstart#install) and set `BROWSER_USE_API_KEY` in the environment.
+
+```python
+import asyncio
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def main():
+    slots = asyncio.Semaphore(2)
+    async with AsyncBrowserUse() as client, async_playwright() as p:
+        async def check(job):
+            async with slots:
+                session = await client.browsers.create(timeout=3)
+                try:
+                    if not session.cdp_url:
+                        raise RuntimeError("CDP unavailable")
+                    browser = await p.chromium.connect_over_cdp(session.cdp_url)
+                    page = browser.contexts[0].pages[0]
+                    await page.set_content(f"<h1>Job {job}</h1>")
+                    return await page.locator("h1").inner_text()
+                finally:
+                    await client.browsers.stop(session.id)
+
+        results = await asyncio.gather(
+            *(check(i) for i in range(4)), return_exceptions=True
+        )
+        for i, value in enumerate(results):
+            print(i, type(value).__name__ if isinstance(value, BaseException) else value)
+
+asyncio.run(main())
+```
+
+Expect one line per job, numbered 0 through 3. The semaphore covers creation through the stop request. If a stop fails, reconcile active sessions before submitting another batch. For multiple machines, use a shared queue and reserve capacity for other clients.
+
 ### Keep track of browser lifetime
 
 Standalone browsers run until you stop them or their `timeout` ends, and closing CDP does not stop them. A V4 agent browser stops about 2 minutes after its last run, or after its `keepAlive`: [Lifetime and billing](/cloud/browser/quickstart#lifetime-and-billing).

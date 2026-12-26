@@ -736,6 +736,8 @@ Set `browserScreenWidth` and `browserScreenHeight` when you create the browser. 
 
 ## More
 
+[Hand control to a person](/cloud/browser/human-takeover) · [Debug and replay](/cloud/browser/debugging) · [Run a batch](/cloud/guides/concurrency#batch-pattern)
+
 - [Use Evervault tokens at checkout](/cloud/tutorials/integrations/evervault#3-switch-only-at-the-payment-step) to keep card numbers out of the browser. This example requires custom proxy access.
 - Every create option: [Settings](/cloud/browser/settings). Watch or record it: [Live view](/cloud/browser/live-preview).
 - Label browsers with up to 10 `metadata` pairs (keys up to 100 characters, values up to 1,000) and filter the list with `metadata=key=value` or `metadata=key`; repeated terms must all match. `agentSessionId` filters to an agent's browser. [List browsers](/cloud/api-v4/browsers/list-browser-sessions).
@@ -773,6 +775,8 @@ control the browser, or embed it in your app.
 
 Add `https://live.browser-use.com` to your CSP `frame-src` if you use one. Treat
 the `liveUrl` and `cdpUrl` as credentials: anyone with them can control the browser.
+
+[Pause Playwright for a human action](/cloud/browser/human-takeover) or [capture a video with error diagnostics](/cloud/browser/debugging).
 
 ## Viewer options
 
@@ -841,6 +845,197 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 
 ---
 
+# Hand a Playwright browser to a person and resume
+
+Source: https://docs.browser-use.com/cloud/browser/human-takeover
+
+> Pause automation, open the private live view and wait for a human action in the same Browser Use Cloud tab.
+
+Let a person approve one step while the script waits. The hosted browser stays open, so Playwright resumes on the same page.
+
+## Try a handoff
+
+Run this on your desktop with a trusted default browser. Set `BROWSER_USE_API_KEY` to a full-access key in your environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install). This creates one billable browser.
+
+Click **Approve demo** in the live view within two minutes. The script waits for the page to change and then stops the browser. This demo uses a local HTML button inside the remote tab and needs no login.
+
+```python
+import webbrowser
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+with BrowserUse() as client, sync_playwright() as p:
+    session = client.browsers.create(timeout=5)
+    try:
+        if not session.live_url or not session.cdp_url:
+            raise RuntimeError("Live view and CDP access are required")
+        browser = p.chromium.connect_over_cdp(session.cdp_url)
+        page = browser.contexts[0].pages[0]
+        page.set_content("""
+            <button onclick="this.textContent='Approved'">
+              Approve demo
+            </button>
+        """)
+        if not webbrowser.open_new_tab(session.live_url):
+            raise RuntimeError("Could not open a local viewer")
+        page.get_by_role("button", name="Approved", exact=True).wait_for(
+            timeout=120000
+        )
+        print("Approved in the same tab")
+    finally:
+        client.browsers.stop(session.id)
+```
+
+## Use it in your app
+
+Replace the demo button with a step in your own application. Pause every process that could send input. Wait for the expected account and page state, then verify any sensitive action on your server. A button label alone does not establish authorization. On timeout, check whether the action landed before retrying.
+
+Treat both URLs as credentials. The live URL may appear in local browser history. Restrict [embedded live views](/cloud/browser/live-preview) to the authorized user. Viewer flags such as `readOnly=true` cannot secure a leaked URL. [Restricted keys](/cloud/guides/restricted-api-keys#live-view) currently receive no live URL.
+
+[Profiles](/cloud/browser/sticky-identity) can preserve browser state between sessions. For a hosted agent, use the [agent handoff flow](/cloud/agent/sessions#human-in-the-loop) to pause and resume the run.
+
+---
+
+# Debug a Playwright session on Browser Use Cloud
+
+Source: https://docs.browser-use.com/cloud/browser/debugging
+
+> Capture browser errors, HTTP failures and a video replay. Verify screen size and retrieve a recording after stopping hosted Chrome.
+
+Use Playwright events to find the failed request and a recording to see what the user saw. Each needs to start before the failure. The video contains pixels. Your code collects the console and network evidence.
+
+## Capture a run
+
+Set `BROWSER_USE_API_KEY` in your environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install). This example creates one billable browser and simulates a 503 response, a failed image request and a JavaScript error. Playwright intercepts both demo URLs locally. Use a project that allows recording and a test account without sensitive data. Save the example as `debug_browser.py` in a private working directory and run `python debug_browser.py`.
+
+```python
+import argparse
+from http.client import HTTPException
+from pathlib import Path
+from shutil import copyfileobj
+from tempfile import NamedTemporaryFile
+import time
+from urllib.request import urlopen
+from uuid import UUID
+
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+demo = "https://demo.invalid/"
+image = demo + "logo.png"
+
+def label(request):
+    if request.url in (demo, image):
+        return request.url
+    return request.resource_type
+
+def capture_run(client, p):
+    session = client.browsers.create(
+        timeout=5, enable_recording=True,
+        browser_screen_width=1440, browser_screen_height=900,
+    )
+    try:
+        print(f"Browser session ID: {session.id}", flush=True)
+        if not session.cdp_url:
+            raise RuntimeError("This session has no CDP URL")
+        browser = p.chromium.connect_over_cdp(session.cdp_url)
+        page = browser.contexts[0].pages[0]
+        page.on("pageerror", lambda _: print("JavaScript error"))
+        page.on("console", lambda msg: print("Console", msg.type))
+        page.on("requestfailed", lambda r: print(
+            "Failed", r.method, label(r), r.failure
+        ))
+        page.on("response", lambda r: print("HTTP", r.status, label(r.request))
+                if r.status >= 400 else None)
+        print("Screen", page.evaluate("[screen.width, screen.height]"))
+        page.route(image, lambda route: route.abort("connectionreset"))
+        page.route(demo, lambda route: route.fulfill(
+            status=503, content_type="text/html", body="""
+            <img src="/logo.png">
+            <button onclick="throw new Error('demo')">Run test</button>
+            """
+        ))
+        page.goto(demo, timeout=30000)
+        with page.expect_event("pageerror", timeout=5000):
+            page.get_by_role("button", name="Run test").click()
+    finally:
+        client.browsers.stop(session.id)
+
+    return session.id
+
+def save_video(url, session_id):
+    path = None
+    try:
+        with urlopen(url, timeout=30) as response:
+            with NamedTemporaryFile(
+                prefix=f"recording-{session_id}-", suffix=".mp4", dir=".", delete=False
+            ) as video:
+                path = Path(video.name)
+                copyfileobj(response, video)
+                size = response.headers.get("Content-Length")
+                if size is not None and video.tell() != int(size):
+                    raise OSError("Incomplete download")
+    except (HTTPException, OSError, ValueError):
+        if path is not None:
+            path.unlink(missing_ok=True)
+        raise SystemExit(
+            f"Video download failed. Retry with python debug_browser.py --session-id {session_id}"
+        ) from None
+    print(f"Video ready: saved {path.name}")
+
+def replay(client, session_id, attempts):
+    for attempt in range(attempts):
+        state = client.browsers.get(session_id)
+        if state.recording_url:
+            save_video(state.recording_url, session_id)
+            return
+        if state.recording_available is False:
+            print("No hosted video")
+            return
+        if attempt + 1 < attempts:
+            time.sleep(2)
+    print(f"Recording pending. Run python debug_browser.py --session-id {session_id}")
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--session-id", type=UUID)
+    args = parser.parse_args()
+
+    with BrowserUse() as client:
+        if args.session_id:
+            replay(client, args.session_id, attempts=1)
+        else:
+            with sync_playwright() as p:
+                session_id = capture_run(client, p)
+            replay(client, session_id, attempts=15)
+```
+
+Expect `HTTP 503` for the page, a connection reset for `logo.png`, then `JavaScript error` after the click. When adapting this to your app, log only known-safe route labels. The example prints full URLs only for the two fixed test requests.
+
+For REST, set `browserScreenWidth` to 1440 and `browserScreenHeight` to 900 at creation. The REST schema has no nested `viewport` field. For Playwright viewport overrides, enable `allowResizing` at creation. Check the screen separately from the page's inner dimensions. See [screen settings](/cloud/browser/settings#viewport-and-device-emulation).
+
+## Read the evidence
+
+- **HTTP 4xx or 5xx** means the server answered. Playwright emits a response even for HTTP errors.
+- **Failed** followed by the HTTP method indicates a transport error such as a connection reset.
+- **JavaScript error** means the page threw an uncaught exception. Use an isolated test page if you need to inspect the message. URLs, headers, console output and trace files can contain secrets.
+
+## Replay the video
+
+**Video ready** prints the name of a new local MP4. Open that file in a trusted viewer. Each download uses a unique filename. The signed URL grants access to the recording, so the script keeps it out of logs. Keep the downloaded MP4 private too.
+
+Cloud starts the upload after the browser stops. If capture fails or the result says **Recording pending**, rerun the script with the browser session ID it printed at creation and the same project's API key.
+
+```bash
+python debug_browser.py --session-id <browser-session-id>
+```
+
+This checks the existing session once and downloads the video when it is ready. If it is still pending, repeat the same command later.
+
+For uploads to your own bucket, [check the storage destination](/cloud/recording-storage) even if no hosted video is available. [Zero Data Retention](/cloud/zero-data-retention) projects normally skip recording. See [live view](/cloud/browser/live-preview) to inspect a running browser or [agent events](/cloud/agent/observability) to follow a hosted run.
+
+---
+
 # Browser profiles: stay logged in, same fingerprint
 
 Source: https://docs.browser-use.com/cloud/browser/sticky-identity
@@ -884,6 +1079,50 @@ curl https://api.browser-use.com/api/v4/browsers \
 Use the browser's existing context (`browser.contexts[0]`). A new context does
 not get the profile's cookies. For an [agent run](/cloud/agent/quickstart), pass
 `browserSettings.profileId` instead.
+
+### Verify persistence without a login
+
+Use a dedicated test profile and a public test page you control. Set `BROWSER_USE_PROFILE_ID`, `TEST_PAGE_URL` and `BROWSER_USE_API_KEY` in the environment and install the [Playwright Python dependencies](/cloud/browser/quickstart#install).
+
+This example starts two billable browsers in sequence. The first writes a unique localStorage marker. The second checks and removes it. Both visits must reach the same origin. The example defaults to the US. For [EU projects](/cloud/eu-deployment), set `BROWSER_USE_REGION=eu` and use a key and profile from your EU project. The script selects the matching endpoint and waits 30 seconds for EU profile changes to sync.
+
+```python
+import os
+import time
+import uuid
+from browser_use_sdk.v4 import BrowserUse
+from playwright.sync_api import sync_playwright
+
+region = os.environ.get("BROWSER_USE_REGION", "us").lower()
+base_url = {
+    "us": "https://api.browser-use.com/api/v4",
+    "eu": "https://api.eu.browser-use.com/api/v4",
+}[region]
+marker = "demo-" + uuid.uuid4().hex
+with BrowserUse(base_url=base_url) as client, sync_playwright() as p:
+    for write in (True, False):
+        session = client.browsers.create(
+            profile_id=os.environ["BROWSER_USE_PROFILE_ID"], timeout=3
+        )
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("CDP unavailable")
+            browser = p.chromium.connect_over_cdp(session.cdp_url)
+            page = browser.contexts[0].pages[0]
+            page.goto(os.environ["TEST_PAGE_URL"], timeout=30000)
+            if write:
+                page.evaluate("k => localStorage.setItem(k, 'ok')", marker)
+            else:
+                result = page.evaluate("k => localStorage.getItem(k)", marker)
+                page.evaluate("k => localStorage.removeItem(k)", marker)
+                if result != "ok":
+                    raise RuntimeError("Profile marker missing")
+                print("Marker restored")
+        finally:
+            client.browsers.stop(session.id)
+        if write:
+            time.sleep(30 if region == "eu" else 2)
+```
 
 ### Start an agent with a saved login
 
@@ -935,7 +1174,7 @@ site's login expires or asks you to verify again. Running browsers keep their ol
 
 - **Profile.** Log in once (synced or by hand), and later browsers skip 2FA
 while the site's cookies are valid.
-- **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
+- **[Human takeover](/cloud/browser/human-takeover).** Open the browser's `liveUrl`, let a person enter the code,
 then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
 
 Before handing control to a person, set [keepAlive](/cloud/agent/sessions#keep-the-browser-open-between-runs) on the run to allow enough time. Free and zero data retention projects always use 120 seconds.
@@ -6933,6 +7172,42 @@ The SDKs retry `429` on any method and `502`/`503`/`504` on GET only, three time
 3. Store each job's run, session and browser IDs.
 4. Poll status, not events, when you only need the result.
 5. Stop every browser you created when its job ends.
+
+### Run four jobs in two slots
+
+This standalone Python example opens four billable browsers, at most two at a time. Check for two spare slots first. Other workers in the same project can use those slots before you do. Install the [Playwright dependencies](/cloud/browser/quickstart#install) and set `BROWSER_USE_API_KEY` in the environment.
+
+```python
+import asyncio
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def main():
+    slots = asyncio.Semaphore(2)
+    async with AsyncBrowserUse() as client, async_playwright() as p:
+        async def check(job):
+            async with slots:
+                session = await client.browsers.create(timeout=3)
+                try:
+                    if not session.cdp_url:
+                        raise RuntimeError("CDP unavailable")
+                    browser = await p.chromium.connect_over_cdp(session.cdp_url)
+                    page = browser.contexts[0].pages[0]
+                    await page.set_content(f"<h1>Job {job}</h1>")
+                    return await page.locator("h1").inner_text()
+                finally:
+                    await client.browsers.stop(session.id)
+
+        results = await asyncio.gather(
+            *(check(i) for i in range(4)), return_exceptions=True
+        )
+        for i, value in enumerate(results):
+            print(i, type(value).__name__ if isinstance(value, BaseException) else value)
+
+asyncio.run(main())
+```
+
+Expect one line per job, numbered 0 through 3. The semaphore covers creation through the stop request. If a stop fails, reconcile active sessions before submitting another batch. For multiple machines, use a shared queue and reserve capacity for other clients.
 
 ### Keep track of browser lifetime
 
