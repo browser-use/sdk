@@ -115,7 +115,8 @@ tasks = ["Get the title of example.com", "Get the title of example.org"]
 
 def job(task):
     run = client.runs.create(task)
-    return client.runs.wait_for_completion(run.id).result
+    done = client.runs.wait_for_completion(run.id)
+    return done.status.value, done.result
 
 with ThreadPoolExecutor(max_workers=5) as pool:  # below concurrentSessionLimit
     print(list(pool.map(job, tasks)))
@@ -129,13 +130,16 @@ const queue = ["Get the title of example.com", "Get the title of example.org"];
 async function worker() {
   for (let task = queue.shift(); task; task = queue.shift()) {
     const run = await client.runs.create({ task });
-    console.log(task, (await client.runs.waitForCompletion(run.id)).result);
+    const { status, result } = await client.runs.waitForCompletion(run.id);
+    console.log(task, status, result);
   }
 }
 
 await Promise.all(Array.from({ length: 5 }, worker)); // below concurrentSessionLimit
 ```
 </CodeGroup>
+
+Catch errors inside each job, so one failure does not lose the other results.
 
 ### Keep track of browser lifetime
 

@@ -205,7 +205,7 @@ ANSWERS = {
     "cloud/browser/sticky-identity": "same profileId keeps cookies and localStorage",
     "cloud/browser/proxies": "US by default on POST /browsers, set proxyCountryCode",
     "cloud/browser/settings": "browser timeout 1 to 240 minutes, default 60",
-    "cloud/browser/files": "setInputFiles up to 50 MB, GET /browsers/{id}/downloads",
+    "cloud/browser/files": "setInputFiles under 50 MB, GET /browsers/{id}/downloads",
     "cloud/browser/captcha-handling": "on by default, no extra cost, not guaranteed",
     "cloud/agent/quickstart": "POST /runs with a task, then poll its status",
     "cloud/agent/models": "price per million tokens for each model",
