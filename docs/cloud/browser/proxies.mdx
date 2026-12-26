@@ -173,6 +173,48 @@ Usage can arrive after the browser stops. If either value is zero, save the
 browser ID and check again later. A zero alone cannot tell you whether
 accounting has finished. [Pricing](/cloud/guides/billing#a-browser-bills-until-it-stops)
 
+## Measure caching on repeat visits
+
+Run this test in the US region. The [EU region](/cloud/eu-deployment#differences-from-the-us-region)
+doesn’t use browser response caching. Changing the proxy country doesn’t change the browser region.
+
+A price monitor might visit hundreds of product pages that all load the same
+stylesheet. Browser Use can serve an eligible file from cache, avoiding another
+download over a metered proxy. The browser can still fetch each product’s price.
+
+The cache checks static resources such as stylesheets, fonts and images.
+A miss lets the request continue to the site. Responses marked `private` or
+`no-store` stay out of the shared cache. A file can also be loaded into memory
+ahead of a request. It counts as a hit when the cache successfully serves it.
+
+On one workload from December 17–21, 2026 (UTC), **77.66% of eligible lookups hit**
+(10,263,740 of 13,216,014). Those hits include 4,882,278 successful deliveries
+of preloaded files. A tiny icon and a large font each count once. Decoded file
+sizes also differ from compressed transfers, so neither measure tells you how
+many proxy MB or dollars you saved.
+
+### Compare metered MB per completed page
+
+1. Pick a fixed list of product URLs. Run one pass in a fresh browser, then
+   run several passes in a second fresh browser. Keep the proxy country, page
+   actions and completion criteria identical. Record completed pages and retries.
+2. Stop both browsers. For each ID, [check usage after stop](#check-proxy-usage-after-stop)
+   and wait for usage to settle before comparing.
+
+   ```bash
+   curl -fsS "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID" \
+     -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+     | jq '{proxyUsedMb, proxyCost}'
+   ```
+
+3. Divide each browser’s `proxyUsedMb` by its completed page count. Compare
+   `proxyCost` per completed page the same way. Repeat the test and alternate
+   which browser runs first.
+
+Even the first pass can hit the shared cache. This comparison measures the
+effect of repeat visits, including browser reuse and startup traffic. Isolating
+the cache’s contribution requires a matched run with caching disabled.
+
 ## Blocked anyway? Tell us
 
 Send the site, country and session ID. No API key needed.
