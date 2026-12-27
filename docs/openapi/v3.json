@@ -283,6 +283,55 @@
         }
       }
     },
+    "/sessions/{session_id}/live-url/rotate": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Rotate Session Live Url",
+        "description": "**Legacy V3 API.** For new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nGive the session a new `liveUrl` key and end the old key. Answers 404 while this API issues no live URL keys. A rotation stops new viewers only: a viewer that already has the page keeps the current browser until that browser stops. Each live URL gives full control of the browser; `readOnly` is a view mode and not an access limit.",
+        "operationId": "rotate_session_live_url_sessions__session_id__live_url_rotate_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{session_id}/messages": {
       "get": {
         "tags": [
@@ -814,7 +863,6 @@
           "Browsers"
         ],
         "summary": "Get Browser Proxy",
-        "description": "**Legacy V3 API.** For new code, use [Get Browser Proxy in V4](https://docs.browser-use.com/cloud/api-v4/browsers/get-browser-proxy).\n\nReturn the current proxy of a running standalone browser: `mode`, `country` and `exitIp`.",
         "operationId": "get_browser_proxy_browsers__session_id__proxy_get",
         "security": [
           {
@@ -854,14 +902,14 @@
               }
             }
           }
-        }
+        },
+        "description": "**Legacy V3 API.** For new code, use [Get Browser Proxy in V4](https://docs.browser-use.com/cloud/api-v4/browsers/get-browser-proxy)."
       },
       "patch": {
         "tags": [
           "Browsers"
         ],
         "summary": "Update Browser Proxy",
-        "description": "**Legacy V3 API.** For new code, use [Update Browser Proxy in V4](https://docs.browser-use.com/cloud/api-v4/browsers/update-browser-proxy).\n\nChange the proxy of a running standalone browser. The browser does not restart, so tabs, cookies and local storage stay.",
         "operationId": "update_browser_proxy_browsers__session_id__proxy_patch",
         "security": [
           {
@@ -918,7 +966,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Legacy V3 API.** For new code, use [Update Browser Proxy in V4](https://docs.browser-use.com/cloud/api-v4/browsers/update-browser-proxy)."
       }
     },
     "/profiles": {
@@ -1836,6 +1885,48 @@
           }
         }
       }
+    },
+    "/x402/token": {
+      "post": {
+        "tags": [
+          "x402"
+        ],
+        "summary": "X402 Token",
+        "description": "**Legacy V3 API.** V4 has no call for this yet, so you can still use this one. For all other new code, use [V4](https://docs.browser-use.com/cloud/api-v4-overview).\n\nGet a wallet token for 24 hours, in the X-Browser-Use-Wallet-Token response header, without a payment",
+        "operationId": "x402_token_x402_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/X402BalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response",
+            "headers": {
+              "X-Browser-Use-Wallet-Token": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2164,7 +2255,7 @@
               }
             ],
             "title": "Live URL",
-            "description": "URL where the browser can be viewed live in real-time"
+            "description": "URL where the browser can be viewed live in real-time. The URL is a secret: it gives full control of the browser."
           },
           "cdpUrl": {
             "anyOf": [
@@ -2176,7 +2267,7 @@
               }
             ],
             "title": "CDP URL",
-            "description": "Chrome DevTools Protocol URL for browser automation"
+            "description": "Chrome DevTools Protocol URL for browser automation. The URL is a secret: it gives full control of the browser."
           },
           "timeoutAt": {
             "type": "string",
@@ -2354,7 +2445,7 @@
               }
             ],
             "title": "Live URL",
-            "description": "URL where the browser can be viewed live in real-time"
+            "description": "URL where the browser can be viewed live in real-time. The URL is a secret: it gives full control of the browser."
           },
           "cdpUrl": {
             "anyOf": [
@@ -2366,7 +2457,7 @@
               }
             ],
             "title": "CDP URL",
-            "description": "Chrome DevTools Protocol URL for browser automation"
+            "description": "Chrome DevTools Protocol URL for browser automation. The URL is a secret: it gives full control of the browser."
           },
           "timeoutAt": {
             "type": "string",
@@ -2500,7 +2591,6 @@
           "claude-opus-4.8",
           "gpt-5.4-mini",
           "glm-5.2",
-          "minimax-m3",
           "grok-4.6",
           "glm-5.3-flash",
           "deepseek-v4-flash-vision",
@@ -2516,7 +2606,7 @@
           "gemini-3.5-flash"
         ],
         "title": "BuModel",
-        "description": "The model to use for the agent. Each model has different capabilities and pricing.\n\n- `bu-mini` / `gemini-3-flash`: Gemini 3 Flash \u2014 fast and cost-effective. Best for simple, well-defined tasks like form filling or data extraction.\n- `bu-max` / `claude-sonnet-4.6` (legacy aliases) / `claude-sonnet-5`: Claude Sonnet 5 \u2014 balanced performance. Best for multi-step workflows that require reasoning and decision-making.\n- `bu-ultra` / `claude-opus-4.6`: Claude Opus 4.6 \u2014 capable general-purpose Opus tier.\n- `claude-opus-4.7`: Claude Opus 4.7 \u2014 most capable. Best for complex tasks that require advanced reasoning, long-horizon planning, or handling ambiguous instructions.\n- `claude-opus-4.8`: Claude Opus 4.8 \u2014 most capable Opus-tier model, state-of-the-art on long-horizon agentic work.\n- `gpt-5.4-mini`: GPT-5.4 mini \u2014 OpenAI's fast and efficient model. Best for tasks that benefit from OpenAI's capabilities.\n- `glm-5.2`: Z.ai GLM 5.2 \u2014 capable, low-cost open model. Best for cost-sensitive agentic tasks.\n- `minimax-m3`: MiniMax M3 \u2014 fast, very low-cost model. Best for simple, high-volume tasks.\n- `grok-4.6`: xAI Grok 4.6. Fast frontier model with a large context window.\n- `glm-5.3-flash`: Z.ai GLM 5.3 Flash. Multimodal, very low cost, served by Fireworks.\n- `deepseek-v4-flash-vision`: DeepSeek V4 Flash Vision. Experimental, very low cost.\n\nAdditional provider models (e.g. `gemini-3.5-flash`, `gpt-5.2`, and `gpt-5-mini`)\nare selectable only with `use_own_key=true`, where your own provider key serves\nthem. The GPT-5.6 family is native when either Browser Use's direct OpenAI key\nor Amazon Bedrock route is configured. GPT-5.5 becomes native only through the\nBedrock rollout."
+        "description": "The model to use for the agent. Each model has different capabilities and pricing.\n\n- `bu-mini` / `gemini-3-flash`: Gemini 3 Flash \u2014 fast and cost-effective. Best for simple, well-defined tasks like form filling or data extraction.\n- `bu-max` / `claude-sonnet-4.6` (legacy aliases) / `claude-sonnet-5`: Claude Sonnet 5 \u2014 balanced performance. Best for multi-step workflows that require reasoning and decision-making.\n- `bu-ultra` / `claude-opus-4.6`: Claude Opus 4.6 \u2014 capable general-purpose Opus tier.\n- `claude-opus-4.7`: Claude Opus 4.7 \u2014 most capable. Best for complex tasks that require advanced reasoning, long-horizon planning, or handling ambiguous instructions.\n- `claude-opus-4.8`: Claude Opus 4.8 \u2014 most capable Opus-tier model, state-of-the-art on long-horizon agentic work.\n- `gpt-5.4-mini`: GPT-5.4 mini \u2014 OpenAI's fast and efficient model. Best for tasks that benefit from OpenAI's capabilities.\n- `glm-5.2`: Z.ai GLM 5.2 \u2014 capable, low-cost open model. Best for cost-sensitive agentic tasks.\n- `grok-4.6`: xAI Grok 4.6. Fast frontier model with a large context window.\n- `glm-5.3-flash`: Z.ai GLM 5.3 Flash. Multimodal, very low cost, served by Fireworks.\n- `deepseek-v4-flash-vision`: DeepSeek V4 Flash Vision. Experimental, very low cost.\n\nAdditional provider models (e.g. `gemini-3.5-flash`, `gpt-5.2`, and `gpt-5-mini`)\nare selectable only with `use_own_key=true`, where your own provider key serves\nthem. The GPT-5.6 family is native when either Browser Use's direct OpenAI key\nor Amazon Bedrock route is configured. GPT-5.5 becomes native only through the\nBedrock rollout."
       },
       "CreateBrowserSessionRequest": {
         "properties": {
@@ -2727,7 +2817,7 @@
               }
             ],
             "title": "CA Bundle",
-            "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+            "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks. A proxy that decrypts TLS with one of these certificates reads each value that passes it, also the real value of a secret and a value that a person typed into a secure link."
           },
           "caBundleUrl": {
             "anyOf": [
@@ -3850,7 +3940,15 @@
             "description": "Current session lifecycle status. Progresses through: `created` (sandbox starting) \u2192 `idle` (ready, waiting for task) \u2192 `running` (task executing) \u2192 `stopped` / `timed_out` / `error`. Poll this field to track progress."
           },
           "model": {
-            "$ref": "#/components/schemas/BuModel",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuModel"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Model",
             "description": "The model tier used for this session."
           },
           "thinkingLevel": {
@@ -3939,7 +4037,7 @@
               }
             ],
             "title": "Liveurl",
-            "description": "URL to view the live browser session. Available immediately on session creation \u2014 can be embedded in an iframe to show the browser in real time."
+            "description": "URL to view the live browser session. Available immediately on session creation \u2014 can be embedded in an iframe to show the browser in real time. The URL is a secret: it gives full control of the browser, also with `readOnly=true`. In the EU region this live URL has no viewer page."
           },
           "recordingUrls": {
             "items": {
@@ -4285,6 +4383,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",
@@ -4427,6 +4532,7 @@
           },
           "nonce": {
             "type": "string",
+            "maxLength": 128,
             "title": "Nonce",
             "description": "Random single-use nonce included in the signed message."
           },
@@ -4444,7 +4550,7 @@
           "signature"
         ],
         "title": "X402BalanceRequest",
-        "description": "Wallet-signature auth payload for a free, read-only balance check"
+        "description": "Wallet-signature auth payload for a free call; each route signs its own action"
       },
       "X402BalanceResponse": {
         "properties": {

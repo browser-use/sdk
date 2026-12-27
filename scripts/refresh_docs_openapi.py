@@ -126,14 +126,24 @@ def remove_unavailable(spec, strict=True):
     # An SDK snapshot can still name this call, which production leaves out because it is not open to all projects.
     if not strict:
         spec['paths'].pop('/browsers/{session_id}/files', None)
-    # V4 answers 403 for this model. V2 and V3 still accept it.
     model = spec['components']['schemas']['RunCreateRequest']['properties']['model']
-    values = [item['enum'] for item in [model, *model.get('anyOf', [])] if STOPPED_MODEL in item.get('enum', [])]
-    if strict and (len(values) != 1 or STOPPED_TEXT not in model['description']):
+    if strict and STOPPED_TEXT not in model['description']:
         raise ValueError(f'{STOPPED_MODEL} changed in production')
-    for names in values:
-        names.remove(STOPPED_MODEL)
     model['description'] = model['description'].replace(STOPPED_TEXT, '')
+
+
+def remove_stopped_model(node, strict):
+    """No API version offers this model. Production must not list it; an older SDK snapshot still can."""
+    if isinstance(node, list):
+        for item in node:
+            remove_stopped_model(item, strict)
+    elif isinstance(node, dict):
+        if isinstance(node.get('enum'), list) and STOPPED_MODEL in node['enum']:
+            if strict:
+                raise ValueError(f'Production offers {STOPPED_MODEL} again')
+            node['enum'].remove(STOPPED_MODEL)
+        for item in node.values():
+            remove_stopped_model(item, strict)
 
 
 def load_local():
@@ -173,6 +183,8 @@ def build(fetch):
         fail_if_replaced_changed(specs[4], overlay)
     # A local file can be raw production text or a file that this script already wrote.
     remove_unavailable(specs[4], strict=4 in fetch)
+    for version, spec in specs.items():
+        remove_stopped_model(spec, strict=version in fetch)
     merge(specs[4], overlay)
     mark_legacy(specs)
     return specs
