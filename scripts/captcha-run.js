@@ -35,7 +35,7 @@
 .cr-hint,.cr-over{position:absolute;left:0;right:0;text-align:center;color:var(--ink);transition:opacity .2s}
 .cr-hint{top:24%;font-size:18px;opacity:0;pointer-events:none}
 .cr[data-hint] .cr-hint{opacity:1}
-.cr-over{top:16%;display:none;padding:0 20px}
+.cr-over{top:max(16%,calc(56px + env(safe-area-inset-top)));display:none;padding:0 20px}
 .cr[data-over] .cr-over{display:block;animation:cr-pop .25s steps(4)}
 .cr-over strong{display:block;font-size:clamp(28px,5vw,44px);line-height:1.1;letter-spacing:-.035em;font-weight:600;color:var(--ink)}
 .cr-over p{margin:10px 0 24px;font-size:17px;color:var(--mute)}
@@ -113,12 +113,14 @@
     const start = svg.getBoundingClientRect();
     const o = { x: start.left, y: start.top, u: start.width / 15 };
     const layout = () => {
+      const was = homeX / u;
       dpr = Math.min(3, devicePixelRatio || 1);
       W = root.clientWidth; H = root.clientHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       u = clamp(Math.round(Math.min(W / 100, H / 95)), 3, 7);
       floor = Math.round(H * (H > W ? 0.68 : 0.76));
       homeX = Math.round(W > 700 ? W * 0.14 : u * 7);
+      if (foes.length) { const by = homeX / u - was; for (const f of foes) f.x += by; next += by; } // turning the phone keeps the distance to the next captcha
       cell = Math.ceil(Math.max(W, H) / 16);
       cells = [];
       const cx = o.x + o.u * 7, cy = o.y + o.u * 10, far = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
@@ -130,7 +132,7 @@
 
     // ---- state
     let mode = 'in', t = 0, last = 0, raf = 0, best = readBest(), played = false;
-    let y = 0, vy = 0, held = false, buffer = 0, squash = 0, dist = 0, speed = 0, score = 0, next = 0, shake = 0, flash = 0, landed = false;
+    let y = 0, vy = 0, buffer = 0, squash = 0, dist = 0, speed = 0, score = 0, next = 0, shake = 0, flash = 0, landed = false;
     let foes = [], bits = [];
     const base = () => clamp(W / u * 0.5, 70, 100);
     const reset = () => {
@@ -143,8 +145,7 @@
       if (calm) return;
       for (let i = 0; i < n; i++) bits.push({ x, y: yy, vx: (Math.random() - 0.5) * 70 * power, vy: -Math.random() * 60 * power, life: 0.3 + Math.random() * 0.4, c: colors[i % colors.length], s: Math.random() > 0.6 ? 2 : 1 });
     };
-    const press = () => { if (mode !== 'run') return; held = true; buffer = 0.12; if (!played) { played = true; delete root.dataset.hint; } };
-    const release = () => { held = false; };
+    const press = () => { if (mode !== 'run') return; buffer = 0.12; if (!played) { played = true; delete root.dataset.hint; } };
 
     const spawn = () => {
       const pool = KINDS.filter((k) => score + foes.length >= k.from), k = pool[(Math.random() * pool.length) | 0];
@@ -241,7 +242,7 @@
       buffer -= dt;
       if (y === 0 && buffer > 0) { vy = V0; y = 0.01; buffer = 0; squash = -0.22; landed = false; puff(homeX / u + 5, 0, 5, [T.soft, T.ink], 0.6); }
       if (y > 0) {
-        vy -= G * (vy > 0 && !held && y > 12 ? 2 : 1) * dt; // a short press is a shorter jump
+        vy -= G * dt; // every press is a full jump: on narrow screens a shorter one cannot clear a captcha
         y += vy * dt;
         if (y <= 0) { y = vy = 0; squash = 0.26; puff(homeX / u + 5, 0, 5, [T.soft, T.ink], 0.6); }
       }
@@ -318,24 +319,32 @@
       } else if (['ArrowDown', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) e.preventDefault(); // these scroll the page
     };
     const down = (e) => { if (!e.target.closest('button')) { e.preventDefault(); press(); } };
-    const away = () => { last = performance.now(); held = false; };
+    const away = () => { last = performance.now(); };
     const html = document.documentElement.style, oldVis = svg.style.visibility, oldOver = html.overflow;
     const bar = innerWidth > document.documentElement.clientWidth; // a scroll bar that takes room: hiding it would move the page
     const gone = document.activeElement;
+    // The page's analytics listen on the document: clicks and moves in the game stop before it, so play is not counted as clicks on the page.
+    const quiet = (e) => {
+      if (!root.contains(e.target)) return;
+      e.stopPropagation();
+      if (e.type !== 'click') return;
+      if (e.target.closest('.cr-x')) close();
+      else if (e.target.closest('.cr-box')) retry();
+    };
     function destroy() {
       if (!open) return;
       open = false; cancelAnimationFrame(raf);
-      removeEventListener('keydown', key, true); removeEventListener('keyup', release, true); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', away);
+      removeEventListener('click', quiet, true); removeEventListener('mousemove', quiet, true); removeEventListener('keydown', key, true); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', away);
       removeEventListener('popstate', destroy);
       walk.forEach((a) => a.play());
       root.remove(); svg.style.visibility = oldVis; html.overflow = oldOver;
       if (gone && gone.isConnected && gone.focus) gone.focus({ preventScroll: true });
     }
     addEventListener('popstate', destroy); // the browser's back button leaves the page under the game
-    addEventListener('keydown', key, true); addEventListener('keyup', release, true); addEventListener('resize', layout); document.addEventListener('visibilitychange', away);
-    root.addEventListener('pointerdown', down); root.addEventListener('pointerup', release); root.addEventListener('pointercancel', release);
+    addEventListener('keydown', key, true); addEventListener('resize', layout); document.addEventListener('visibilitychange', away);
+    root.addEventListener('pointerdown', down);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
-    $('.cr-x').addEventListener('click', close); box.addEventListener('click', retry);
+    addEventListener('click', quiet, true); addEventListener('mousemove', quiet, true);
     root.addEventListener('wheel', (e) => { if (!e.ctrlKey) e.preventDefault(); }, { passive: false }); // the page does not scroll behind the game
     if (!bar) html.overflow = 'hidden';
     document.body.append(root);
@@ -343,7 +352,7 @@
     svg.style.visibility = 'hidden';
     root.focus({ preventScroll: true });
     last = performance.now(); raf = requestAnimationFrame(loop);
-    return { close, press, release, get state() { return { mode, score, y, speed, u, W, homeX, foes: foes.map((f) => ({ x: f.x - dist, w: f.k.w, h: f.k.h, ok: f.ok })) }; } };
+    return { close, press, get state() { return { mode, score, y, speed, u, W, homeX, foes: foes.map((f) => ({ x: f.x - dist, w: f.k.w, h: f.k.h, ok: f.ok })) }; } };
   }
 
   // area: a bigger place to click, for example the window the cursor walks in.
