@@ -70,18 +70,16 @@
     more.append(...LINKS.map(([label, href]) => link(label, href)));
     // The same links as the desktop top bar, from docs.json.
     document.querySelectorAll('#navbar .navbar-link a').forEach((a) => more.append(link(a.textContent.trim(), a.href)));
-    // The top row has no assistant button on phones, so the menu has one.
-    const assistant = document.getElementById('assistant-entry-mobile');
-    if (assistant) {
-      const ask = make('button', '', 'Ask AI');
-      ask.type = 'button';
-      ask.addEventListener('click', () => {
-        menu.querySelector('button[aria-label="Close navigation"]')?.click();
-        setTimeout(() => document.getElementById('assistant-entry-mobile')?.click(), 300);
-      });
-      more.prepend(ask);
-    }
-    items.parentElement.append(products, more);
+    items.parentElement.append(products);
+    // The extra links go into the closed Help group. Products without one show them as rows.
+    const help = [...menu.querySelectorAll('.sidebar-group-header')].find((header) => header.textContent.trim() === 'Help');
+    if (help?.nextElementSibling) {
+      for (const a of [...more.children]) {
+        const item = make('li', '');
+        item.append(a);
+        help.nextElementSibling.append(item);
+      }
+    } else items.parentElement.append(more);
     const dashboard = document.querySelector('#topbar-cta-button a');
     if (dashboard) menu.append(link(`Open ${dashboard.textContent.trim().toLowerCase()}`, dashboard.href, 'bu-menu-cta'));
     closeSections(menu);
