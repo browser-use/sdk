@@ -60,7 +60,7 @@
   const frame = (d, t, w, h) => { d(0, 0, w, h, t.ink); d(1, 1, w - 2, h - 2, t.card); };
   const tick = (d, x, y, c) => { d(x, y + 2, 1, 1, c); d(x + 1, y + 3, 1, 1, c); d(x + 2, y + 2, 1, 1, c); d(x + 3, y + 1, 1, 1, c); d(x + 4, y, 1, 1, c); };
   const KINDS = [
-    { w: 27, h: 11, from: 0, draw(d, t, ok) { frame(d, t, 27, 11); d(2, 2, 7, 7, t.ink); d(3, 3, 5, 5, t.white); if (ok) tick(d, 3, 3, RUST); text(d, 'BOT?', 11, 3, t.ink); } },
+    { w: 27, h: 11, from: 0, draw(d, t, ok) { frame(d, t, 27, 11); d(2, 2, 7, 7, t.ink); d(3, 3, 5, 5, t.white); if (ok) tick(d, 3, 3, RUST); text(d, 'BOT?', 10, 3, t.ink); } },
     { w: 17, h: 21, from: 2, draw(d, t, ok, s) {
       frame(d, t, 17, 21); d(1, 1, 15, 3, RUST); d(2, 2, 8, 1, '#fff');
       for (let i = 0; i < 9; i++) {
@@ -154,6 +154,7 @@
     };
     const lose = () => {
       mode = 'over'; t = 0; shake = calm ? 0 : 0.35; flash = calm ? 0 : 0.12;
+      delete root.dataset.hint;
       const record = score > best;
       if (record) saveBest(best = score);
       puff(homeX / u + 7, -y - 8, 22, [...BLOCKS, T.ink], 1.6);
@@ -307,19 +308,19 @@
         list[(list.indexOf(document.activeElement) + 1) % list.length].focus();
         return;
       }
+      e.stopPropagation(); // the page's own shortcuts rest while the game is open, also the ones with Ctrl or Cmd
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      e.stopPropagation(); // the page's own shortcuts rest while the game is open
       if ([' ', 'ArrowUp', 'Enter', 'w'].includes(e.key)) {
         if (document.activeElement === $('.cr-x') && e.key !== 'ArrowUp') return;
         e.preventDefault();
         if (e.repeat) return;
         if (mode === 'over') retry(); else press();
-      } else if (e.key === 'ArrowDown') e.preventDefault();
+      } else if (['ArrowDown', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) e.preventDefault(); // these scroll the page
     };
     const down = (e) => { if (!e.target.closest('button')) { e.preventDefault(); press(); } };
     const away = () => { last = performance.now(); held = false; };
-    const html = document.documentElement.style, oldVis = svg.style.visibility, oldOver = html.overflow, oldGutter = html.scrollbarGutter;
-    const bar = innerWidth > document.documentElement.clientWidth; // a scroll bar that takes room: keep its room, so nothing moves
+    const html = document.documentElement.style, oldVis = svg.style.visibility, oldOver = html.overflow;
+    const bar = innerWidth > document.documentElement.clientWidth; // a scroll bar that takes room: hiding it would move the page
     const gone = document.activeElement;
     function destroy() {
       if (!open) return;
@@ -327,7 +328,7 @@
       removeEventListener('keydown', key, true); removeEventListener('keyup', release, true); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', away);
       removeEventListener('popstate', destroy);
       walk.forEach((a) => a.play());
-      root.remove(); svg.style.visibility = oldVis; html.overflow = oldOver; html.scrollbarGutter = oldGutter;
+      root.remove(); svg.style.visibility = oldVis; html.overflow = oldOver;
       if (gone && gone.isConnected && gone.focus) gone.focus({ preventScroll: true });
     }
     addEventListener('popstate', destroy); // the browser's back button leaves the page under the game
@@ -335,8 +336,8 @@
     root.addEventListener('pointerdown', down); root.addEventListener('pointerup', release); root.addEventListener('pointercancel', release);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     $('.cr-x').addEventListener('click', close); box.addEventListener('click', retry);
-    if (bar) html.scrollbarGutter = 'stable';
-    html.overflow = 'hidden';
+    root.addEventListener('wheel', (e) => { if (!e.ctrlKey) e.preventDefault(); }, { passive: false }); // the page does not scroll behind the game
+    if (!bar) html.overflow = 'hidden';
     document.body.append(root);
     layout(); draw();
     svg.style.visibility = 'hidden';
