@@ -751,15 +751,6 @@ th {
 #content-area:has(.bu-window) > .mdx-content > :last-child {
   margin-bottom: 56px;
 }
-/* "Copy page" sits on the line above the title, so the title and its short line stay together. */
-#content-area:has(.bu-window) > #header div:has(> #page-context-menu) {
-  position: static;
-}
-#content-area:has(.bu-window) #page-context-menu {
-  position: absolute;
-  top: -8px;
-  right: 0;
-}
 /* The page shows a shorter line. The full description stays in the HTML and the page metadata. */
 #content-area:has(.bu-window) > #header .prose {
   display: none;
@@ -1005,6 +996,32 @@ html.dark .bu-px-w {
   }
 }
 
+@media (min-width: 1024px) {
+  /* "Copy page" sits at the right edge of the column, level with the section name. The window starts below it. */
+  #content-area:has(.bu-window) {
+    grid-template-rows: auto 1fr;
+  }
+  #content-area:has(.bu-window) > #header {
+    grid-area: 1 / 1 / 2 / -1;
+    align-self: start;
+  }
+  #content-area:has(.bu-window) > #header h1 {
+    max-width: calc((100% - 40px) * 0.524);
+  }
+  #content-area:has(.bu-window) > #header div:has(> #page-context-menu) {
+    position: static;
+  }
+  #content-area:has(.bu-window) #page-context-menu {
+    position: absolute;
+    top: -8px;
+    right: 0;
+  }
+  #content-area:has(.bu-window) > .mdx-content > .bu-window {
+    align-self: start;
+    margin-top: 44px;
+  }
+}
+
 /* ---------- Phone layout: Mintlify switches below 1024px ---------- */
 .bu-pick {
   display: none;
@@ -1117,8 +1134,11 @@ html.dark .bu-px-w {
   }
   /* Tables: wrap names in code, so two columns fit. Wider tables scroll sideways. */
   .mdx-content td {
-    min-width: 104px !important;
+    min-width: 64px !important;
     white-space: normal !important;
+  }
+  .mdx-content td:is(:first-child, :last-child) {
+    min-width: 104px !important;
   }
   .mdx-content td code {
     white-space: normal !important;
@@ -1144,6 +1164,14 @@ html.dark .bu-px-w {
     width: auto !important;
     white-space: pre-wrap !important;
     overflow-wrap: anywhere;
+  }
+  /* A code block with a file name gets the same bar as a group of tabs. */
+  .code-block [data-component-part="code-block-header"] {
+    padding: 2px 2px 2px 16px;
+    border-bottom: 1px solid var(--bu-border);
+  }
+  .code-block [data-component-part="code-block-header"] > div:last-child {
+    gap: 0;
   }
   .code-block-copy-button button,
   [data-testid="copy-code-button"] {
