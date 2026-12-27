@@ -2075,8 +2075,7 @@ has, so put any `chrome-extension://` URL it needs in the task.
 
 Uploads that set `key` in `manifest.json` or request `debugger`, `proxy`,
 `processes`, `dns`, `experimental` or any `enterprise.*` permission are refused.
-Zero Data Retention projects need the **Zero Data Retention, except profiles
-and extensions** option.
+Zero Data Retention projects need **Extensions** kept at activation.
 
 ## Send feedback
 
@@ -4422,7 +4421,7 @@ const run = await client.runs.create({
 ```
 
 - `allowedDomains` takes bare hostnames (no scheme, port, path or wildcard). A host covers its subdomains. It limits where the secret is typed; it is not a browser allowlist (use [network policies](/cloud/browser/network-policies) for that).
-- [Zero data retention](/cloud/zero-data-retention#refused-requests) projects get `403` for `secretBindings` and `opVaultId`.
+- [Zero data retention](/cloud/zero-data-retention#refused-requests) projects get `403` for inline `secretBindings` unless they kept **Secrets** at activation, and for 1Password bindings and `opVaultId` unless they kept **1Password**.
 - Bindings last one run. A follow-up that needs the credential sends it again.
 - Up to 20 bindings per run, 20 domains per binding. Aliases are 1 to 64 lowercase letters, digits, `-` or `_`. Inline values up to 4,096 bytes after JSON encoding.
 - Once typed, the value is in the page, so treat the browser as holding it.
@@ -4569,7 +4568,7 @@ Source: https://docs.browser-use.com/cloud/guides/1password-cdp
 
 Use this if you run your own agent on Browser Use browsers (you create the browser and drive it over CDP) and want your end users to sign in with their own 1Password. The 1Password extension runs in the browser, your backend calls it over CDP, the user approves in the 1Password app, and the extension fills and submits the login form. The password never goes through your servers or the Browser Use API. It is in the page only until the fill returns, so keep your model off the page during the fill (see [Rules](#rules)).
 
-1Password Agentic Autofill is a 1Password **partner preview**, so its API can still change. Your end users need a personal 1Password account (Individual or Family, US) with the login in their own vault, and the 1Password desktop app on the Nightly release channel (Settings > Advanced > Release channel). Zero Data Retention projects need the **Zero Data Retention, except profiles and extensions** setting, because full ZDR blocks extensions.
+1Password Agentic Autofill is a 1Password **partner preview**, so its API can still change. Your end users need a personal 1Password account (Individual or Family, US) with the login in their own vault, and the 1Password desktop app on the Nightly release channel (Settings > Advanced > Release channel). Zero Data Retention projects need **Extensions** kept at activation, because ZDR blocks extensions otherwise.
 
 ## Before you start
 
@@ -7596,7 +7595,7 @@ Zero data retention (ZDR) deletes your project's session data automatically. A p
 3. Under **Choose what to keep**, tick what the project still needs. Anything left unticked is deleted or blocked:
    - **Profiles and saved logins** and **Extensions:** kept until you [delete them](/cloud/browser/sticky-identity).
    - **Recordings:** session recordings are kept.
-   - **Secrets (secretBindings):** runs accept inline `secretBindings`. Values are encrypted for the run and deleted when it ends. US only.
+   - **Secrets (secretBindings):** runs accept inline `secretBindings`. Values are encrypted for the run and deleted when it ends.
    - **1Password:** runs accept 1Password `secretBindings` and `opVaultId`. Values are fetched when used and never stored. US only.
 4. Accept the deletion consent. The **Active** badge appears; wait about 30 seconds before new runs. **Download PDF** gives a confirmation of the policy.
 
@@ -7616,8 +7615,8 @@ Without Zero Data Retention, Browser Use keeps your project's data so you can in
 | Service and security logs | US: 365 days, except firewall, storage-event and agent-worker function logs (30 days). EU: 7 days, except usage metering, fixed-IP egress and one internal system log (365 days). Database security logs: 400 days in both regions. Expired logs are removed in the background, not at the exact moment they expire. | Kept for security and operations. Zero Data Retention does not remove them. |
 
 For shorter retention, turn on Zero Data Retention.
-It turns recordings off and cleans up run content automatically after runs finish, as described in [Cleanup window](#cleanup-window).
-To keep recordings with Zero Data Retention in the US region, set up [your own S3 bucket](/cloud/recording-storage), then request recording for each browser or agent run.
+It turns recordings off, unless the project keeps **Recordings**, and cleans up run content automatically after runs finish, as described in [Cleanup window](#cleanup-window).
+To keep recordings in your own storage with Zero Data Retention in the US region, set up [your own S3 bucket](/cloud/recording-storage), then request recording for each browser or agent run.
 
 ## Cleanup window
 
@@ -7635,7 +7634,8 @@ Billing and account records stay. The **Active** badge confirms the policy, not 
 | Session history | Off. With [recording storage](/cloud/recording-storage), History lists only the sessions with a recording in your bucket, without task text or tags. |
 | Session sharing | Off |
 | Profiles, saved logins, extensions | Only when kept at activation |
-| `secretBindings` and `opVaultId` | Only when **Secrets** or **1Password** was kept at activation (US only) |
+| Inline `secretBindings` | Only when **Secrets** was kept at activation |
+| 1Password `secretBindings` and `opVaultId` | Only when **1Password** was kept at activation (US only) |
 | Models that require data retention | Off |
 | Workspace pages, new schedules, new integrations | Off |
 
@@ -7645,7 +7645,8 @@ Blocked features return `403` with a `detail` that says how to fix it:
 
 | Request | Fix |
 | --- | --- |
-| `secretBindings` or `opVaultId` the project didn't keep | Remove them, or use a project that kept **Secrets** or **1Password** |
+| Inline `secretBindings` without **Secrets** kept | Remove them, or use a project that kept **Secrets** |
+| 1Password `secretBindings` or `opVaultId` without **1Password** kept | Remove them, or use a project that kept **1Password** |
 | `secureTokens`, or a secret binding with `category` | Remove them |
 | A model that requires data retention | Choose another model |
 | `browserSettings.profileId` or `extensionIds` the project didn't keep | Remove them, or use a project that kept them |
