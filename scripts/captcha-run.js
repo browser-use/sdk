@@ -297,6 +297,7 @@
     // ---- open and close
     const close = () => {
       if (mode === 'out' || !open) return;
+      if (bar && !left && svg.isConnected) scrollTo({ left: from[0], top: from[1], behavior: 'instant' }); // the scroll bar can still be dragged while the game is open
       const r = svg.getBoundingClientRect(); o.x = r.left; o.y = r.top; o.u = r.width / 15 || o.u;
       t = mode === 'in' ? OUT * (1 - clamp((t / IN - 0.2) / 0.8, 0, 1)) : 0; // closed while opening: turn back from there
       mode = 'out'; layout(); for (const k of ['on', 'hint', 'over']) delete root.dataset[k];
@@ -321,7 +322,7 @@
     const down = (e) => { if (!e.target.closest('button')) { e.preventDefault(); press(); } };
     const away = () => { last = performance.now(); };
     const html = document.documentElement.style, oldVis = svg.style.visibility, oldOver = html.overflow;
-    const bar = innerWidth > document.documentElement.clientWidth; // a scroll bar that takes room: hiding it would move the page
+    const from = [scrollX, scrollY], bar = innerWidth > document.documentElement.clientWidth; // a scroll bar that takes room: hiding it would move the page
     const gone = document.activeElement;
     // The page's analytics listen on the document: clicks and moves in the game stop before it, so play is not counted as clicks on the page.
     const quiet = (e) => {
@@ -331,7 +332,7 @@
       if (e.target.closest('.cr-x')) close();
       else if (e.target.closest('.cr-box')) retry();
     };
-    function destroy() {
+    function destroy(left) { // left: the event when the reader went to another page
       if (!open) return;
       open = false; cancelAnimationFrame(raf);
       removeEventListener('click', quiet, true); removeEventListener('mousemove', quiet, true); removeEventListener('keydown', key, true); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', away);
@@ -357,7 +358,7 @@
 
   // area: a bigger place to click, for example the window the cursor walks in.
   captchaRun.attach = (svg, area = svg, { onOpen, ...options } = {}) => {
-    if (!svg || svg.dataset.captchaRun) return;
+    if (!svg || !area || svg.dataset.captchaRun) return;
     svg.dataset.captchaRun = '1';
     area.setAttribute('role', 'button');
     area.setAttribute('tabindex', '0');
