@@ -13,9 +13,11 @@ Zero data retention (ZDR) deletes your project's session data automatically. A p
 
 1. Finish active runs and save results you need.
 2. In the [US dashboard](https://cloud.browser-use.com/settings?tab=privacy), open **Settings > Privacy & compliance** and select **Enable** beside **Zero Data Retention**.
-3. Pick a mode:
-   - **Full ZDR:** deletes existing profiles, saved logins and uploaded extensions, and blocks new ones.
-   - **ZDR, except profiles and extensions:** keeps them until you [delete them](/cloud/browser/sticky-identity).
+3. Under **Choose what to keep**, tick what the project still needs. Anything left unticked is deleted or blocked:
+   - **Profiles and saved logins** and **Extensions:** kept until you [delete them](/cloud/browser/sticky-identity).
+   - **Recordings:** session recordings are kept.
+   - **Secrets (secretBindings):** runs accept inline `secretBindings`. Values are encrypted for the run and deleted when it ends. US only.
+   - **1Password:** runs accept 1Password `secretBindings` and `opVaultId`. Values are fetched when used and never stored. US only.
 4. Accept the deletion consent. The **Active** badge appears; wait about 30 seconds before new runs. **Download PDF** gives a confirmation of the policy.
 
 ZDR stays on for the life of the project. For different settings, create a new project.
@@ -53,10 +55,11 @@ Billing and account records stay. The **Active** badge confirms the policy, not 
 | --- | --- |
 | Live view | Available while the browser runs |
 | V4 results and output files | Temporary; save them promptly |
-| V4 recordings | Off, unless Browser Use turned on recordings for the project or a browser or run that requests recording sends it to [your own S3 bucket](/cloud/recording-storage) |
+| V4 recordings | Off, unless the project kept **Recordings** at activation or a browser or run that requests recording sends it to [your own S3 bucket](/cloud/recording-storage) |
 | Session history | Off. With [recording storage](/cloud/recording-storage), History lists only the sessions with a recording in your bucket, without task text or tags. |
 | Session sharing | Off |
-| Profiles, saved logins, extensions | Only with **ZDR, except profiles and extensions** |
+| Profiles, saved logins, extensions | Only when kept at activation |
+| `secretBindings` and `opVaultId` | Only when **Secrets** or **1Password** was kept at activation (US only) |
 | Models that require data retention | Off |
 | Workspace pages, new schedules, new integrations | Off |
 
@@ -68,9 +71,10 @@ Blocked features return `403` with a `detail` that says how to fix it:
 
 | Request | Fix |
 | --- | --- |
-| `secretBindings`, `secureTokens` or `opVaultId` | Remove them |
+| `secretBindings` or `opVaultId` the project didn't keep | Remove them, or use a project that kept **Secrets** or **1Password** |
+| `secureTokens`, or a secret binding with `category` | Remove them |
 | A model that requires data retention | Choose another model |
-| `browserSettings.profileId` or `extensionIds` under full ZDR | Remove them, or use a project with **ZDR, except profiles and extensions** |
+| `browserSettings.profileId` or `extensionIds` the project didn't keep | Remove them, or use a project that kept them |
 | A run in a session that already has a profile, under full ZDR | Start a new session without a profile |
 
 <span id="regional-and-model-provider-scope" />
