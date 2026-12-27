@@ -36,6 +36,10 @@ Mintlify switches to its phone layout below 1024px. `style.css` ("Phone layout")
 
 Write a page for people in this order: numbered steps in `<div className="bu-steps">` with the shortest working code, then special cases in `<Accordion>` rows. Closed rows stay in the served HTML. Give a row the `id` of the heading it replaces, so old links still open it.
 
+## Start page game
+
+A click on the browser window on the start page opens a small game. The code is `scripts/captcha-run.js`, the same file as on the website. After a change, run `python3 scripts/build_game.py`. It writes `docs/game/captcha-run.json`, because Mintlify would load a `.js` file on every page. `layout.js` fetches it when the start page is idle. `mint dev` does not serve JSON files, so try the game on the preview.
+
 ## Validation
 
 For each docs change, ask Gemini for a visual critique of the current pages before editing and of the rendered Mintlify preview before signoff. Include desktop and phone screenshots with no private data. Check the first screen, navigation, diagram accuracy and setup friction. Record the findings and fixes, and run the copyable examples from a clean setup. A passing build is not visual review.

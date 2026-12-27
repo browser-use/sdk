@@ -124,6 +124,25 @@
     }
   };
 
+  // The window on the start page opens a small game (scripts/captcha-run.js). It is fetched when the page is ready and idle.
+  // If that fails, the window stays a picture.
+  let game;
+  const addGame = (cursor) => {
+    game ??= new Promise((ready) => (window.requestIdleCallback ?? setTimeout)(ready))
+      .then(() => fetch('/game/captcha-run.json'))
+      .then((response) => response.json())
+      .then((code) => {
+        const script = document.createElement('script');
+        script.textContent = code;
+        document.head.append(script);
+      })
+      .catch(() => {});
+    game.then(() => {
+      // The reader may have moved to another page while it loaded.
+      if (cursor.isConnected) window.captchaRun?.attach(cursor, cursor.closest('.bu-window'));
+    });
+  };
+
   // A link to a heading inside a closed row opens the row. Mintlify then puts the row's own address in the URL,
   // so put the reader's address back before scrolling.
   let revealing = false;
@@ -152,6 +171,7 @@
     const menu = document.getElementById('mobile-nav');
     if (menu) buildMenu(menu);
     document.querySelectorAll('.code-group [role="tablist"]').forEach(buildPicker);
+    document.querySelectorAll('.bu-walker:not([data-captcha-run])').forEach(addGame);
     if (phone.matches) document.querySelectorAll('#content td code').forEach(wrapNames);
   };
   const start = () => {
