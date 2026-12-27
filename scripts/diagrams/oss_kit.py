@@ -2,7 +2,7 @@
 
 Not a generator: the oss-*.py scripts import it (running it writes nothing). Objects are copies of FIG 0.0 / 0.2 / 1.0
 (docs/cloud) so the open-source set reads as the same family: terminal, agent stack, cloud browser windows, local
-Chrome window, two-rail orange cable, ink route. New here: lander chips (blue agent, green harness, orange browser),
+Chrome window, two-rail orange cable, ink route. New here: lander chips (grey agent, green harness, orange browser),
 the dashed AGENT box with its pill, flat mono cards (REPL output, result) and gate plates.
 """
 import math, pathlib, sys
@@ -75,7 +75,7 @@ def name(d, x, y, title, key=None, anchor="middle", size=13):
 
 
 def agent_box(d, x, y, w, h, label="AGENT = HARNESS + BROWSER", align="middle"):
-    """Lander dashed rounded box with a pill label on its top edge (blue chip): centred, or flush right (align="end")."""
+    """Lander dashed rounded box with a pill label on its top edge (grey chip): centred, or flush right (align="end")."""
     t = d.t
     d.add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="16" stroke="{t["agent"]}" stroke-opacity=".7" '
           f'stroke-width="1.2" stroke-dasharray="6 6"/>')

@@ -95,6 +95,7 @@ assert intro_short == human_short and len(human_short) == 3, "keep the short scr
 assert [human_short[0], human_short[2]] == [f"{short_python}\n", f"{short_node}\n"], "keep the short scripts the same for people and agents"
 short_playwright = human_short[1]
 check_typescript(short_playwright)
+assert all(block.count('"CDP connection failed"') == 1 for block in human_short), "hide the connection error"
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
 assert "<QuickPlaywrightPython />" in human
