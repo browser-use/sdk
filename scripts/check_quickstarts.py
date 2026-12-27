@@ -13,9 +13,9 @@ from build_llms_full import DOCS, inline_snippets
 from docs_versions import BROWSER_USE_SDK as SDK
 
 
-def check_typescript(code: str) -> None:
-    """Parse the code and reject top-level await, which fails in a CommonJS project."""
-    assert not re.search(r"^(?=\S).*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
+def check_typescript(code: str, module: bool = False) -> None:
+    """Parse the code and, unless it is for an ES module project, reject top-level await."""
+    assert module or not re.search(r"^(?=\S).*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
     parse = 'require("node:module").stripTypeScriptTypes(require("node:fs").readFileSync(0, "utf8"))'
     subprocess.run(["node", "-e", parse], input=code, text=True, check=True)
 
@@ -66,8 +66,20 @@ for page in (library, cloud):
 
 assert "client.runs.cancel(run.id)" in agent and "wait_for_completion" in agent
 assert "result.status.value" in agent and "Example Domain" in agent
+# People see the short scripts first. The long scripts, which also confirm the stop, sit in closed rows below them.
+SHORT = "minutes, then it stops itself"
+BLOCK = re.compile(r"^```.*?^```\n", re.M | re.S)
+
+
+def human_view(page: str) -> tuple[str, list[str]]:
+    """The human part of a quickstart without its short scripts, and those scripts without fence and install comment."""
+    source = (DOCS / page / "quickstart.mdx").read_text().split('<Visibility for="agents">')[0]
+    scripts = [re.sub(r"^```.*\n(?:(?:#|//) \w+ install .*\n)?|```\n$", "", block) for block in BLOCK.findall(source) if SHORT in block]
+    return BLOCK.sub(lambda block: "" if SHORT in block[0] else block[0], source), scripts
+
+
 # The TypeScript examples must run in an existing CommonJS project without changing its module type.
-intro, human = ((DOCS / page / "quickstart.mdx").read_text().split('<Visibility for="agents">')[0] for page in ("cloud", "cloud/browser"))
+(intro, intro_short), (human, human_short) = map(human_view, ("cloud", "cloud/browser"))
 for source, count in ((intro, 3), (human, 2)):
     tabs = re.findall(r"^```typescript[^\n]*\n(.*?)\n```$|<<'TS'\n(.*?)\nTS$", source, re.M | re.S)
     assert len(tabs) == count and "type=module" not in source
@@ -78,6 +90,24 @@ assert "<QuickPlaywrightTest />" in human and "hostedPage" in browser
 assert "/cloud/browser/production-scripts)" in short and len(short) < 8_500, "keep the agent view of the browser quickstart short"
 (short_python,), (short_node,) = (re.findall(rf"^```{kind}\n(.*?)\n```$", short, re.M | re.S) for kind in ("python", "ts"))
 assert short.index(short_python) < short.index(short_node) < 3_000 - len(short_node), "both scripts must stay at the top of the page"
+# People and agents get the same short scripts. Only the Playwright TypeScript one is not in the agent view, so it runs below.
+assert intro_short == human_short and len(human_short) == 3, "keep the short scripts of both pages the same"
+assert [human_short[0], human_short[2]] == [f"{short_python}\n", f"{short_node}\n"], "keep the short scripts the same for people and agents"
+short_playwright = human_short[1]
+check_typescript(short_playwright)
+own_browser = [re.findall(r"^```python Browser Use · Python\n(?:# pip install [^\n]*\n)?(.*?)\n```$", (DOCS / page / "quickstart.mdx").read_text(), re.M | re.S)[0] for page in ("cloud", "cloud/browser")]
+assert own_browser[0] == own_browser[1] and "live_view=False" in own_browser[0] and "cloud_timeout=5" in own_browser[0], "keep the short Browser Use script the same, capped and without its private live view URL"
+# Every script that people see must at least parse. The hosted agent page installs an ES module project, so its await is fine.
+for page in ("cloud", "cloud/browser", "cloud/agent", "open-source"):
+    source = inline_snippets((DOCS / page / "quickstart.mdx").read_text()).split('<Visibility for="agents">')[0]
+    for kind, code in re.findall(r"^```(python|typescript|ts|bash)\b[^\n]*\n(.*?)\n```$", source, re.M | re.S):
+        if kind == "python":
+            compile(code, page, "exec")
+        elif kind == "bash":
+            subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+        else:
+            check_typescript(code, module=page == "cloud/agent")
+assert all(block.count('"CDP connection failed"') == 1 for block in human_short), "hide the connection error"
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
 assert "<QuickPlaywrightPython />" in human
@@ -100,7 +130,7 @@ owner = re.search(r"^  hostedCdpUrl: \[.*?^  \}, \{ timeout: 60_000 \}\],", host
 assert owner and "browsers.stop(" in owner[0].partition("} finally {")[2] and not re.search(r"connectOverCDP|newPage|\.close\(", owner[0]) and not re.search(r"^(?!\s*//).*\.close\(", hosted, re.M)
 # Playwright and Puppeteer print the CDP URL, which can hold a token, when they fail to connect.
 for page, count in (("cloud/browser", 3), ("cloud", 5)):
-    source = (DOCS / page / "quickstart.mdx").read_text().split('<Visibility for="agents">')[0]
+    source = human_view(page)[0]
     blocks = re.findall(r"^```.*?^```$", source, re.M | re.S)
     connecting = [block for block in blocks if re.search(r"connect_over_cdp|connectOverCDP|puppeteer\.connect", block)]
     assert len(connecting) == count, page
@@ -222,6 +252,7 @@ const step = async (name, result) => {
   return result;
 };
 const page = {goto: () => step("goto"), title: () => step("title", "Example Domain")};
+export const chromium = {connectOverCDP: (target) => target !== url ? Promise.reject(Error("wrong URL")) : step("connect", {contexts: () => [{newPage: () => step("newPage", page)}], close: async () => {}})};
 export default {connect: ({browserWSEndpoint}) => browserWSEndpoint !== url ? Promise.reject(Error("wrong connect option")) : step("connect", {newPage: () => step("newPage", page), disconnect: async () => {}})};
 export class BrowserUse {
   browsers = {create: ({timeout}) => step(timeout ? "create" : "create without timeout", {id: "b1", cdpUrl: url}), stop: (id) => step(`stop ${id}`, {status: "stopped"})};
@@ -232,7 +263,8 @@ with tempfile.TemporaryDirectory() as folder:
     Path(folder, "main.py").write_text(re.sub(r"^from (browser_use_sdk\.v4|playwright\.sync_api) ", "from stub ", short_python, flags=re.M))
     Path(folder, "stub.mjs").write_text(short_node_stub)
     Path(folder, "main.mts").write_text(re.sub(r'"(browser-use-sdk/v4|puppeteer-core)"', '"./stub.mjs"', short_node))
-    for command in ([sys.executable, "main.py"], ["node", "--experimental-strip-types", "main.mts"]):
+    Path(folder, "playwright.mts").write_text(re.sub(r'"(browser-use-sdk/v4|playwright-core)"', '"./stub.mjs"', short_playwright))
+    for command in ([sys.executable, "main.py"], ["node", "--experimental-strip-types", "main.mts"], ["node", "--experimental-strip-types", "playwright.mts"]):
         for at in ("", "create", "connect", "newPage", "goto", "title"):
             run = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=30, env={**os.environ, "AT": at})
             case = (command, at, run)

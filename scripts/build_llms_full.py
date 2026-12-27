@@ -22,6 +22,10 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 TAG_LINE = re.compile(r"^\s*</?[A-Za-z][\w.]*(\s[^<>]*)?/?>\s*$")
 INLINE_SELF_CLOSING = re.compile(r"<[A-Za-z][\w.]*(\s[^<>]*)?/>")
 INLINE_TAG = re.compile(r"</?[A-Z][\w.]*(\s[^<>]*)?>")
+# Introduction rows: a link or list item that holds a bold label and a short text, and the decorative window
+ROW = re.compile(r'^\s*<(?:a [^>]*href="([^"]+)"|li)>(?:<span[^>]*>)?<strong>(.*?)</strong><span>(.*?)</span>.*$')
+LEAD = re.compile(r'^\s*<div className="[^"]*">([^<]+)</div>$')
+DECORATION = re.compile(r'^<div [^>]*aria-hidden="true">\n.*?^</div>$', re.M | re.S)
 TITLE_ATTR = re.compile(r'\btitle="([^"]+)"')
 
 
@@ -55,7 +59,7 @@ def clean_body(body: str) -> str:
     in_code = False
     indent = 0  # indent of the last prose line, which JSX nesting adds before a list
     open_tag: list[str] | None = None  # lines of a JSX tag that spans several lines
-    for line in body.splitlines():
+    for line in DECORATION.sub("", body).splitlines():
         if open_tag is not None:
             open_tag.append(line)
             if ">" in line:
@@ -84,6 +88,11 @@ def clean_body(body: str) -> str:
             if title and not line.lstrip().startswith("</"):
                 out.append(f"**{title.group(1)}**")
             continue
+        if row := ROW.match(line):
+            href, label, text = row.groups()
+            line = f"- [{label}]({href}): {text}" if href else f"- {label}: {text}"
+        line = re.sub(r"^(#+ .*?) \{#[\w-]+\}$", r"\1", line)
+        line = LEAD.sub(r"\1", line)
         line = INLINE_SELF_CLOSING.sub("", line)
         line = INLINE_TAG.sub("", line)
         line = line.replace("\\$", "$").rstrip()

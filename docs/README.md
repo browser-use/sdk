@@ -30,6 +30,12 @@ After Mintlify publishes, run `python3 scripts/check_docs_seo.py --live` against
 
 A passing check establishes technical eligibility. For actual search outcomes, compare the same queries and landing pages over matched weekdays in Search Console when available. Keep impressions, clicks and CTR separate from referral sessions, code copies and dashboard visits. Record missing data explicitly.
 
+## Phone layout
+
+Mintlify switches to its phone layout below 1024px. `style.css` ("Phone layout") moves the menu button into the top row, sizes text and code, and wraps shell commands. `layout.js` adds what CSS cannot: the product switch, closed groups and links in the menu, and a native select that drives the tabs of a `CodeGroup`. Mintlify's own `dropdown` option lists languages, so four tabs in shell all read "shellscript". Both files rely on Mintlify's markup (`#mobile-nav`, `#navbar`, `.code-group`). If that changes, the menu and tabs still work without them. Check a phone after a Mintlify update.
+
+Write a page for people in this order: numbered steps in `<div className="bu-steps">` with the shortest working code, then special cases in `<Accordion>` rows. Closed rows stay in the served HTML. Give a row the `id` of the heading it replaces, so old links still open it.
+
 ## Validation
 
 For each docs change, ask Gemini for a visual critique of the current pages before editing and of the rendered Mintlify preview before signoff. Include desktop and phone screenshots with no private data. Check the first screen, navigation, diagram accuracy and setup friction. Record the findings and fixes, and run the copyable examples from a clean setup. A passing build is not visual review.
