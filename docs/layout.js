@@ -1,5 +1,5 @@
 // Phone layout (under 1024px): product switch, closed groups, extra links and the dashboard button in the menu,
-// and a language picker on code groups. Without this file the menu, the tabs and all content still work.
+// a language picker on code groups and better line breaks in tables. Without this file the menu, the tabs and all content still work.
 (() => {
   const PRODUCTS = [
     ['Cloud', '/cloud/quickstart', /^\/(?!open-source|cloud\/api-)/],
@@ -107,6 +107,23 @@
     bar.append(picker);
   };
 
+  // Names in table cells wrap after signs such as "_" and "." or before a capital instead of in the middle of a word. Copied text is the same.
+  const phone = matchMedia('(max-width: 1023px)');
+  const wrapped = new WeakSet();
+  const wrapNames = (code) => {
+    if (wrapped.has(code)) return;
+    wrapped.add(code);
+    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      const parts = text.data.replace(/[_.(=,](?=[^\s./)\d-])|[\w}]\/(?=\w)|\w:(?=[a-z])|[a-z](?=[A-Z])/g, '$&\n').split('\n');
+      // One very long word may still break anywhere, so it does not widen the table.
+      if (parts.some((part) => /[^\s-]{21}/.test(part))) code.style.overflowWrap = 'anywhere';
+      if (parts.length > 1) text.replaceWith(...parts.flatMap((part, index) => (index ? [document.createElement('wbr'), part] : [part])));
+    }
+  };
+
   // A link to a heading inside a closed row opens the row. Mintlify then puts the row's own address in the URL,
   // so put the reader's address back before scrolling.
   let revealing = false;
@@ -135,6 +152,7 @@
     const menu = document.getElementById('mobile-nav');
     if (menu) buildMenu(menu);
     document.querySelectorAll('.code-group [role="tablist"]').forEach(buildPicker);
+    if (phone.matches) document.querySelectorAll('#content td code').forEach(wrapNames);
   };
   const start = () => {
     new MutationObserver(() => {
@@ -145,6 +163,7 @@
     reveal(location.hash);
   };
 
+  phone.addEventListener('change', update);
   addEventListener('hashchange', (event) => reveal(new URL(event.newURL).hash));
   addEventListener('mintlify:navigate', () => reveal(location.hash));
   addEventListener('click', (event) => {

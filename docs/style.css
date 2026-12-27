@@ -18,6 +18,10 @@
 
   /* Light tokens match browser-use.com: paper #f6f2ea, card #fffcf6, ink #1e1915, rust #b8411b */
   --bu-accent: #b8411b;
+  /* Filled areas and the text on them */
+  --bu-fill: #b8411b;
+  --bu-on-fill: #fff;
+  --bu-on-fill-muted: #ffe9df;
   --bu-fg: #1e1915;
   --bu-text: #3c4149;
   --bu-muted: #6b6f76;
@@ -44,6 +48,9 @@
 
 html.dark {
   --bu-accent: #fe750e;
+  --bu-fill: #fe750e;
+  --bu-on-fill: #0f1011;
+  --bu-on-fill-muted: #2a1200;
   --bu-fg: #f7f8f8;
   --bu-text: #d0d6e0;
   --bu-muted: #8a8f98;
@@ -718,8 +725,8 @@ th {
   width: 28px;
   height: 28px;
   margin-right: 10px;
-  background: #b8411b;
-  color: #fff;
+  background: var(--bu-fill);
+  color: var(--bu-on-fill);
   font-size: 15px;
   letter-spacing: 0;
 }
@@ -751,15 +758,6 @@ th {
 #content-area:has(.bu-window) > .mdx-content > :last-child {
   margin-bottom: 56px;
 }
-/* "Copy page" sits on the line above the title, so the title and its short line stay together. */
-#content-area:has(.bu-window) > #header div:has(> #page-context-menu) {
-  position: static;
-}
-#content-area:has(.bu-window) #page-context-menu {
-  position: absolute;
-  top: -8px;
-  right: 0;
-}
 /* The page shows a shorter line. The full description stays in the HTML and the page metadata. */
 #content-area:has(.bu-window) > #header .prose {
   display: none;
@@ -776,15 +774,15 @@ th {
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  background: #b8411b;
-  color: #fff;
+  background: var(--bu-fill);
+  color: var(--bu-on-fill);
   font-size: 13px;
 }
 .bu-window-bar i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #fff;
+  background: currentColor;
 }
 .bu-window-bar span {
   margin-left: 8px;
@@ -834,10 +832,20 @@ html.dark .bu-px-w {
     animation: bu-leg-b 0.44s steps(1) infinite;
   }
 }
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .bu-walker {
+    animation: bu-walk-wide 14s linear infinite;
+  }
+}
 @keyframes bu-walk {
   0% { transform: translateX(-280px); }
   40%, 60% { transform: none; }
   100% { transform: translateX(280px); }
+}
+@keyframes bu-walk-wide {
+  0% { transform: translateX(calc(-50cqw - 40px)); }
+  40%, 60% { transform: none; }
+  100% { transform: translateX(calc(50cqw + 40px)); }
 }
 @keyframes bu-leg-a {
   50% { opacity: 0; }
@@ -898,15 +906,15 @@ html.dark .bu-px-w {
 }
 .bu-door-main,
 .bu-door-main:hover {
-  border-color: #b8411b !important;
-  background: #b8411b;
-  color: #fff;
+  border-color: var(--bu-fill) !important;
+  background: var(--bu-fill);
+  color: var(--bu-on-fill);
 }
 .bu-door-main:hover {
-  background: #a53916;
+  background: color-mix(in srgb, var(--bu-fill) 90%, #000);
 }
 .bu-door-main span span {
-  color: #ffe9df;
+  color: var(--bu-on-fill-muted);
 }
 .bu-how {
   margin: 0;
@@ -924,7 +932,7 @@ html.dark .bu-px-w {
   left: 0;
   width: 12px;
   height: 12px;
-  background: #b8411b;
+  background: var(--bu-fill);
 }
 .bu-how li:not(:last-child)::after {
   content: "";
@@ -933,7 +941,7 @@ html.dark .bu-px-w {
   bottom: -7px;
   left: 5px;
   width: 2px;
-  background: #b8411b;
+  background: var(--bu-fill);
 }
 .bu-how :is(strong, span) {
   display: block;
@@ -949,31 +957,31 @@ html.dark .bu-px-w {
   font-size: 15px;
 }
 @media (min-width: 768px) {
-  /* Wide: words left, window right, then three choices in a row. */
-  #content-area:has(.bu-window) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    align-content: start;
-    column-gap: 40px;
-  }
-  #content-area:has(.bu-window) > *,
-  #content-area:has(.bu-window) > .mdx-content > * {
-    grid-column: 1 / -1;
-  }
+  /* Wide: title, short line, window, then three choices in a row. */
   #content-area:has(.bu-window) > #header {
-    grid-area: 1 / 1;
-    align-self: end;
+    order: -5;
   }
-  #content-area:has(.bu-window) > .mdx-content > .bu-lead {
-    grid-area: 2 / 1;
+  #content-area:has(.bu-window) #page-title {
+    font-size: 30px;
+    line-height: 1.2;
   }
-  #content-area:has(.bu-window) > .mdx-content > .bu-window {
-    grid-area: 1 / 2 / 3 / 3;
-    align-self: center;
-    margin: 0;
+  #content-area:has(.bu-window) .bu-lead {
+    order: -4;
+  }
+  #content-area:has(.bu-window) .bu-window {
+    margin: 28px 0 0;
+  }
+  .bu-window-stage {
+    height: 112px;
+    container-type: inline-size;
+  }
+  .bu-walker {
+    width: 60px;
+    margin-left: -30px;
   }
   .bu-doors {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 10px;
   }
   .bu-door {
     align-items: flex-start;
@@ -1002,6 +1010,24 @@ html.dark .bu-px-w {
     left: 12px;
     width: auto;
     height: 2px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mdx-content td wbr {
+    display: none;
+  }
+  /* "Copy page" sits at the right edge of the column, level with the section name. */
+  #content-area:has(.bu-window) #page-title {
+    margin-top: 18px;
+  }
+  #content-area:has(.bu-window) > #header div:has(> #page-context-menu) {
+    position: static;
+  }
+  #content-area:has(.bu-window) #page-context-menu {
+    position: absolute;
+    top: -8px;
+    right: 0;
   }
 }
 
@@ -1117,12 +1143,15 @@ html.dark .bu-px-w {
   }
   /* Tables: wrap names in code, so two columns fit. Wider tables scroll sideways. */
   .mdx-content td {
-    min-width: 104px !important;
+    min-width: 64px !important;
     white-space: normal !important;
+  }
+  .mdx-content td:is(:first-child, :last-child) {
+    min-width: 104px !important;
   }
   .mdx-content td code {
     white-space: normal !important;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .mdx-content table,
   [data-component-part="card-content"] {
@@ -1144,6 +1173,14 @@ html.dark .bu-px-w {
     width: auto !important;
     white-space: pre-wrap !important;
     overflow-wrap: anywhere;
+  }
+  /* A code block with a file name gets the same bar as a group of tabs. */
+  .code-block [data-component-part="code-block-header"] {
+    padding: 2px 2px 2px 16px;
+    border-bottom: 1px solid var(--bu-border);
+  }
+  .code-block [data-component-part="code-block-header"] > div:last-child {
+    gap: 0;
   }
   .code-block-copy-button button,
   [data-testid="copy-code-button"] {
@@ -1424,8 +1461,8 @@ html.dark .bu-px-w {
     flex: none;
     min-height: 54px;
     margin: 12px 20px calc(12px + env(safe-area-inset-bottom)) calc(20px + var(--bleed));
-    background: #b8411b;
-    color: #fff;
+    background: var(--bu-fill);
+    color: var(--bu-on-fill);
     font-size: 17px;
     font-weight: 600;
   }
