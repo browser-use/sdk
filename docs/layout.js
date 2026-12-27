@@ -137,7 +137,10 @@
         document.head.append(script);
       })
       .catch(() => {});
-    game.then(() => window.captchaRun?.attach(cursor, cursor.closest('.bu-window')));
+    game.then(() => {
+      // The reader may have moved to another page while it loaded.
+      if (cursor.isConnected) window.captchaRun?.attach(cursor, cursor.closest('.bu-window'));
+    });
   };
 
   // A link to a heading inside a closed row opens the row. Mintlify then puts the row's own address in the URL,
