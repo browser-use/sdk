@@ -23,7 +23,7 @@ Real Chrome in the cloud. Fewer blocks, and logins you can reuse.
 
 ## Launch a browser
 
-[Create a key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), set it as `BROWSER_USE_API_KEY`, then run this:
+[Create a key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and set it as `BROWSER_USE_API_KEY`. Run the install line, save the code as `main.py` or `index.ts`, then start it with `python main.py` (3.11+) or `npx tsx index.ts`.
 
 ```python Browser Use · Python
 # pip install browser-use==1.0.12
@@ -31,7 +31,10 @@ from browser_use import Agent, Browser
 
 agent = Agent(
     "Read the title of example.com",
-    browser=Browser(cloud_timeout=5),
+    browser=Browser(
+        cloud_timeout=5,  # minutes
+        live_view=False,
+    ),
 )
 print(agent.run_sync().final_result())
 ```
@@ -489,7 +492,10 @@ from browser_use import Agent, Browser
 
 agent = Agent(
     "Read the title of example.com",
-    browser=Browser(cloud_timeout=5),
+    browser=Browser(
+        cloud_timeout=5,  # minutes
+        live_view=False,
+    ),
 )
 print(agent.run_sync().final_result())
 ```
@@ -565,6 +571,29 @@ You should see `Example Domain`. The Browser Use tab stops its browser when the 
 ## How it connects
 
 Your code creates a cloud browser and connects to it over the Chrome DevTools Protocol (CDP).
+
+## Lifetime and billing
+
+A browser costs $0.06 per hour on current plans, billed per minute. It runs until you stop it or its `timeout` ends.
+
+**Timeouts, stopping and forgotten browsers**
+
+- When the SDK or API creates a session, disconnecting any CDP client leaves that session running. Only a browser from [`connect.browser-use.com`](#one-url-no-create-call) stops when its connection closes. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). You pay for the time it ran. Stopping cannot be undone.
+- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
+- Billed per minute (1 minute minimum) at your account rate, $0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
+
+## If it fails
+
+| Response | Fix |
+|---|---|
+| `401` | Send the key in `X-Browser-Use-API-Key`, not `Authorization: Bearer` (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). |
+| No `cdpUrl` in the answer | Restricted credential: get a one-use ticket with `POST /browsers/{id}/access-tokens` ([how](/cloud/guides/restricted-api-keys#connect-to-a-browser)). |
+| `402` | Out of credits or over the key's spend limit. See [Pricing](/cloud/guides/billing). |
+| `429` | All browser slots are in use. Stop idle browsers. See [Concurrency](/cloud/guides/concurrency). |
+
+Other errors: [FAQ](/cloud/faq#errors).
 
 ## Special cases
 
@@ -919,25 +948,6 @@ wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us&t
 ```
 
 The browser starts when the tool connects and stops when that connection closes. `timeout` is in minutes and is your limit if the close never arrives. `profileId` loads a saved [profile](/cloud/browser/sticky-identity). The URL holds your key: keep it out of code, logs and chats. Works with full-access US keys.
-
-**If it fails**
-
-| Response | Fix |
-|---|---|
-| `401` | Send the key in `X-Browser-Use-API-Key`, not `Authorization: Bearer` (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). |
-| No `cdpUrl` in the answer | Restricted credential: get a one-use ticket with `POST /browsers/{id}/access-tokens` ([how](/cloud/guides/restricted-api-keys#connect-to-a-browser)). |
-| `402` | Out of credits or over the key's spend limit. See [Pricing](/cloud/guides/billing). |
-| `429` | All browser slots are in use. Stop idle browsers. See [Concurrency](/cloud/guides/concurrency). |
-
-Other errors: [FAQ](/cloud/faq#errors).
-
-**Lifetime and billing**
-
-- When the SDK or API creates a session, disconnecting any CDP client leaves that session running. Only a browser from [`connect.browser-use.com`](#one-url-no-create-call) stops when its connection closes. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). You pay for the time it ran. Stopping cannot be undone.
-- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
-- Billed per minute (1 minute minimum) at your account rate, $0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
-- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
 
 **Viewport and device emulation**
 
@@ -9434,7 +9444,7 @@ pip install 'browser-use==1.0.12'
 
 ## Set your API key {#2-set-your-api-key}
 
-[Create a key](https://cloud.browser-use.com/new-api-key) in Browser Use Cloud and export it:
+[Create a key](https://cloud.browser-use.com/new-api-key) in Browser Use Cloud and export it. It runs the default model and a cloud browser. Both are billed to your account.
 
 ```bash
 export BROWSER_USE_API_KEY=bu_...
@@ -9466,6 +9476,10 @@ You should see a number. The cloud browser stops when the run ends.
 
 ## How it works
 
+## What it costs
+
+The library is free (MIT). The Browser Use model and cloud browsers bill to your Browser Use account; see [pricing](https://browser-use.com/pricing). Runs report model and judge costs, plus any web searches, in `result.cost_usd` when model pricing is known; otherwise it is `None`. Cloud browser and proxy charges are separate.
+
 ## Special cases
 
 **Use a local browser and your own model**
@@ -9488,10 +9502,6 @@ asyncio.run(main())
 ```
 
 `Browser('chromium')` uses the Chrome, Chromium or Edge you have installed. With none installed, run `browser-use install` once to download Chromium. See [Browsers](/open-source/browsers) and [Models](/open-source/models).
-
-**What it costs**
-
-The library is free (MIT). The Browser Use model and cloud browsers bill to your Browser Use account; see [pricing](https://browser-use.com/pricing). Runs report model and judge costs, plus any web searches, in `result.cost_usd` when model pricing is known; otherwise it is `None`. Cloud browser and proxy charges are separate.
 
 **Sign in without a key**
 

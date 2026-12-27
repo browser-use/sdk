@@ -61,7 +61,10 @@ from browser_use import Agent, Browser
 
 agent = Agent(
     "Read the title of example.com",
-    browser=Browser(cloud_timeout=5),
+    browser=Browser(
+        cloud_timeout=5,  # minutes
+        live_view=False,
+    ),
 )
 print(agent.run_sync().final_result())
 ```
@@ -149,6 +152,31 @@ Your code creates a cloud browser and connects to it over the Chrome DevTools Pr
   <source media="(max-width: 600px)" srcSet="/cloud/images/browser-cdp-dark-mobile-v2.svg" width="360" height="466" />
   <img src="/cloud/images/browser-cdp-dark-v2.svg" alt="Your code creates a cloud browser through the Browser Use Cloud API with client.browsers.create(). Browser Use, Playwright or Puppeteer connects over CDP. Your code stops the session with client.browsers.stop(session.id)." noZoom width="720" height="300" />
 </picture>
+
+## Lifetime and billing
+
+A browser costs \$0.06 per hour on current plans, billed per minute. It runs until you stop it or its `timeout` ends.
+
+<Accordion title="Timeouts, stopping and forgotten browsers">
+
+- When the SDK or API creates a session, disconnecting any CDP client leaves that session running. Only a browser from [`connect.browser-use.com`](#one-url-no-create-call) stops when its connection closes. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
+- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). You pay for the time it ran. Stopping cannot be undone.
+- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
+- Billed per minute (1 minute minimum) at your account rate, \$0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
+- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
+
+</Accordion>
+
+## If it fails
+
+| Response | Fix |
+|---|---|
+| `401` | Send the key in `X-Browser-Use-API-Key`, not `Authorization: Bearer` (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). |
+| No `cdpUrl` in the answer | Restricted credential: get a one-use ticket with `POST /browsers/{id}/access-tokens` ([how](/cloud/guides/restricted-api-keys#connect-to-a-browser)). |
+| `402` | Out of credits or over the key's spend limit. See [Pricing](/cloud/guides/billing). |
+| `429` | All browser slots are in use. Stop idle browsers. See [Concurrency](/cloud/guides/concurrency). |
+
+Other errors: [FAQ](/cloud/faq#errors).
 
 ## Special cases
 
@@ -401,29 +429,6 @@ The commands do not print API responses, because `cdpUrl` and `liveUrl` let anyo
 <Accordion title="One URL, no create call" id="one-url-no-create-call">
 
 <QuickConnectUrl />
-
-</Accordion>
-
-<Accordion title="If it fails" id="if-it-fails">
-
-| Response | Fix |
-|---|---|
-| `401` | Send the key in `X-Browser-Use-API-Key`, not `Authorization: Bearer` (OAuth clients: `Authorization: Bearer <access token>`; a `401` with `invalid_token` means it expired, get a new one). |
-| No `cdpUrl` in the answer | Restricted credential: get a one-use ticket with `POST /browsers/{id}/access-tokens` ([how](/cloud/guides/restricted-api-keys#connect-to-a-browser)). |
-| `402` | Out of credits or over the key's spend limit. See [Pricing](/cloud/guides/billing). |
-| `429` | All browser slots are in use. Stop idle browsers. See [Concurrency](/cloud/guides/concurrency). |
-
-Other errors: [FAQ](/cloud/faq#errors).
-
-</Accordion>
-
-<Accordion title="Lifetime and billing" id="lifetime-and-billing">
-
-- When the SDK or API creates a session, disconnecting any CDP client leaves that session running. Only a browser from [`connect.browser-use.com`](#one-url-no-create-call) stops when its connection closes. `Browser(cloud_timeout=10)` manages its own session and stops it when the agent finishes by default.
-- Stop it with `PATCH /api/v4/browsers/{id}` and `{"action":"stop"}` (`client.browsers.stop(id)`). You pay for the time it ran. Stopping cannot be undone.
-- `timeout` is in minutes: default 60, max 240. There is no idle timeout, so set a short `timeout` while testing: a killed script never reaches `finally`.
-- Billed per minute (1 minute minimum) at your account rate, \$0.06 per browser-hour on current plans. A running browser holds a [concurrency](/cloud/guides/concurrency) slot.
-- Find browsers you forgot to stop with `GET /api/v4/browsers?filterBy=active` (`client.browsers.list(filter_by="active")`, TS `filterBy: "active"`); `filterBy=stopped` lists stopped ones.
 
 </Accordion>
 

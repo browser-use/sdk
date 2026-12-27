@@ -70,6 +70,17 @@
     more.append(...LINKS.map(([label, href]) => link(label, href)));
     // The same links as the desktop top bar, from docs.json.
     document.querySelectorAll('#navbar .navbar-link a').forEach((a) => more.append(link(a.textContent.trim(), a.href)));
+    // The top row has no assistant button on phones, so the menu has one.
+    const assistant = document.getElementById('assistant-entry-mobile');
+    if (assistant) {
+      const ask = make('button', '', 'Ask AI');
+      ask.type = 'button';
+      ask.addEventListener('click', () => {
+        menu.querySelector('button[aria-label="Close navigation"]')?.click();
+        setTimeout(() => document.getElementById('assistant-entry-mobile')?.click(), 300);
+      });
+      more.prepend(ask);
+    }
     items.parentElement.append(products, more);
     const dashboard = document.querySelector('#topbar-cta-button a');
     if (dashboard) menu.append(link(`Open ${dashboard.textContent.trim().toLowerCase()}`, dashboard.href, 'bu-menu-cta'));
@@ -85,7 +96,7 @@
     if (!bar || tabs().length < 2 || bar.querySelector('.bu-pick')) return;
     const picker = make('label', 'bu-pick');
     const select = make('select', '');
-    select.setAttribute('aria-label', 'Code example');
+    select.setAttribute('aria-label', 'Option');
     select.append(...tabs().map((tab, index) => new Option(tab.textContent.trim(), index)));
     const sync = () => {
       const index = tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
@@ -102,7 +113,13 @@
   // so put the reader's address back before scrolling.
   let revealing = false;
   const reveal = (hash) => {
-    const target = !revealing && hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1)));
+    let id = hash.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      return; // not a valid address
+    }
+    const target = !revealing && id && document.getElementById(id);
     let row = target && target.closest('details');
     if (!row) return;
     revealing = true;

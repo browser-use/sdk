@@ -13,9 +13,9 @@ from build_llms_full import DOCS, inline_snippets
 from docs_versions import BROWSER_USE_SDK as SDK
 
 
-def check_typescript(code: str) -> None:
-    """Parse the code and reject top-level await, which fails in a CommonJS project."""
-    assert not re.search(r"^(?=\S).*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
+def check_typescript(code: str, module: bool = False) -> None:
+    """Parse the code and, unless it is for an ES module project, reject top-level await."""
+    assert module or not re.search(r"^(?=\S).*\bawait\b", code, re.M), "top-level await breaks CommonJS projects"
     parse = 'require("node:module").stripTypeScriptTypes(require("node:fs").readFileSync(0, "utf8"))'
     subprocess.run(["node", "-e", parse], input=code, text=True, check=True)
 
@@ -95,6 +95,18 @@ assert intro_short == human_short and len(human_short) == 3, "keep the short scr
 assert [human_short[0], human_short[2]] == [f"{short_python}\n", f"{short_node}\n"], "keep the short scripts the same for people and agents"
 short_playwright = human_short[1]
 check_typescript(short_playwright)
+own_browser = [re.findall(r"^```python Browser Use · Python\n(?:# pip install [^\n]*\n)?(.*?)\n```$", (DOCS / page / "quickstart.mdx").read_text(), re.M | re.S)[0] for page in ("cloud", "cloud/browser")]
+assert own_browser[0] == own_browser[1] and "live_view=False" in own_browser[0] and "cloud_timeout=5" in own_browser[0], "keep the short Browser Use script the same, capped and without its private live view URL"
+# Every script that people see must at least parse. The hosted agent page installs an ES module project, so its await is fine.
+for page in ("cloud", "cloud/browser", "cloud/agent", "open-source"):
+    source = inline_snippets((DOCS / page / "quickstart.mdx").read_text()).split('<Visibility for="agents">')[0]
+    for kind, code in re.findall(r"^```(python|typescript|ts|bash)\b[^\n]*\n(.*?)\n```$", source, re.M | re.S):
+        if kind == "python":
+            compile(code, page, "exec")
+        elif kind == "bash":
+            subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+        else:
+            check_typescript(code, module=page == "cloud/agent")
 assert all(block.count('"CDP connection failed"') == 1 for block in human_short), "hide the connection error"
 # An existing Python project keeps its environment and Playwright version.
 existing = browser.split("### Existing Python Playwright project")[1].split("\n### ")[0]
