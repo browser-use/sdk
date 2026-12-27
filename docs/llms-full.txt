@@ -1652,7 +1652,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
 | Labels | `metadata` | Up to 10 key-value pairs. |
-| Secrets | `secretBindings`, `secureTokens` | Public beta on this endpoint, not for EU or Zero Data Retention projects. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) also work without `category`. |
+| Secrets | `secretBindings`, `secureTokens` | Public beta on this endpoint, not for Zero Data Retention projects. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) also work without `category`. |
 
 Several at once:
 
@@ -2365,9 +2365,9 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens
 
 > Let an agent or a browser log in with a secret that your code, the agent, and the page never see.
 
-Secure Tokens are a public beta. Each project of the US deployment can use
-them, except a project with [Zero Data Retention](/cloud/zero-data-retention).
-The feature is not available on the [EU deployment](/cloud/eu-deployment).
+Secure Tokens are a public beta. Each project can use them, except a project
+with [Zero Data Retention](/cloud/zero-data-retention). On the
+[EU deployment](/cloud/eu-deployment#secure-tokens), use the EU hosts.
 
 With Secure Tokens, a password or API key never enters the browser. You get a **token** in its place: a dummy value with the same shape. Your code or the agent types the token, and a **relay** on the network path swaps in the real value, only in requests to the hosts you allow.
 
@@ -2482,9 +2482,11 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens-quickstart
 
 > Log in with a secure token in a standalone browser, in an agent run, and with inline secrets.
 
-Secure Tokens are a public beta for each project of the US deployment without
+Secure Tokens are a public beta for each project without
 [Zero Data Retention](/cloud/zero-data-retention). Read the
-[overview](/cloud/guides/secure-tokens) first.
+[overview](/cloud/guides/secure-tokens) first. For the
+[EU deployment](/cloud/eu-deployment#secure-tokens), replace the host
+`api.browser-use.com` with `api.eu.browser-use.com` and use an EU key.
 
 The examples log in to `https://the-internet.herokuapp.com/login`, a public
 test site. Its login is public too: user name `tomsmith`, password
@@ -3071,7 +3073,7 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens-reference
 
 > Fields, swap rules, limits, and errors of Secure Tokens in API V4.
 
-Secure Tokens are a public beta for each project of the US deployment without
+Secure Tokens are a public beta for each project without
 [Zero Data Retention](/cloud/zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) and the
 [quickstart](/cloud/guides/secure-tokens-quickstart) first.
@@ -3438,16 +3440,18 @@ Other limits of the beta:
 - Card numbers and card codes are not open yet. The categories `card.number`
 and `card.cvv` get `422`.
 - Secure Tokens are not available for
-[Zero Data Retention](/cloud/zero-data-retention) projects and on the
-[EU deployment](/cloud/eu-deployment).
-- All projects share the origin `secure.browser-use.com`. A password manager
+[Zero Data Retention](/cloud/zero-data-retention) projects.
+- On the [EU deployment](/cloud/eu-deployment#secure-tokens), the exit address
+of a browser with secrets can change.
+- All projects share the origin `secure.browser-use.com`, or
+`secure.eu.browser-use.com` on the EU deployment. A password manager
 can offer a login that the person saved on that page for another request.
 
 ## Errors
 
 - **`404` on `/api/v4/secure-tokens`**
 
-The API key is missing or wrong, or the request went to the [EU deployment](/cloud/eu-deployment), which has no Secure Tokens. Call `https://api.browser-use.com` with a valid API key of the US deployment.
+The API key is missing or wrong, or it belongs to the other deployment. An [EU key](/cloud/eu-deployment) works only on `https://api.eu.browser-use.com`.
 - **`404` `Secure link not found`**
 
 The ID is not a secure link of your project. Check the ID and the API key.
@@ -3532,19 +3536,12 @@ An `email` value is not a valid address. For another login name, use the categor
 - **`422` `secret value looks like a card number`**
 
 The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
-- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secureTokens` as an unknown field**
-
-The [EU deployment](/cloud/eu-deployment) has no Secure Tokens. Use the US deployment.
 - **`503` `Failed to create session. Secure tokens could not be set up.`**
 
 Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
 - **`503` `secret encryption is unavailable`**
 
 Browser Use could not encrypt or decrypt a value. Send the request again.
-
-On the EU deployment, `POST /api/v4/browsers` ignores `secretBindings` and
-`secureTokens`, as it ignores each unknown field. The answer then has no
-`secrets` field, so check for it before you type a token.
 
 The secure page shows its own short texts to the person, for example
 `This link is not valid.` for a link that is used, expired, or unknown.
@@ -4667,7 +4664,7 @@ Source: https://docs.browser-use.com/cloud/guides/secrets
 
 Pass credentials as `secretBindings` on an agent run. Each binding has an alias, a value and the hostnames where it may be typed. The task refers to the alias, never the value, and the server types it into the focused field.
 
-Once typed, the value is visible to the page and to anything with CDP access. To keep it out of the browser, use [Secure Tokens](/cloud/guides/secure-tokens) (public beta, not for EU or Zero Data Retention projects).
+Once typed, the value is visible to the page and to anything with CDP access. To keep it out of the browser, use [Secure Tokens](/cloud/guides/secure-tokens) (public beta, not for Zero Data Retention projects).
 
 ```python Python
 import os
@@ -8215,8 +8212,14 @@ Connect to the returned `cdpUrl` as in [Connect](/cloud/browser/quickstart), and
 - BU 4.0 Mini, `bu-ultrafast`, `bu-fast` and supported OpenAI models only. `gpt-6.2-sol` and `gpt-6.2-astra` are US-only. Anthropic, Gemini, DeepSeek and GLM are unavailable. See [Models](/cloud/agent/models).
 - Managed proxies default to Germany (`de`). Pick another country or `null`. When the agent changes its proxy mid-run, it can only pick EU member states.
 - No [proxy endpoint](/cloud/browser/proxy-endpoint), no browser response caching.
-- Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password and secure tokens, judge and hosted web search.
-- [`secretBindings`](/cloud/guides/secrets) work on runs with an `inline` source and no `category`.
+- Unavailable: HIPAA, Marketplace and Vercel billing, AgentMail, connected integrations, external browser attachment, payment tools, schedules, webhooks, 1Password, judge and hosted web search.
+- [`secretBindings`](/cloud/guides/secrets) work on runs with an `inline` source.
+
+## Secure Tokens
+
+[Secure Tokens](/cloud/guides/secure-tokens) are a public beta in the EU. The values, the secure page and the relay stay in Frankfurt. A person types the value on `https://secure.eu.browser-use.com`.
+
+The exit address of a browser with secrets can change. It can differ from a browser without secrets, and it can change when a running browser gets its first secret. Do not put this address on an allowlist.
 
 ## Retention and HIPAA
 
