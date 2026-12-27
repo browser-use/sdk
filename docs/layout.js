@@ -163,6 +163,7 @@
     reveal(location.hash);
   };
 
+  phone.addEventListener('change', update);
   addEventListener('hashchange', (event) => reveal(new URL(event.newURL).hash));
   addEventListener('mintlify:navigate', () => reveal(location.hash));
   addEventListener('click', (event) => {
