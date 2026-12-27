@@ -297,7 +297,7 @@
     // ---- open and close
     const close = () => {
       if (mode === 'out' || !open) return;
-      if (bar && !left && svg.isConnected) scrollTo({ left: from[0], top: from[1], behavior: 'instant' }); // the scroll bar can still be dragged while the game is open
+      if (bar && svg.isConnected) scrollTo({ left: from[0], top: from[1], behavior: 'instant' }); // the scroll bar can still be dragged while the game is open
       const r = svg.getBoundingClientRect(); o.x = r.left; o.y = r.top; o.u = r.width / 15 || o.u;
       t = mode === 'in' ? OUT * (1 - clamp((t / IN - 0.2) / 0.8, 0, 1)) : 0; // closed while opening: turn back from there
       mode = 'out'; layout(); for (const k of ['on', 'hint', 'over']) delete root.dataset[k];
@@ -332,7 +332,7 @@
       if (e.target.closest('.cr-x')) close();
       else if (e.target.closest('.cr-box')) retry();
     };
-    function destroy(left) { // left: the event when the reader went to another page
+    function destroy() {
       if (!open) return;
       open = false; cancelAnimationFrame(raf);
       removeEventListener('click', quiet, true); removeEventListener('mousemove', quiet, true); removeEventListener('keydown', key, true); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', away);
