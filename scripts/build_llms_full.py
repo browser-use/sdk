@@ -91,6 +91,7 @@ def clean_body(body: str) -> str:
         if row := ROW.match(line):
             href, label, text = row.groups()
             line = f"- [{label}]({href}): {text}" if href else f"- {label}: {text}"
+        line = re.sub(r"^(#+ .*?) \{#[\w-]+\}$", r"\1", line)
         line = LEAD.sub(r"\1", line)
         line = INLINE_SELF_CLOSING.sub("", line)
         line = INLINE_TAG.sub("", line)

@@ -96,7 +96,7 @@
     if (!bar || tabs().length < 2 || bar.querySelector('.bu-pick')) return;
     const picker = make('label', 'bu-pick');
     const select = make('select', '');
-    select.setAttribute('aria-label', 'Option');
+    select.setAttribute('aria-label', 'Tab');
     select.append(...tabs().map((tab, index) => new Option(tab.textContent.trim(), index)));
     const sync = () => {
       const index = tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
