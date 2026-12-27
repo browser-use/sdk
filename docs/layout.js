@@ -107,7 +107,7 @@
     bar.append(picker);
   };
 
-  // Names in table cells wrap at "_", ".", "(" or a capital instead of in the middle of a word. Copied text is the same.
+  // Names in table cells wrap after signs such as "_" and "." or before a capital instead of in the middle of a word. Copied text is the same.
   const phone = matchMedia('(max-width: 1023px)');
   const wrapped = new WeakSet();
   const wrapNames = (code) => {
@@ -117,7 +117,9 @@
     const texts = [];
     while (walker.nextNode()) texts.push(walker.currentNode);
     for (const text of texts) {
-      const parts = text.data.replace(/[_./(=,:[{](?=[^\s./)\d-])|[a-z](?=[A-Z])/g, '$&\n').split('\n');
+      const parts = text.data.replace(/[_.(=,](?=[^\s./)\d-])|[\w}]\/(?=\w)|\w:(?=[a-z])|[a-z](?=[A-Z])/g, '$&\n').split('\n');
+      // One very long word may still break anywhere, so it does not widen the table.
+      if (parts.some((part) => /[^\s-]{21}/.test(part))) code.style.overflowWrap = 'anywhere';
       if (parts.length > 1) text.replaceWith(...parts.flatMap((part, index) => (index ? [document.createElement('wbr'), part] : [part])));
     }
   };
