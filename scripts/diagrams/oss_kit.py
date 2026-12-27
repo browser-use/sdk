@@ -14,7 +14,7 @@ from core import C, S, NS, RJ, THEMES, Doc, tw, P, pts, m_top, m_front  # noqa: 
 core.OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "open-source" / "images"
 
 # browser-use.com lander chip hues (--c-agents, --c-harness); the browser chip is the docs orange
-CHIP = {"light": dict(agent="#2F6BD0", harness="#2D8270"), "dark": dict(agent="#5B9BF8", harness="#4FC1B0")}
+CHIP = {"light": dict(agent="#5F5B53", harness="#2D8270"), "dark": dict(agent="#A1A1AA", harness="#4FC1B0")}
 
 
 def new(theme, W, H, title, desc, fig, tag, m=20):

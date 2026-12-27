@@ -9,16 +9,9 @@ import QuickPython from '/snippets/quick-python.mdx';
 
 <Visibility for="humans">
 
-<picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/open-source/images/oss-quickstart-light-mobile.svg" />
-  <img src="/open-source/images/oss-quickstart-light.svg" alt="agent.py runs the agent loop and its Python REPL on your machine. Model requests go to the Browser Use gateway (bu-4.0), and the REPL drives a Browser Use Cloud browser over CDP. One Browser Use key (BROWSER_USE_API_KEY) runs both." noZoom />
-</picture>
-<picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/open-source/images/oss-quickstart-dark-mobile.svg" />
-  <img src="/open-source/images/oss-quickstart-dark.svg" alt="agent.py runs the agent loop and its Python REPL on your machine. Model requests go to the Browser Use gateway (bu-4.0), and the REPL drives a Browser Use Cloud browser over CDP. One Browser Use key (BROWSER_USE_API_KEY) runs both." noZoom />
-</picture>
+<div className="bu-steps">
 
-## 1. Install
+## Install {#1-install}
 
 Python 3.11 or newer.
 
@@ -33,30 +26,26 @@ pip install 'browser-use==1.0.12'
 ```
 </CodeGroup>
 
-Pin the exact version with `==`, never `>=`: browser-use moves fast, and a new release can break your code. Upgrade on purpose by changing the pin.
-
-## 2. Set your API key
+## Set your API key {#2-set-your-api-key}
 
 [Create a key](https://cloud.browser-use.com/new-api-key) in Browser Use Cloud and export it:
 
 ```bash
-export BROWSER_USE_API_KEY=bu_...    # get one at https://cloud.browser-use.com/new-api-key
+export BROWSER_USE_API_KEY=bu_...
 ```
 
-The key runs the default model, cloud browsers, web search, the CLI and the MCP server. A `.env` file in the working directory is read on import, so `BROWSER_USE_API_KEY=bu_...` there works too.
-
-Prefer to sign in from the terminal? Run `browser-use login` (with uv: `uv run browser-use login`). It opens your browser and stores the key in `~/.config/browser-harness/auth.json` (over SSH, add `--device-code`). When `BROWSER_USE_API_KEY` is set, it wins over the stored key.
-
-Without a key, an interactive desktop run opens Browser Use login and continues after approval. Login creates and saves the key automatically. Set `BROWSER_USE_AUTO_LOGIN=false` to disable this. Servers, CI, notebooks and piped input keep the missing-key error and terminal login instructions.
-
-## 3. Run an agent
+## Run an agent {#3-run-an-agent}
 
 Save this as `agent.py`:
 
 ```python
 from browser_use import Agent
 
-result = Agent('Find the number of stars of the browser-use repo').run_sync()
+agent = Agent(
+    "Find the number of stars "
+    "of the browser-use repo"
+)
+result = agent.run_sync()
 print(result.final_result())
 ```
 
@@ -69,26 +58,24 @@ python agent.py
 ```
 </CodeGroup>
 
-This runs `bu-4.0` (BU 4.0) on the Browser Use gateway and drives a Browser Use Cloud browser, which stops when the run ends. The browser prints its live view URL to stderr; `Browser(live_view=True)` also opens it, and `Browser(live_view=False)` hides it. Anyone with that URL can control the browser.
+You should see a number. The cloud browser stops when the run ends.
 
-In async code, use `await agent.run()`. In a script, start it with `asyncio.run(...)`; in Jupyter, `await agent.run()` directly in a cell.
+</div>
 
-```python
-import asyncio
+## How it works
 
-from browser_use import Agent
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/open-source/images/oss-quickstart-light-mobile.svg" />
+  <img src="/open-source/images/oss-quickstart-light.svg" alt="agent.py runs the agent loop and its Python REPL on your machine. Model requests go to the Browser Use gateway (bu-4.0), and the REPL drives a Browser Use Cloud browser over CDP. One Browser Use key (BROWSER_USE_API_KEY) runs both." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/open-source/images/oss-quickstart-dark-mobile.svg" />
+  <img src="/open-source/images/oss-quickstart-dark.svg" alt="agent.py runs the agent loop and its Python REPL on your machine. Model requests go to the Browser Use gateway (bu-4.0), and the REPL drives a Browser Use Cloud browser over CDP. One Browser Use key (BROWSER_USE_API_KEY) runs both." noZoom />
+</picture>
 
+## Special cases
 
-async def main():
-    agent = Agent('Find the top story on Hacker News')
-    result = await agent.run()
-    print(result.final_result())
-
-
-asyncio.run(main())
-```
-
-## Local browser, your own model
+<Accordion title="Use a local browser and your own model" id="local-browser-your-own-model">
 
 ```python
 import asyncio
@@ -111,9 +98,56 @@ asyncio.run(main())
 
 `Browser('chromium')` uses the Chrome, Chromium or Edge you have installed. With none installed, run `browser-use install` once to download Chromium. See [Browsers](/open-source/browsers) and [Models](/open-source/models).
 
-## What it costs
+</Accordion>
+
+<Accordion title="What it costs" id="what-it-costs">
 
 The library is free (MIT). The Browser Use model and cloud browsers bill to your Browser Use account; see [pricing](https://browser-use.com/pricing). Runs report model and judge costs, plus any web searches, in `result.cost_usd` when model pricing is known; otherwise it is `None`. Cloud browser and proxy charges are separate.
+
+</Accordion>
+
+<Accordion title="Sign in without a key">
+
+Prefer to sign in from the terminal? Run `browser-use login` (with uv: `uv run browser-use login`). It opens your browser and stores the key in `~/.config/browser-harness/auth.json` (over SSH, add `--device-code`). When `BROWSER_USE_API_KEY` is set, it wins over the stored key.
+
+Without a key, an interactive desktop run opens Browser Use login and continues after approval. Login creates and saves the key automatically. Set `BROWSER_USE_AUTO_LOGIN=false` to disable this. Servers, CI, notebooks and piped input keep the missing-key error and terminal login instructions.
+
+</Accordion>
+
+<Accordion title="What does the key run?">
+
+The key runs the default model, cloud browsers, web search, the CLI and the MCP server. A `.env` file in the working directory is read on import, so `BROWSER_USE_API_KEY=bu_...` there works too.
+
+This runs `bu-4.0` (BU 4.0) on the Browser Use gateway and drives a Browser Use Cloud browser, which stops when the run ends. The browser prints its live view URL to stderr; `Browser(live_view=True)` also opens it, and `Browser(live_view=False)` hides it. Anyone with that URL can control the browser.
+
+</Accordion>
+
+<Accordion title="Async code and Jupyter">
+
+In async code, use `await agent.run()`. In a script, start it with `asyncio.run(...)`; in Jupyter, `await agent.run()` directly in a cell.
+
+```python
+import asyncio
+
+from browser_use import Agent
+
+
+async def main():
+    agent = Agent('Find the top story on Hacker News')
+    result = await agent.run()
+    print(result.final_result())
+
+
+asyncio.run(main())
+```
+
+</Accordion>
+
+<Accordion title="Which version should I pin?">
+
+Pin the exact version with `==`, never `>=`: browser-use moves fast, and a new release can break your code. Upgrade on purpose by changing the pin.
+
+</Accordion>
 
 ## Next
 

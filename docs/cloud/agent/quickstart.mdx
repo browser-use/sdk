@@ -11,13 +11,69 @@ import QuickRun from '/snippets/quick-run.mdx';
 
 <Visibility for="humans">
 
-Send a task, get the result. The agent drives a stealth cloud browser: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on [BrowserArena](https://www.browserarena.ai/stealth) (91%, Dec 7, 2026 run).
+<div className="bu-steps">
 
-Running the [open-source Browser Use library](/open-source/quickstart), Playwright or Puppeteer yourself? Connect to a [cloud browser](/cloud/browser/quickstart) directly.
+## Set your key
 
-<RunAgent />
+[Create an API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then set it in your environment:
 
-The wait gives up after 4 hours by default. To change that, pass `timeout`: **seconds** in Python (`timeout=300`), **milliseconds** in TypeScript (`{ timeout: 300_000 }`). Giving up does not cancel the run.
+```bash
+export BROWSER_USE_API_KEY=bu_...
+```
+
+## Install
+
+<CodeGroup>
+```bash Python
+# Python 3.10 or newer
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade browser-use-sdk
+```
+```bash TypeScript
+# Node 18 or newer
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk@latest
+```
+</CodeGroup>
+
+## Run a task
+
+Save the code as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`.
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+with BrowserUse() as client:
+    runs = client.runs
+    run = runs.create(
+        "Find the top Hacker News story"
+    )
+    done = runs.wait_for_completion(run.id)
+    print(done.status.value)
+    print(done.result or done.error)
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const run = await client.runs.create({
+  task: "Find the top Hacker News story",
+});
+const done = await client.runs
+  .waitForCompletion(run.id);
+console.log(done.status);
+console.log(done.result ?? done.error);
+```
+</CodeGroup>
+
+You should see `completed` and the top story. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) after the run by default, then it stops.
+
+</div>
+
+## How it works
 
 Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
@@ -30,15 +86,49 @@ Each run lives in a [session](/cloud/agent/sessions) (conversation and live brow
   <img src="/cloud/images/v4-agent-overview-dark.svg" alt="A task sent to POST /api/v4/runs starts a run inside a session, which holds the conversation and the live browser. The run reads and writes files in a workspace." noZoom />
 </picture>
 
-Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to \$25; browser time and proxy traffic do not count toward the cap. A call that has started can take the session over it. The free plan also has a \$10 session limit that includes browser and proxy. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
-
 Next: pick a [model](/cloud/agent/models), get [typed JSON](/cloud/agent/structured-output), or [follow up](/cloud/agent/sessions).
 
-## Chat UI
+## Special cases
+
+<Accordion title="How long does it wait?">
+
+The wait gives up after 4 hours by default. To change that, pass `timeout`: **seconds** in Python (`timeout=300`), **milliseconds** in TypeScript (`{ timeout: 300_000 }`). Giving up does not cancel the run.
+
+</Accordion>
+
+<Accordion title="See the cost, or use curl">
+
+The full scripts also print the model, the session ID and the cost.
+
+<RunAgent />
+
+</Accordion>
+
+<Accordion title="Set a spend limit">
+
+Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to \$25; browser time and proxy traffic do not count toward the cap. A call that has started can take the session over it. The free plan also has a \$10 session limit that includes browser and proxy. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
+
+</Accordion>
+
+<Accordion title="Run the browser yourself">
+
+Running the [open-source Browser Use library](/open-source/quickstart), Playwright or Puppeteer yourself? Connect to a [cloud browser](/cloud/browser/quickstart) directly.
+
+</Accordion>
+
+<Accordion title="How well does it avoid blocks?">
+
+The agent drives a stealth cloud browser: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on [BrowserArena](https://www.browserarena.ai/stealth) (91%, Dec 7, 2026 run).
+
+</Accordion>
+
+<Accordion title="Chat UI" id="chat-ui">
 
 For a chat interface, keep the API key on your server and reuse the session for follow-up messages. The [Next.js example](https://github.com/browser-use/chat-ui-example) shows live preview and streaming with V3. For new projects, use [V4 sessions](/cloud/agent/sessions).
 
-## Send feedback
+</Accordion>
+
+<Accordion title="For coding agents" id="send-feedback">
 
 Coding agent? After this integration runs or fails, send one report. No API key needed, one call.
 
@@ -49,6 +139,8 @@ curl -s -X POST https://api.browser-use.com/api/v4/feedback \
 ```
 
 `kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)
+
+</Accordion>
 
 </Visibility>
 

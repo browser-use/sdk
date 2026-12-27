@@ -1,0 +1,141 @@
+// Phone layout (under 1024px): product switch, closed groups, extra links and the dashboard button in the menu,
+// and a language picker on code groups. Without this file the menu, the tabs and all content still work.
+(() => {
+  const PRODUCTS = [
+    ['Cloud', '/cloud/quickstart', /^\/(?!open-source|cloud\/api-)/],
+    ['Open source', '/open-source/introduction', /^\/open-source/],
+    ['API', '/cloud/api-v4-overview', /^\/cloud\/api-/],
+  ];
+  const LINKS = [
+    ['API v3', '/cloud/api-reference'],
+    ['API v2', '/cloud/api-v2-overview'],
+  ];
+
+  const make = (tag, className, text = '') => {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.textContent = text;
+    return element;
+  };
+
+  const link = (label, href, className = '') => {
+    const a = make('a', className, label);
+    a.href = href;
+    if (a.origin !== location.origin) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    }
+    return a;
+  };
+
+  // Sections such as "Enterprise" become closed rows. Sections that only hold groups lose their label.
+  const closeSections = (menu) => {
+    menu.querySelectorAll('.sidebar-group-header').forEach((header, index) => {
+      const list = header.nextElementSibling;
+      if (!list) return;
+      if (index === 0 || [...list.children].every((item) => item.querySelector(':scope > button'))) {
+        header.classList.add('bu-menu-label');
+        return;
+      }
+      const toggle = (open) => {
+        list.hidden = !open;
+        header.setAttribute('aria-expanded', open);
+      };
+      list.id ||= `bu-menu-${index}`;
+      header.setAttribute('role', 'button');
+      header.setAttribute('aria-controls', list.id);
+      header.tabIndex = 0;
+      header.addEventListener('click', () => toggle(list.hidden));
+      header.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        toggle(list.hidden);
+      });
+      toggle(Boolean(list.querySelector('[aria-current="page"]')));
+    });
+  };
+
+  const buildMenu = (menu) => {
+    const items = menu.querySelector('#navigation-items');
+    if (!items || menu.querySelector('.bu-menu-products')) return;
+    const products = make('nav', 'bu-menu-products');
+    products.setAttribute('aria-label', 'Products');
+    for (const [label, href, match] of PRODUCTS) {
+      const a = link(label, href);
+      if (match.test(location.pathname)) a.setAttribute('aria-current', 'true');
+      products.append(a);
+    }
+    const more = make('nav', 'bu-menu-more');
+    more.setAttribute('aria-label', 'More');
+    more.append(...LINKS.map(([label, href]) => link(label, href)));
+    // The same links as the desktop top bar, from docs.json.
+    document.querySelectorAll('#navbar .navbar-link a').forEach((a) => more.append(link(a.textContent.trim(), a.href)));
+    items.parentElement.append(products, more);
+    const dashboard = document.querySelector('#topbar-cta-button a');
+    if (dashboard) menu.append(link(`Open ${dashboard.textContent.trim().toLowerCase()}`, dashboard.href, 'bu-menu-cta'));
+    closeSections(menu);
+    menu.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  };
+
+  // A native select that drives Mintlify's own tabs. CodeGroup's dropdown option lists languages, not our tab names.
+  const buildPicker = (tablist) => {
+    const bar = tablist.closest('[data-component-part="code-group-tab-bar"]');
+    // Mintlify can replace the tab elements after a change, so look them up each time.
+    const tabs = () => [...bar.querySelectorAll('[role="tab"]')];
+    if (!bar || tabs().length < 2 || bar.querySelector('.bu-pick')) return;
+    const picker = make('label', 'bu-pick');
+    const select = make('select', '');
+    select.setAttribute('aria-label', 'Code example');
+    select.append(...tabs().map((tab, index) => new Option(tab.textContent.trim(), index)));
+    const sync = () => {
+      const index = tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+      if (index >= 0 && select.selectedIndex !== index) select.selectedIndex = index;
+    };
+    select.addEventListener('change', () => tabs()[select.selectedIndex]?.click());
+    new MutationObserver(sync).observe(bar, { childList: true, subtree: true, attributeFilter: ['aria-selected'] });
+    sync();
+    picker.append(select);
+    bar.append(picker);
+  };
+
+  // A link to a heading inside a closed row opens the row. Mintlify then puts the row's own address in the URL,
+  // so put the reader's address back before scrolling.
+  let revealing = false;
+  const reveal = (hash) => {
+    const target = !revealing && hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1)));
+    let row = target && target.closest('details');
+    if (!row) return;
+    revealing = true;
+    for (; row; row = row.parentElement.closest('details')) row.open = true;
+    setTimeout(() => {
+      if (location.hash !== hash) history.replaceState(history.state, '', hash);
+      target.scrollIntoView();
+      revealing = false;
+    }, 100);
+  };
+
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const menu = document.getElementById('mobile-nav');
+    if (menu) buildMenu(menu);
+    document.querySelectorAll('.code-group [role="tablist"]').forEach(buildPicker);
+  };
+  const start = () => {
+    new MutationObserver(() => {
+      if (!queued) requestAnimationFrame(update);
+      queued = true;
+    }).observe(document.body, { childList: true, subtree: true });
+    update();
+    reveal(location.hash);
+  };
+
+  addEventListener('hashchange', (event) => reveal(new URL(event.newURL).hash));
+  addEventListener('mintlify:navigate', () => reveal(location.hash));
+  addEventListener('click', (event) => {
+    const a = event.target.closest?.('a[href*="#"]');
+    if (a && a.pathname === location.pathname) setTimeout(reveal, 0, a.hash);
+  });
+  if (document.readyState === 'complete') start();
+  else addEventListener('load', start);
+})();
