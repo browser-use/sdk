@@ -1324,7 +1324,7 @@ sees the same device each time.
 | [Human takeover](#two-factor-logins) | A person must enter a code or approve |
 | [Secrets](/cloud/guides/secrets) | An agent run needs a password that must not be in the prompt |
 | [1Password](/cloud/guides/1password) | Logins and one-time codes are in a vault |
-| [Secure tokens](/cloud/guides/secure-tokens) (private beta) | The value must stay out of the browser too |
+| [Secure tokens](/cloud/guides/secure-tokens) (public beta) | The value must stay out of the browser too |
 
 ## What a profile saves
 
@@ -1652,7 +1652,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
 | Labels | `metadata` | Up to 10 key-value pairs. |
-| Secrets | `secretBindings`, `secureTokens` | Private beta on this endpoint. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) without `category` need no beta access. |
+| Secrets | `secretBindings`, `secureTokens` | Public beta on this endpoint. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) also work without `category`. |
 
 Several at once:
 
@@ -2365,10 +2365,9 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens
 
 > Let an agent or a browser log in with a secret that your code, the agent, and the page never see.
 
-Secure Tokens are a private beta. Browser Use turns the feature on for each
-project on request. Outside the beta, the routes on these pages answer `404`,
-or they refuse or ignore the new fields. The feature is not available on the
-[EU deployment](/cloud/eu-deployment).
+Secure Tokens are a public beta. Each project of the US deployment can use
+them, except a project with [Zero Data Retention](/cloud/zero-data-retention).
+The feature is not available on the [EU deployment](/cloud/eu-deployment).
 
 With Secure Tokens, a password or API key never enters the browser. You get a **token** in its place: a dummy value with the same shape. Your code or the agent types the token, and a **relay** on the network path swaps in the real value, only in requests to the hosts you allow.
 
@@ -2418,7 +2417,7 @@ curl -s -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$BROWSER" 
   -d '{"action": "stop"}'
 ```
 
-The answer holds the token, never the value: `"secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. No `secrets` in the answer: the project is not in the beta. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
+The answer holds the token, never the value: `"secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
 
 ## Three ways to give a secret
 
@@ -2483,8 +2482,8 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens-quickstart
 
 > Log in with a secure token in a standalone browser, in an agent run, and with inline secrets.
 
-Secure Tokens are a private beta. Browser Use turns the feature on for each
-project on request. Read the [overview](/cloud/guides/secure-tokens) first.
+Secure Tokens are a public beta for each project of the US deployment. Read the
+[overview](/cloud/guides/secure-tokens) first.
 
 The examples log in to `https://the-internet.herokuapp.com/login`, a public
 test site. Its login is public too: user name `tomsmith`, password
@@ -2495,7 +2494,7 @@ The TypeScript and Python SDKs (`browser-use-sdk` 3.15) have no methods for
 secure links and no types for the new fields yet. The examples call the
 REST API directly, with `httpx` in Python and `fetch` in TypeScript.
 
-Export the API key of a project in the beta:
+Export your API key:
 
 ```bash
 export BROWSER_USE_API_KEY=your_key
@@ -3071,8 +3070,8 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens-reference
 
 > Fields, swap rules, limits, and errors of Secure Tokens in API V4.
 
-Secure Tokens are a private beta. Browser Use turns the feature on for each
-project on request. Read the [overview](/cloud/guides/secure-tokens) and the
+Secure Tokens are a public beta for each project of the US deployment. Read the
+[overview](/cloud/guides/secure-tokens) and the
 [quickstart](/cloud/guides/secure-tokens-quickstart) first.
 
 ## Routes
@@ -3148,8 +3147,6 @@ With `browserId`:
 create gets `422`.
 - The browser must have no secrets and no other open secure link. Else the create
 gets `409`.
-- A browser that started before your project joined the beta cannot take
-secrets. Start a new browser.
 - The first secret of a browser ends its open connections one time, when you
 create the secure link. A page sees this as a change of the network: an open
 WebSocket closes, and a download that is not complete stops. New requests work
@@ -3385,8 +3382,8 @@ certificate of the site. So a request to a rule host fails with the
 request with the host name. A host without a rule works as before and gets the
 token.
 
-On request, Browser Use lets the relay trust the CA of your proxy for a
-project of the beta. The relay then trusts the certificates of
+On request, Browser Use lets the relay trust the CA of your proxy for your
+project. The relay then trusts the certificates of
 `customProxy.caBundle` for that browser or run, and only for requests that go
 through that proxy.
 
@@ -3448,7 +3445,7 @@ can offer a login that the person saved on that page for another request.
 
 - **`404` on `/api/v4/secure-tokens`**
 
-Your project is not in the beta. Ask Browser Use to add the project.
+The [EU deployment](/cloud/eu-deployment) has no Secure Tokens. Use the US deployment.
 - **`404` `Secure link not found`**
 
 The ID is not a secure link of your project. Check the ID and the API key.
@@ -3463,7 +3460,7 @@ The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter 
 A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
-The browser stopped, belongs to another project, belongs to a run, uses a custom proxy with `ignoreCertErrors`, or started before the beta. Start a new standalone browser.
+The browser stopped, belongs to another project, belongs to a run, or uses a custom proxy with `ignoreCertErrors`. Start a new standalone browser.
 - **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
 An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
@@ -3535,7 +3532,7 @@ An `email` value is not a valid address. For another login name, use the categor
 The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
 - **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secureTokens` as an unknown field**
 
-Your project is not in the beta. Ask Browser Use to add the project.
+The [EU deployment](/cloud/eu-deployment) has no Secure Tokens. Use the US deployment.
 - **`503` `Failed to create session. Secure tokens could not be set up.`**
 
 Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
@@ -3543,7 +3540,7 @@ Browser Use could not give the secrets to the new browser, and it stopped that b
 
 Browser Use could not encrypt or decrypt a value. Send the request again.
 
-Outside the beta, `POST /api/v4/browsers` ignores `secretBindings` and
+On the EU deployment, `POST /api/v4/browsers` ignores `secretBindings` and
 `secureTokens`, as it ignores each unknown field. The answer then has no
 `secrets` field, so check for it before you type a token.
 
@@ -4666,9 +4663,9 @@ Source: https://docs.browser-use.com/cloud/guides/secrets
 
 > Give a V4 agent run credentials without putting them in the prompt: bind secrets to domains, and the two errors you can hit.
 
-Pass credentials as `secretBindings` on an agent run (no beta access needed without `category`). Each binding has an alias, a value and the hostnames where it may be typed. The task refers to the alias, never the value, and the server types it into the focused field.
+Pass credentials as `secretBindings` on an agent run. Each binding has an alias, a value and the hostnames where it may be typed. The task refers to the alias, never the value, and the server types it into the focused field.
 
-Once typed, the value is visible to the page and to anything with CDP access. To keep it out of the browser, use [Secure Tokens](/cloud/guides/secure-tokens) (private beta).
+Once typed, the value is visible to the page and to anything with CDP access. To keep it out of the browser, use [Secure Tokens](/cloud/guides/secure-tokens) (public beta).
 
 ```python Python
 import os
