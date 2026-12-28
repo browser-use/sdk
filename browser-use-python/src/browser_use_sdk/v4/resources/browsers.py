@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
@@ -20,7 +21,10 @@ from ...generated.v4.models import (
     BrowserSessionView,
     CustomProxy,
     Mode2 as BrowserProxyMode,
+    SecureLinkBinding,
+    SecureTokenBinding,
 )
+from .runs import _secure_tokens_body
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -103,6 +107,7 @@ def _build_create_body(
     custom_proxy: CustomProxy | None = None,
     enable_recording: bool | None = None,
     extension_ids: list[str] | None = None,
+    secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
     if metadata is not None and len(metadata) > 10:
@@ -139,6 +144,8 @@ def _build_create_body(
         body["enableRecording"] = enable_recording
     if extension_ids is not None:
         body["extensionIds"] = extension_ids
+    if secure_tokens is not None:
+        body["secureTokens"] = _secure_tokens_body(secure_tokens)
     body.update(extra)
     return body
 
@@ -186,6 +193,7 @@ class Browsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
@@ -204,6 +212,7 @@ class Browsers:
             custom_proxy=custom_proxy,
             enable_recording=enable_recording,
             extension_ids=extension_ids,
+            secure_tokens=secure_tokens,
             **extra,
         )
         return BrowserSessionItemView.model_validate(
@@ -396,6 +405,7 @@ class AsyncBrowsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
@@ -414,6 +424,7 @@ class AsyncBrowsers:
             custom_proxy=custom_proxy,
             enable_recording=enable_recording,
             extension_ids=extension_ids,
+            secure_tokens=secure_tokens,
             **extra,
         )
         return BrowserSessionItemView.model_validate(

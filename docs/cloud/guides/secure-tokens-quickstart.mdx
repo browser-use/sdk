@@ -6,8 +6,8 @@ icon: "rocket"
 ---
 
 <Note>
-Secure Tokens are a public beta for each project of the US deployment without
-[Zero Data Retention](/cloud/zero-data-retention). Read the
+Secure Tokens are a public beta for each project of the US deployment. A project with
+Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) first.
 </Note>
 
@@ -16,9 +16,9 @@ test site. Its login is public too: user name `tomsmith`, password
 `SuperSecretPassword!`. The site sends the login form to the path
 `/authenticate`.
 
-The TypeScript and Python SDKs (`browser-use-sdk` 3.15) have no methods for
-secure links and no types for the new fields yet. The examples call the
-REST API directly, with `httpx` in Python and `fetch` in TypeScript.
+The TypeScript and Python SDKs have no methods for secure links yet. The
+examples call the REST API directly, with `httpx` in Python and `fetch` in
+TypeScript.
 
 Export your API key:
 
@@ -114,7 +114,7 @@ try:
         time.sleep(2)
     if state["status"] != "used":
         raise SystemExit(f"The request ended as {state['status']}")
-    tokens = {secret["alias"]: secret["token"] for secret in state["secrets"]}
+    tokens = {secret["alias"]: secret["token"] for secret in state["secureTokens"]}
     print("Tokens:", tokens)
 
     # 5. Type the tokens. The relay swaps them on the way to the site.
@@ -186,7 +186,7 @@ try {
     throw new Error(`The request ended as ${state.status}`);
   }
   const tokens: Record<string, string> = {};
-  for (const secret of state.secrets) tokens[secret.alias] = secret.token;
+  for (const secret of state.secureTokens) tokens[secret.alias] = secret.token;
   console.log("Tokens:", tokens);
 
   // 5. Type the tokens. The relay swaps them on the way to the site.
@@ -224,8 +224,8 @@ link: a second secure link for the same browser gets `409`.
 ## Agent run with a secure link
 
 Without `browserId`, a secure link is not tied to a browser. Browser Use
-keeps the values encrypted, and you pass the ID of the secure link to one run in
-`secureTokens`. The agent gets the alias and the token of each secret, and
+keeps the values encrypted, and you pass the secure link to one run in
+`secureTokens`, as a source with the type `secureLink` and the ID. The agent gets the alias and the token of each secret, and
 it types the token.
 
 The example also shows a follow-up run: the first run opens the login page,
@@ -297,7 +297,7 @@ if state["status"] != "submitted":
 second = run(
     {
         "sessionId": first["sessionId"],
-        "secureTokens": [request["id"]],
+        "secureTokens": [{"source": {"type": "secureLink", "id": request["id"]}}],
         "task": (
             "Type the secret with the alias `username` into the user name field "
             "and the secret with the alias `password` into the password field. "
@@ -376,7 +376,7 @@ if (state.status !== "submitted") {
 // 4. The follow-up run logs in, in the same session, with the tokens.
 const second = await run({
   sessionId: first.sessionId,
-  secureTokens: [request.id],
+  secureTokens: [{ source: { type: "secureLink", id: request.id } }],
   task:
     "Type the secret with the alias `username` into the user name field " +
     "and the secret with the alias `password` into the password field. " +
@@ -406,8 +406,8 @@ the URL of the login page into the task of the run with `secureTokens`.
 
 ## Inline secrets
 
-When your code already holds the value, send it in `secretBindings` with a
-`category`. Browser Use makes the tokens at the create. This works on
+When your code already holds the value, send it in `secureTokens` as a source
+with the type `inline`. Browser Use makes the tokens at the create. This works on
 `POST /api/v4/runs` and on `POST /api/v4/browsers`.
 
 Read each value from the environment or from your secret store. Do not commit
@@ -443,7 +443,7 @@ created = api.post(
             "into the password field. Click Login. "
             "Answer with the message that the page shows."
         ),
-        "secretBindings": [
+        "secureTokens": [
             {
                 "alias": "username",
                 "category": "username",
@@ -498,7 +498,7 @@ const created = await api("POST", "/runs", {
     "into the user name field and the secret with the alias `password` " +
     "into the password field. Click Login. " +
     "Answer with the message that the page shows.",
-  secretBindings: [
+  secureTokens: [
     {
       alias: "username",
       category: "username",
@@ -527,13 +527,13 @@ console.log(result.status, result.result ?? result.error);
 completed You logged into a secure area!
 ```
 
-On a run, a binding without `category` behaves as a normal
-[secret binding](/cloud/guides/secrets), so one run can have both kinds.
+One list can hold inline secrets and secure links. A run can also have
+[normal secrets](/cloud/guides/secrets#normal-secrets), whose real value enters the page.
 
 ### Standalone browser
 
-On `POST /api/v4/browsers`, each binding needs a `category`. The answer has
-the field `secrets` with one token for each alias.
+`POST /api/v4/browsers` takes the same items. The answer has the field
+`secureTokens` with one token for each alias.
 
 The example builds the body with `jq`, so that a quote or a backslash in a
 value stays valid JSON.
@@ -541,7 +541,7 @@ value stays valid JSON.
 ```bash curl
 jq -n --arg username "$SITE_USERNAME" --arg password "$SITE_PASSWORD" '{
   timeout: 15,
-  secretBindings: [
+  secureTokens: [
     {
       alias: "username",
       category: "username",
@@ -571,7 +571,7 @@ The response is `201` with the browser and its tokens:
   "status": "active",
   "cdpUrl": "https://…",
   "liveUrl": "https://…",
-  "secrets": [
+  "secureTokens": [
     {"alias": "username", "token": "tvtlrsoa1c1v"},
     {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
   ]
@@ -579,7 +579,7 @@ The response is `201` with the browser and its tokens:
 ```
 
 The example leaves out the other fields of the browser.
-`GET /api/v4/browsers/{id}` returns the same `secrets` while the browser is
+`GET /api/v4/browsers/{id}` returns the same `secureTokens` while the browser is
 active. Type the tokens as in step 5 of the
 [first example](#standalone-browser-with-a-secure-link).
 

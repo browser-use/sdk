@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ..._core import _UNSET
@@ -20,6 +21,8 @@ from ...generated.v4.models import (
     RunStatusResponse,
     RunSummary,
     SecretBinding,
+    SecureLinkBinding,
+    SecureTokenBinding,
 )
 
 if TYPE_CHECKING:
@@ -40,6 +43,24 @@ _TERMINAL_EVENT_TYPES = {
 _EVENT_ALIASES = {"browser.ready": {"browser.ready", "browser.reattached"}}
 
 
+def _secure_tokens_body(
+    items: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+) -> list[dict[str, Any] | str]:
+    if isinstance(items, str):
+        raise TypeError("secure_tokens takes a list, not a string")
+    body: list[dict[str, Any] | str] = []
+    for item in items:
+        if not isinstance(item, (SecureTokenBinding, SecureLinkBinding)):
+            body.append(item)
+            continue
+        wire = item.model_dump(by_alias=True, exclude_none=True, mode="json")
+        # The JSON dump masks the value of an inline secret.
+        if isinstance(item, SecureTokenBinding):
+            wire["source"]["value"] = item.source.value.get_secret_value()
+        body.append(wire)
+    return body
+
+
 def _build_create_body(
     task: str,
     model: Model | str | None,
@@ -51,6 +72,7 @@ def _build_create_body(
     agentmail: bool | None,
     attached_file_ids: list[str | UUID] | None,
     secret_bindings: list[SecretBinding | dict[str, Any]] | None,
+    secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None,
     judge: RunJudgeSettings | dict[str, Any] | None,
     max_cost_usd: float | str | None,
     op_vault_id: str | None,
@@ -111,6 +133,8 @@ def _build_create_body(
             else binding
             for binding in secret_bindings
         ]
+    if secure_tokens is not None:
+        body["secureTokens"] = _secure_tokens_body(secure_tokens)
     if judge is not None:
         if isinstance(judge, RunJudgeSettings):
             body["judge"] = judge.model_dump(
@@ -155,6 +179,7 @@ class Runs:
         op_vault_allowed_domains: list[str] | None = None,
         keep_alive: int | None = _UNSET,  # type: ignore[assignment]
         metadata: dict[str, str] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         **extra: Any,
     ) -> RunCreateResponse:
         """Create a run (a new session, or a follow-up turn when session_id is set)."""
@@ -169,6 +194,7 @@ class Runs:
             agentmail,
             attached_file_ids,
             secret_bindings,
+            secure_tokens,
             judge,
             max_cost_usd,
             op_vault_id,
@@ -358,6 +384,7 @@ class AsyncRuns:
         op_vault_allowed_domains: list[str] | None = None,
         keep_alive: int | None = _UNSET,  # type: ignore[assignment]
         metadata: dict[str, str] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         **extra: Any,
     ) -> RunCreateResponse:
         """Create a run (a new session, or a follow-up turn when session_id is set)."""
@@ -372,6 +399,7 @@ class AsyncRuns:
             agentmail,
             attached_file_ids,
             secret_bindings,
+            secure_tokens,
             judge,
             max_cost_usd,
             op_vault_id,

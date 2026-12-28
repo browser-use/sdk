@@ -24,7 +24,11 @@ export type BrowserAccessEvent = Omit<AccessEvent, "request" | "connection"> & {
 export type BrowserAccessEventList = Omit<components["schemas"]["BrowserAccessEventList"], "items"> & {
   items: BrowserAccessEvent[];
 };
-export type CreateBrowserBody = Partial<components["schemas"]["CreateBrowserSessionRequest"]>;
+type CreateBrowserSessionRequest = components["schemas"]["CreateBrowserSessionRequest"];
+export type CreateBrowserBody = Partial<Omit<CreateBrowserSessionRequest, "secureTokens">> & {
+  // The API still accepts the ID of a secure link as a plain string.
+  secureTokens?: (NonNullable<CreateBrowserSessionRequest["secureTokens"]>[number] | string)[] | null;
+};
 
 export interface CreateBrowserOptions {
   /** Key that makes a repeat of the create return the first browser, for a restricted credential; the default is a new UUID. */

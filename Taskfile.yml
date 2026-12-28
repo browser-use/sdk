@@ -6,6 +6,7 @@ vars:
   OPENAPI_V2: '{{.CLOUD_REPO_PATH}}/backend/spec/api/v2/openapi.json'
   OPENAPI_V3: '{{.CLOUD_REPO_PATH}}/backend/spec/api/v3/openapi.json'
   OPENAPI_V4: '{{.CLOUD_REPO_PATH}}/backend/spec/api/v4/openapi.json'
+  OPENAPI_V4_BETA: '{{.ROOT_DIR}}/.task/openapi.json'
   TS_SDK: browser-use-node
   PY_SDK: browser-use-python
 
@@ -33,17 +34,25 @@ tasks:
       - task: gen:types:ts
       - task: gen:types:py
 
+  gen:spec:v4:
+    desc: Add the public beta parts of the docs to the v4 spec for the type generators
+    cmds:
+      - mkdir -p .task
+      - PYTHONPATH=scripts python3 -c 'import json, sys; from refresh_docs_openapi import merge; spec, beta = (json.load(open(path)) for path in sys.argv[1:3]); merge(spec, beta); json.dump(spec, open(sys.argv[3], "w"))' {{.OPENAPI_V4}} scripts/docs_openapi_private_beta.json {{.OPENAPI_V4_BETA}}
+
   gen:types:ts:
     desc: Generate TypeScript types from OpenAPI (v2 + v3 + v4)
+    deps: [gen:spec:v4]
     dir: '{{.TS_SDK}}'
     cmds:
       - npx openapi-typescript {{.OPENAPI_V2}} -o src/generated/v2/types.ts
       - npx openapi-typescript {{.OPENAPI_V3}} -o src/generated/v3/types.ts
-      - npx openapi-typescript {{.OPENAPI_V4}} -o src/generated/v4/types.ts
+      - npx openapi-typescript {{.OPENAPI_V4_BETA}} -o src/generated/v4/types.ts
       - echo "TypeScript types generated (v2 + v3 + v4)"
 
   gen:types:py:
     desc: Generate Python models from OpenAPI (v2 + v3 + v4)
+    deps: [gen:spec:v4]
     cmds:
       - |
         datamodel-codegen \
@@ -71,7 +80,7 @@ tasks:
           --disable-timestamp
       - |
         datamodel-codegen \
-          --input {{.OPENAPI_V4}} \
+          --input {{.OPENAPI_V4_BETA}} \
           --set-default-enum-member \
           --input-file-type openapi \
           --output {{.PY_SDK}}/src/browser_use_sdk/generated/v4/models.py \
