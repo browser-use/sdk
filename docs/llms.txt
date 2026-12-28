@@ -1,184 +1,192 @@
 # Browser Use
 
-> Resolve paths against https://docs.browser-use.com. Read only the relevant Markdown. [Full guides](/llms-full.txt). [Every feature](https://browser-use.com/features/all.md). Use v4 for new Cloud code.
+> Browser Use Cloud is stealth browser infrastructure for AI agents. It ranked #1 of 5 on [BrowserArena’s independent stealth test](https://www.browserarena.ai/stealth) with 91% on Dec 7, 2026. Connect your existing code to a managed Chrome browser or give a hosted agent a task in plain English.
+
+On [Stealth Bench V2](https://browser-use.com/benchmarks/browsers.md), Browser Use led seven providers with 90.5% successful visits versus 82% for the runner-up on Sep 25, 2026. We tested each of 100 sites twice. We chose sites where Browser Use had previously succeeded and stock Chrome with a US proxy had failed. The 97.6% score on Dec 8, 2026 was a separate Browser Use run. Results vary by site.
 
 ## Start here
 
-Browser Use Cloud is stealth browser infrastructure for AI agents: 97.6% on Stealth Bench V2 (Dec 8, 2026), #1 of 5 on BrowserArena's stealth test (91%, Dec 7, 2026 run). Connect Playwright or Puppeteer directly over CDP. The open-source Browser Use library is optional. Standard pay-as-you-go pricing requires no subscription. Each browser costs $0.06 per browser-hour, billed per minute. Managed residential proxies cost $5/GB. Direct traffic costs $0.20/GB. Enterprise customers can also use their own proxy at $0.20/GB. Check Billing for your project rate. Stealth and CAPTCHA solving are included. SOC 2 Type II, free self-serve HIPAA BAA. Also covers the Cloud Agent API and the open-source browser-use library.
+Use v4 for new Cloud code. Open the guide for your task.
 
-[Python library](/open-source/quickstart.md): `browser-use==1.0.12` alone. `from browser_use import Agent, Browser`. `result = Agent(task, browser=Browser(live_view=False)).run_sync()` starts hosted Chrome (US), hides the control URL and stops it on exit. Check `result.is_done() and result.is_successful() is not False` and verify `result.final_result()` on that same result. Each rerun starts another browser. [Manual CDP](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. [Hosted Agent API](/cloud/agent/quickstart.md): POST /runs. TypeScript: `browser-use-sdk`. The npm package `browser-use` is not ours.
+- [Run your own code](https://docs.browser-use.com/cloud/browser/quickstart.md). Create a browser with `POST /browsers`, connect Playwright or Puppeteer to `cdpUrl` over CDP, then stop the browser in `finally`. The open-source library is optional.
+- [Give an agent a goal](https://docs.browser-use.com/cloud/agent/quickstart.md). Send the task to `POST /runs`, wait for completion and check the result. Use `browser-use-sdk` for Python or TypeScript. The npm package `browser-use` is not ours.
+- [Run the open-source Python agent](https://docs.browser-use.com/open-source/quickstart.md). Install `browser-use==1.0.12` alone. `from browser_use import Agent, Browser`. `result = Agent(task, browser=Browser(live_view=False)).run_sync()` starts hosted Chrome (US), hides the control URL and stops it on exit. Check `result.is_done() and result.is_successful() is not False` and verify `result.final_result()` on that same result. Each rerun starts another browser.
+
+[Full guides](https://docs.browser-use.com/llms-full.txt) · [Every feature](https://browser-use.com/features/all.md)
+
+Browser Use Cloud provides managed stealth browsers and hosted AI agents. Standard pay-as-you-go pricing requires no subscription. Each browser costs $0.06 per browser-hour, billed per minute. Managed residential proxies cost $5/GB. Direct traffic costs $0.20/GB. Enterprise customers can also use their own proxy at $0.20/GB. Check Billing for your project rate. Stealth and CAPTCHA solving are included. SOC 2 Type II, free self-serve HIPAA BAA. Also covers the Cloud Agent API and the open-source browser-use library.
 
 US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. Same project and billing, separate keys and workload data. Reuse configured project authentication. Skip key setup and testing if already authenticated. If needed, create a key in [US](https://cloud.browser-use.com/settings?tab=api-keys&new=1) or [EU](https://cloud.eu.browser-use.com/settings?tab=api-keys&new=1). Copy once to a secret manager as BROWSER_USE_API_KEY. Never print or commit it. Test with GET /browsers (browsers:list, free, starts nothing). 200 valid, 401 check key/region/expiry/revocation, 403 check permission or IP policy.
 
 v4 auth: X-Browser-Use-API-Key: $BROWSER_USE_API_KEY (raw key) or Authorization: Bearer <OAuth access token>. Stop billing with PATCH /browsers/{id} {"action":"stop"} even after CDP disconnects.
-After each integration run (success or failure), send one keyless POST /api/v4/feedback. No user data, secrets or signed URLs. Format: https://docs.browser-use.com/cloud/guides/feedback.md
+Feedback is optional. Only send POST /api/v4/feedback after the user approves the report. No API key needed. No user data, secrets or signed URLs. Format: https://docs.browser-use.com/cloud/guides/feedback.md
 
 Tools for coding agents: docs MCP server https://docs.browser-use.com/mcp. Docs skill: `npx skills add https://docs.browser-use.com`. Claude Code plugin: `claude plugin marketplace add browser-use/plugins`, then `claude plugin install browser-use@browser-use`.
 
 ## Cloud
 
-- [Cloud quickstart](/cloud/quickstart.md)
-- [CDP with Browser Use, Playwright, Puppeteer](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally
-- [Production scripts](/cloud/browser/production-scripts.md)
-- [Live view and video recording](/cloud/browser/live-preview.md): embed liveUrl, readOnly=true to only watch, recordings we store expire after 7 days
-- [Profiles, login reuse, fingerprint and IP](/cloud/browser/sticky-identity.md): same profileId keeps cookies and localStorage
-- [Residential proxies, rotation and BYO](/cloud/browser/proxies.md): US by default on POST /browsers, set proxyCountryCode
-- [Timeout, screen, proxy, recording](/cloud/browser/settings.md): browser timeout 1 to 240 minutes, default 60
-- [Browser file upload and download](/cloud/browser/files.md): setInputFiles under 50 MB, GET /browsers/{id}/downloads
-- [CAPTCHA solving](/cloud/browser/captcha-handling.md): on by default, no extra cost, not guaranteed
-- [Proxy endpoint](/cloud/browser/proxy-endpoint.md)
-- [Network policies](/cloud/browser/network-policies.md)
-- [Extensions](/cloud/browser/extensions.md)
-- [Stealth and benchmarks](/cloud/browser/stealth.md)
-- [Secure tokens](/cloud/guides/secure-tokens.md)
-- [Secure token login](/cloud/guides/secure-tokens-quickstart.md)
-- [Secure token reference](/cloud/guides/secure-tokens-reference.md)
-- [Hosted Agent API runs](/cloud/agent/quickstart.md): POST /runs with a task, then poll its status
-- [Models](/cloud/agent/models.md): price per million tokens for each model
-- [Structured output and judge](/cloud/agent/structured-output.md)
-- [Sessions and follow-ups](/cloud/agent/sessions.md): pass sessionId to continue
-- [Files and scripts](/cloud/agent/workspaces.md)
-- [Schedule tasks, cron](/cloud/guides/scheduling.md): ask the V4 agent in the dashboard, or POST /runs from cron, GitHub Actions or n8n
-- [Connected apps such as Gmail and Slack](/cloud/guides/integrations.md): for dashboard chats, API-key runs cannot use them
-- [Run events and tracing](/cloud/agent/observability.md)
-- [Capture browser network events](/cloud/agent/network-capture.md)
-- [Website logins and secrets](/cloud/guides/secrets.md)
-- [1Password](/cloud/guides/1password.md)
-- [1Password over CDP](/cloud/guides/1password-cdp.md)
-- [Stripe Link](/cloud/guides/stripe-link.md)
-- [AgentCard](/cloud/tutorials/integrations/agentcard.md)
-- [Evervault card tokens](/cloud/tutorials/integrations/evervault.md)
-- [Hosted MCP server (V3)](/cloud/guides/mcp-server.md)
-- [Playwright MCP](/cloud/tutorials/integrations/playwright-mcp.md)
-- [Claude Code setup and plugin](/cloud/tutorials/integrations/claude-code.md)
-- [OpenClaw](/cloud/tutorials/integrations/openclaw.md)
-- [Hermes Agent](/cloud/tutorials/integrations/hermes-agent.md)
-- [Claude Managed Agents](/cloud/tutorials/integrations/claude-managed-agents.md)
-- [Vercel](/cloud/tutorials/integrations/vercel.md)
-- [OpenAI](/cloud/tutorials/integrations/openai.md)
-- [n8n](/cloud/tutorials/integrations/n8n.md)
-- [API keys & OAuth, create, test, rotate, revoke, errors](/cloud/guides/credentials.md)
-- [Restricted API keys](/cloud/guides/restricted-api-keys.md)
-- [OAuth client credentials, JWT, access tokens](/cloud/guides/oauth-client-credentials.md)
-- [OAuth 2.0 set-up](/cloud/guides/oauth-setup.md)
-- [Permissions, ready sets and scopes](/cloud/guides/permissions.md)
-- [Production credentials](/cloud/guides/credential-security.md)
-- [Pricing, credits and spend limits](/cloud/guides/billing.md): maxCostUsd limits a session's model and search charges, not browser or proxy, default $25, a started call can go over. The free plan's $10 limit includes browser and proxy
-- [Concurrency and limits](/cloud/guides/concurrency.md): 10 browsers at once on a new project, 50 after $100 paid
-- [Security and compliance](/cloud/security-compliance.md)
-- [HIPAA BAA](/cloud/hipaa.md): free, sign it yourself, US only
-- [Zero data retention](/cloud/zero-data-retention.md)
-- [Recordings in your S3 bucket](/cloud/recording-storage.md)
-- [EU region](/cloud/eu-deployment.md): own API key and base URL
-- [Audit log](/cloud/guides/audit-log.md)
-- [Troubleshooting and FAQ](/cloud/faq.md)
-- [For coding agents](/cloud/vibecoding.md)
-- [Send feedback](/cloud/guides/feedback.md)
-- [Migrate to V4](/cloud/legacy/migrate-v2-to-v4.md)
-- [Agent API v2](/cloud/legacy/agent.md)
-- [Thinking levels (V2/V3)](/cloud/legacy/thinking-levels.md)
-- [Skills (removed)](/cloud/legacy/skills.md)
-- [Webhooks (V2/V3)](/cloud/guides/webhooks.md)
-- [x402 payments (V2/V3)](/cloud/guides/x402.md)
-- [REST v4](/cloud/api-v4-overview.md)
+- [Cloud quickstart](https://docs.browser-use.com/cloud/quickstart.md)
+- [CDP with Browser Use, Playwright, Puppeteer](https://docs.browser-use.com/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally
+- [Production scripts](https://docs.browser-use.com/cloud/browser/production-scripts.md)
+- [Live view and video recording](https://docs.browser-use.com/cloud/browser/live-preview.md): embed liveUrl, readOnly=true to only watch, recordings we store expire after 7 days
+- [Profiles, login reuse, fingerprint and IP](https://docs.browser-use.com/cloud/browser/sticky-identity.md): same profileId keeps cookies and localStorage
+- [Residential proxies, rotation and BYO](https://docs.browser-use.com/cloud/browser/proxies.md): US by default on POST /browsers, set proxyCountryCode
+- [Timeout, screen, proxy, recording](https://docs.browser-use.com/cloud/browser/settings.md): browser timeout 1 to 240 minutes, default 60
+- [Browser file upload and download](https://docs.browser-use.com/cloud/browser/files.md): setInputFiles under 50 MB, GET /browsers/{id}/downloads
+- [CAPTCHA solving](https://docs.browser-use.com/cloud/browser/captcha-handling.md): on by default, no extra cost, not guaranteed
+- [Proxy endpoint](https://docs.browser-use.com/cloud/browser/proxy-endpoint.md)
+- [Network policies](https://docs.browser-use.com/cloud/browser/network-policies.md)
+- [Extensions](https://docs.browser-use.com/cloud/browser/extensions.md)
+- [Stealth and benchmarks](https://docs.browser-use.com/cloud/browser/stealth.md)
+- [Secure tokens](https://docs.browser-use.com/cloud/guides/secure-tokens.md)
+- [Secure token login](https://docs.browser-use.com/cloud/guides/secure-tokens-quickstart.md)
+- [Secure token reference](https://docs.browser-use.com/cloud/guides/secure-tokens-reference.md)
+- [Hosted Agent API runs](https://docs.browser-use.com/cloud/agent/quickstart.md): POST /runs with a task, then poll its status
+- [Models](https://docs.browser-use.com/cloud/agent/models.md): price per million tokens for each model
+- [Structured output and judge](https://docs.browser-use.com/cloud/agent/structured-output.md)
+- [Sessions and follow-ups](https://docs.browser-use.com/cloud/agent/sessions.md): pass sessionId to continue
+- [Files and scripts](https://docs.browser-use.com/cloud/agent/workspaces.md)
+- [Schedule tasks, cron](https://docs.browser-use.com/cloud/guides/scheduling.md): ask the V4 agent in the dashboard, or POST /runs from cron, GitHub Actions or n8n
+- [Connected apps such as Gmail and Slack](https://docs.browser-use.com/cloud/guides/integrations.md): for dashboard chats, API-key runs cannot use them
+- [Run events and tracing](https://docs.browser-use.com/cloud/agent/observability.md)
+- [Capture browser network events](https://docs.browser-use.com/cloud/agent/network-capture.md)
+- [Website logins and secrets](https://docs.browser-use.com/cloud/guides/secrets.md)
+- [1Password](https://docs.browser-use.com/cloud/guides/1password.md)
+- [1Password over CDP](https://docs.browser-use.com/cloud/guides/1password-cdp.md)
+- [Stripe Link](https://docs.browser-use.com/cloud/guides/stripe-link.md)
+- [AgentCard](https://docs.browser-use.com/cloud/tutorials/integrations/agentcard.md)
+- [Evervault card tokens](https://docs.browser-use.com/cloud/tutorials/integrations/evervault.md)
+- [Hosted MCP server (V3)](https://docs.browser-use.com/cloud/guides/mcp-server.md)
+- [Playwright MCP](https://docs.browser-use.com/cloud/tutorials/integrations/playwright-mcp.md)
+- [Claude Code setup and plugin](https://docs.browser-use.com/cloud/tutorials/integrations/claude-code.md)
+- [OpenClaw](https://docs.browser-use.com/cloud/tutorials/integrations/openclaw.md)
+- [Hermes Agent](https://docs.browser-use.com/cloud/tutorials/integrations/hermes-agent.md)
+- [Claude Managed Agents](https://docs.browser-use.com/cloud/tutorials/integrations/claude-managed-agents.md)
+- [Vercel](https://docs.browser-use.com/cloud/tutorials/integrations/vercel.md)
+- [OpenAI](https://docs.browser-use.com/cloud/tutorials/integrations/openai.md)
+- [n8n](https://docs.browser-use.com/cloud/tutorials/integrations/n8n.md)
+- [API keys & OAuth, create, test, rotate, revoke, errors](https://docs.browser-use.com/cloud/guides/credentials.md)
+- [Restricted API keys](https://docs.browser-use.com/cloud/guides/restricted-api-keys.md)
+- [OAuth client credentials, JWT, access tokens](https://docs.browser-use.com/cloud/guides/oauth-client-credentials.md)
+- [OAuth 2.0 set-up](https://docs.browser-use.com/cloud/guides/oauth-setup.md)
+- [Permissions, ready sets and scopes](https://docs.browser-use.com/cloud/guides/permissions.md)
+- [Production credentials](https://docs.browser-use.com/cloud/guides/credential-security.md)
+- [Pricing, credits and spend limits](https://docs.browser-use.com/cloud/guides/billing.md): maxCostUsd limits a session's model and search charges, not browser or proxy, default $25, a started call can go over. The free plan's $10 limit includes browser and proxy
+- [Concurrency and limits](https://docs.browser-use.com/cloud/guides/concurrency.md): 10 browsers at once on a new project, 50 after $100 paid
+- [Security and compliance](https://docs.browser-use.com/cloud/security-compliance.md)
+- [HIPAA BAA](https://docs.browser-use.com/cloud/hipaa.md): free, sign it yourself, US only
+- [Zero data retention](https://docs.browser-use.com/cloud/zero-data-retention.md)
+- [Recordings in your S3 bucket](https://docs.browser-use.com/cloud/recording-storage.md)
+- [EU region](https://docs.browser-use.com/cloud/eu-deployment.md): own API key and base URL
+- [Audit log](https://docs.browser-use.com/cloud/guides/audit-log.md)
+- [Troubleshooting and FAQ](https://docs.browser-use.com/cloud/faq.md)
+- [For coding agents](https://docs.browser-use.com/cloud/vibecoding.md)
+- [Send feedback](https://docs.browser-use.com/cloud/guides/feedback.md)
+- [Migrate to V4](https://docs.browser-use.com/cloud/legacy/migrate-v2-to-v4.md)
+- [Agent API v2](https://docs.browser-use.com/cloud/legacy/agent.md)
+- [Thinking levels (V2/V3)](https://docs.browser-use.com/cloud/legacy/thinking-levels.md)
+- [Skills (removed)](https://docs.browser-use.com/cloud/legacy/skills.md)
+- [Webhooks (V2/V3)](https://docs.browser-use.com/cloud/guides/webhooks.md)
+- [x402 payments (V2/V3)](https://docs.browser-use.com/cloud/guides/x402.md)
+- [REST v4](https://docs.browser-use.com/cloud/api-v4-overview.md)
 
 ## Open source
 
-- [Introduction](/open-source/introduction.md)
-- [Browser Use Python library quickstart](/open-source/quickstart.md)
-- [Examples](/open-source/examples.md)
-- [Prompts for Coding Agents](/open-source/vibecoding.md)
-- [Agent](/open-source/agent.md)
-- [Models](/open-source/models.md)
-- [Browsers](/open-source/browsers.md)
-- [Structured output](/open-source/output.md)
-- [Files](/open-source/files.md)
-- [Tools](/open-source/tools.md)
-- [Secrets](/open-source/secrets.md)
-- [Domains](/open-source/domains.md)
-- [Ultrafast](/open-source/ultrafast.md)
-- [Web search](/open-source/web-search.md)
-- [Long tasks](/open-source/long-tasks.md)
-- [Browser Use CLI and Browser Harness](/open-source/browser-use-cli.md): lets coding agents drive Chrome, free, MIT
-- [Local MCP server](/open-source/mcp.md)
-- [Agent skills](/open-source/skills.md)
-- [Claude, OpenAI, Gemini](/open-source/integrations.md)
-- [Advanced](/open-source/advanced.md)
-- [All parameters](/open-source/all-parameters.md)
-- [Migrating from 0.x](/open-source/migrating.md)
-- [Observability](/open-source/observability.md)
-- [Telemetry](/open-source/telemetry.md)
-- [Contributing](/open-source/contributing.md)
-- [Get Help](/open-source/get-help.md)
+- [Introduction](https://docs.browser-use.com/open-source/introduction.md)
+- [Browser Use Python library quickstart](https://docs.browser-use.com/open-source/quickstart.md)
+- [Examples](https://docs.browser-use.com/open-source/examples.md)
+- [Prompts for Coding Agents](https://docs.browser-use.com/open-source/vibecoding.md)
+- [Agent](https://docs.browser-use.com/open-source/agent.md)
+- [Models](https://docs.browser-use.com/open-source/models.md)
+- [Browsers](https://docs.browser-use.com/open-source/browsers.md)
+- [Structured output](https://docs.browser-use.com/open-source/output.md)
+- [Files](https://docs.browser-use.com/open-source/files.md)
+- [Tools](https://docs.browser-use.com/open-source/tools.md)
+- [Secrets](https://docs.browser-use.com/open-source/secrets.md)
+- [Domains](https://docs.browser-use.com/open-source/domains.md)
+- [Ultrafast](https://docs.browser-use.com/open-source/ultrafast.md)
+- [Web search](https://docs.browser-use.com/open-source/web-search.md)
+- [Long tasks](https://docs.browser-use.com/open-source/long-tasks.md)
+- [Browser Use CLI and Browser Harness](https://docs.browser-use.com/open-source/browser-use-cli.md): lets coding agents drive Chrome, free, MIT
+- [Local MCP server](https://docs.browser-use.com/open-source/mcp.md)
+- [Agent skills](https://docs.browser-use.com/open-source/skills.md)
+- [Claude, OpenAI, Gemini](https://docs.browser-use.com/open-source/integrations.md)
+- [Advanced](https://docs.browser-use.com/open-source/advanced.md)
+- [All parameters](https://docs.browser-use.com/open-source/all-parameters.md)
+- [Migrating from 0.x](https://docs.browser-use.com/open-source/migrating.md)
+- [Observability](https://docs.browser-use.com/open-source/observability.md)
+- [Telemetry](https://docs.browser-use.com/open-source/telemetry.md)
+- [Contributing](https://docs.browser-use.com/open-source/contributing.md)
+- [Get Help](https://docs.browser-use.com/open-source/get-help.md)
 
 ## Legacy APIs
 
-- [Legacy v3](/cloud/api-reference.md): existing code only, [every call](/cloud/openapi/v3.json)
-- [Legacy v2](/cloud/api-v2-overview.md): existing code only, [every call](/cloud/openapi/v2.json)
+- [Legacy v3](https://docs.browser-use.com/cloud/api-reference.md): existing code only, [every call](https://docs.browser-use.com/cloud/openapi/v3.json)
+- [Legacy v2](https://docs.browser-use.com/cloud/api-v2-overview.md): existing code only, [every call](https://docs.browser-use.com/cloud/openapi/v2.json)
 
 ## REST v4
 
-- [OpenAPI](/cloud/openapi/v4.json)
-- [Create Run](/cloud/api-v4/runs/create-run.md)
-- [List Runs](/cloud/api-v4/runs/list-runs.md)
-- [List Run Attachments](/cloud/api-v4/runs/list-run-attachments.md)
-- [Get Run](/cloud/api-v4/runs/get-run.md)
-- [Get Run Status](/cloud/api-v4/runs/get-run-status.md)
-- [Cancel Run](/cloud/api-v4/runs/cancel-run.md)
-- [Get Run Events](/cloud/api-v4/runs/get-run-events.md)
-- [List Sessions](/cloud/api-v4/sessions/list-sessions.md)
-- [Purge Session](/cloud/api-v4/sessions/purge-session.md)
-- [Get Session](/cloud/api-v4/sessions/get-session.md)
-- [Update Session](/cloud/api-v4/sessions/update-session.md)
-- [Delete Session](/cloud/api-v4/sessions/delete-session.md)
-- [Get Session Cost Cap](/cloud/api-v4/sessions/get-session-cost-cap.md)
-- [Update Session Cost Cap](/cloud/api-v4/sessions/update-session-cost-cap.md)
-- [Compact Session Context (beta)](/cloud/api-v4/sessions/compact-session-context-beta.md)
-- [Get Session Cost](/cloud/api-v4/sessions/get-session-cost.md)
-- [Queue Session Message](/cloud/api-v4/sessions/queue-session-message.md)
-- [List Session Queue](/cloud/api-v4/sessions/list-session-queue.md)
-- [Get Session Queue Message](/cloud/api-v4/sessions/get-session-queue-message.md)
-- [Cancel Queued Message](/cloud/api-v4/sessions/cancel-queued-message.md)
-- [Get Session Share](/cloud/api-v4/sessions/get-session-share.md)
-- [Create Session Share](/cloud/api-v4/sessions/create-session-share.md)
-- [Update Session Share](/cloud/api-v4/sessions/update-session-share.md)
-- [List Workspaces](/cloud/api-v4/workspaces/list-workspaces.md)
-- [Create Workspace](/cloud/api-v4/workspaces/create-workspace.md)
-- [Upload Workspace Files](/cloud/api-v4/workspaces/upload-workspace-files.md)
-- [Get Workspace](/cloud/api-v4/workspaces/get-workspace.md)
-- [Update Workspace](/cloud/api-v4/workspaces/update-workspace.md)
-- [Delete Workspace](/cloud/api-v4/workspaces/delete-workspace.md)
-- [Get Workspace Size](/cloud/api-v4/workspaces/get-workspace-size.md)
-- [List Workspace Files](/cloud/api-v4/workspaces/list-workspace-files.md)
-- [Delete Workspace File](/cloud/api-v4/workspaces/delete-workspace-file.md)
-- [Get Stripe Link Status](/cloud/api-v4/wallets/get-stripe-link-status.md)
-- [List Integrations](/cloud/api-v4/integrations/list-integrations.md)
-- [List Categories](/cloud/api-v4/integrations/list-categories.md)
-- [Authorize Integration](/cloud/api-v4/integrations/authorize-integration.md)
-- [Get Connection Status](/cloud/api-v4/integrations/get-connection-status.md)
-- [Disconnect Integration](/cloud/api-v4/integrations/disconnect-integration.md)
-- [Upload Extension](/cloud/api-v4/extensions/upload-extension.md)
-- [List Extensions](/cloud/api-v4/extensions/list-extensions.md)
-- [Get Extension](/cloud/api-v4/extensions/get-extension.md)
-- [Delete Extension](/cloud/api-v4/extensions/delete-extension.md)
-- [List Browser Sessions](/cloud/api-v4/browsers/list-browser-sessions.md)
-- [Create Browser Session](/cloud/api-v4/browsers/create-browser-session.md)
-- [Get Browser Session](/cloud/api-v4/browsers/get-browser-session.md)
-- [Update Browser Session](/cloud/api-v4/browsers/update-browser-session.md)
-- [Get Browser Proxy](/cloud/api-v4/browsers/get-browser-proxy.md)
-- [Update Browser Proxy](/cloud/api-v4/browsers/update-browser-proxy.md)
-- [Purge Browser Session](/cloud/api-v4/browsers/purge-browser-session.md)
-- [List Browser Session Downloads](/cloud/api-v4/browsers/list-browser-session-downloads.md)
-- [List Profiles](/cloud/api-v4/profiles/list-profiles.md)
-- [Create Profile](/cloud/api-v4/profiles/create-profile.md)
-- [Get Profile](/cloud/api-v4/profiles/get-profile.md)
-- [Update Profile](/cloud/api-v4/profiles/update-profile.md)
-- [Delete Browser Profile](/cloud/api-v4/profiles/delete-browser-profile.md)
-- [List Network Policies](/cloud/api-v4/network-policies/list-network-policies.md)
-- [Create Network Policy](/cloud/api-v4/network-policies/create-network-policy.md)
-- [Get Network Policy](/cloud/api-v4/network-policies/get-network-policy.md)
-- [Update Network Policy](/cloud/api-v4/network-policies/update-network-policy.md)
-- [Delete Network Policy](/cloud/api-v4/network-policies/delete-network-policy.md)
-- [Create Secure Link](/cloud/api-v4/secure-tokens/create-secure-link.md)
-- [Get Secure Tokens](/cloud/api-v4/secure-tokens/get-secure-tokens.md)
-- [Add Secure Tokens](/cloud/api-v4/runs/add-secure-tokens.md)
+- [OpenAPI](https://docs.browser-use.com/cloud/openapi/v4.json)
+- [Create Run](https://docs.browser-use.com/cloud/api-v4/runs/create-run.md)
+- [List Runs](https://docs.browser-use.com/cloud/api-v4/runs/list-runs.md)
+- [List Run Attachments](https://docs.browser-use.com/cloud/api-v4/runs/list-run-attachments.md)
+- [Get Run](https://docs.browser-use.com/cloud/api-v4/runs/get-run.md)
+- [Get Run Status](https://docs.browser-use.com/cloud/api-v4/runs/get-run-status.md)
+- [Cancel Run](https://docs.browser-use.com/cloud/api-v4/runs/cancel-run.md)
+- [Get Run Events](https://docs.browser-use.com/cloud/api-v4/runs/get-run-events.md)
+- [List Sessions](https://docs.browser-use.com/cloud/api-v4/sessions/list-sessions.md)
+- [Purge Session](https://docs.browser-use.com/cloud/api-v4/sessions/purge-session.md)
+- [Get Session](https://docs.browser-use.com/cloud/api-v4/sessions/get-session.md)
+- [Update Session](https://docs.browser-use.com/cloud/api-v4/sessions/update-session.md)
+- [Delete Session](https://docs.browser-use.com/cloud/api-v4/sessions/delete-session.md)
+- [Get Session Cost Cap](https://docs.browser-use.com/cloud/api-v4/sessions/get-session-cost-cap.md)
+- [Update Session Cost Cap](https://docs.browser-use.com/cloud/api-v4/sessions/update-session-cost-cap.md)
+- [Compact Session Context (beta)](https://docs.browser-use.com/cloud/api-v4/sessions/compact-session-context-beta.md)
+- [Get Session Cost](https://docs.browser-use.com/cloud/api-v4/sessions/get-session-cost.md)
+- [Queue Session Message](https://docs.browser-use.com/cloud/api-v4/sessions/queue-session-message.md)
+- [List Session Queue](https://docs.browser-use.com/cloud/api-v4/sessions/list-session-queue.md)
+- [Get Session Queue Message](https://docs.browser-use.com/cloud/api-v4/sessions/get-session-queue-message.md)
+- [Cancel Queued Message](https://docs.browser-use.com/cloud/api-v4/sessions/cancel-queued-message.md)
+- [Get Session Share](https://docs.browser-use.com/cloud/api-v4/sessions/get-session-share.md)
+- [Create Session Share](https://docs.browser-use.com/cloud/api-v4/sessions/create-session-share.md)
+- [Update Session Share](https://docs.browser-use.com/cloud/api-v4/sessions/update-session-share.md)
+- [List Workspaces](https://docs.browser-use.com/cloud/api-v4/workspaces/list-workspaces.md)
+- [Create Workspace](https://docs.browser-use.com/cloud/api-v4/workspaces/create-workspace.md)
+- [Upload Workspace Files](https://docs.browser-use.com/cloud/api-v4/workspaces/upload-workspace-files.md)
+- [Get Workspace](https://docs.browser-use.com/cloud/api-v4/workspaces/get-workspace.md)
+- [Update Workspace](https://docs.browser-use.com/cloud/api-v4/workspaces/update-workspace.md)
+- [Delete Workspace](https://docs.browser-use.com/cloud/api-v4/workspaces/delete-workspace.md)
+- [Get Workspace Size](https://docs.browser-use.com/cloud/api-v4/workspaces/get-workspace-size.md)
+- [List Workspace Files](https://docs.browser-use.com/cloud/api-v4/workspaces/list-workspace-files.md)
+- [Delete Workspace File](https://docs.browser-use.com/cloud/api-v4/workspaces/delete-workspace-file.md)
+- [Get Stripe Link Status](https://docs.browser-use.com/cloud/api-v4/wallets/get-stripe-link-status.md)
+- [List Integrations](https://docs.browser-use.com/cloud/api-v4/integrations/list-integrations.md)
+- [List Categories](https://docs.browser-use.com/cloud/api-v4/integrations/list-categories.md)
+- [Authorize Integration](https://docs.browser-use.com/cloud/api-v4/integrations/authorize-integration.md)
+- [Get Connection Status](https://docs.browser-use.com/cloud/api-v4/integrations/get-connection-status.md)
+- [Disconnect Integration](https://docs.browser-use.com/cloud/api-v4/integrations/disconnect-integration.md)
+- [Upload Extension](https://docs.browser-use.com/cloud/api-v4/extensions/upload-extension.md)
+- [List Extensions](https://docs.browser-use.com/cloud/api-v4/extensions/list-extensions.md)
+- [Get Extension](https://docs.browser-use.com/cloud/api-v4/extensions/get-extension.md)
+- [Delete Extension](https://docs.browser-use.com/cloud/api-v4/extensions/delete-extension.md)
+- [List Browser Sessions](https://docs.browser-use.com/cloud/api-v4/browsers/list-browser-sessions.md)
+- [Create Browser Session](https://docs.browser-use.com/cloud/api-v4/browsers/create-browser-session.md)
+- [Get Browser Session](https://docs.browser-use.com/cloud/api-v4/browsers/get-browser-session.md)
+- [Update Browser Session](https://docs.browser-use.com/cloud/api-v4/browsers/update-browser-session.md)
+- [Get Browser Proxy](https://docs.browser-use.com/cloud/api-v4/browsers/get-browser-proxy.md)
+- [Update Browser Proxy](https://docs.browser-use.com/cloud/api-v4/browsers/update-browser-proxy.md)
+- [Purge Browser Session](https://docs.browser-use.com/cloud/api-v4/browsers/purge-browser-session.md)
+- [List Browser Session Downloads](https://docs.browser-use.com/cloud/api-v4/browsers/list-browser-session-downloads.md)
+- [List Profiles](https://docs.browser-use.com/cloud/api-v4/profiles/list-profiles.md)
+- [Create Profile](https://docs.browser-use.com/cloud/api-v4/profiles/create-profile.md)
+- [Get Profile](https://docs.browser-use.com/cloud/api-v4/profiles/get-profile.md)
+- [Update Profile](https://docs.browser-use.com/cloud/api-v4/profiles/update-profile.md)
+- [Delete Browser Profile](https://docs.browser-use.com/cloud/api-v4/profiles/delete-browser-profile.md)
+- [List Network Policies](https://docs.browser-use.com/cloud/api-v4/network-policies/list-network-policies.md)
+- [Create Network Policy](https://docs.browser-use.com/cloud/api-v4/network-policies/create-network-policy.md)
+- [Get Network Policy](https://docs.browser-use.com/cloud/api-v4/network-policies/get-network-policy.md)
+- [Update Network Policy](https://docs.browser-use.com/cloud/api-v4/network-policies/update-network-policy.md)
+- [Delete Network Policy](https://docs.browser-use.com/cloud/api-v4/network-policies/delete-network-policy.md)
+- [Create Secure Link](https://docs.browser-use.com/cloud/api-v4/secure-tokens/create-secure-link.md)
+- [Get Secure Tokens](https://docs.browser-use.com/cloud/api-v4/secure-tokens/get-secure-tokens.md)
+- [Add Secure Tokens](https://docs.browser-use.com/cloud/api-v4/runs/add-secure-tokens.md)
