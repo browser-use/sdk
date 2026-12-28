@@ -1799,6 +1799,29 @@ class SecureLinkBinding(BaseModel):
     source: SecureLinkSource
 
 
+class RunSecureTokensRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    secure_tokens: List[SecureTokenBinding | SecureLinkBinding] = Field(
+        ...,
+        alias='secureTokens',
+        description='The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new.',
+        max_length=20,
+        min_length=1,
+        title='Securetokens',
+    )
+
+
+class RunSecureTokensResponse(BaseModel):
+    secure_tokens: List[SecureToken] = Field(
+        ...,
+        alias='secureTokens',
+        description='The secure token of each secret of the run, old and new.',
+        title='Securetokens',
+    )
+
+
 class BrowserSessionItemView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",

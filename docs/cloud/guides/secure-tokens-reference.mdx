@@ -19,6 +19,7 @@ Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention
 - [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
 - [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
 - [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens`, and returns the tokens in the same field.
+- [`POST /api/v4/runs/{run_id}/secure-tokens`](/cloud/api-v4/runs/add-secure-tokens): adds secure tokens to a run while it runs, and returns all tokens of the run.
 - [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
 - [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secureTokens` while the browser holds the secrets.
 
@@ -182,6 +183,54 @@ The answer of both creates has the token of each secret in `secureTokens`:
   string of a secure link in `secureTokens`, and `secretBindings` with a
   `category`. Each answer also has the older field `secrets`, with the same
   content as `secureTokens`. The create of a run has only `secureTokens`.
+
+## Add secrets to a run while it runs
+
+`POST /api/v4/runs/{run_id}/secure-tokens` gives more secrets to a run that did not
+end. `secureTokens` takes the same items as the create of a run. This call is not
+available on the EU deployment yet.
+
+```bash curl
+curl "https://api.browser-use.com/api/v4/runs/$RUN_ID/secure-tokens" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "secureTokens": [
+      {
+        "alias": "password",
+        "category": "token",
+        "allowedDomains": ["app.example.com"],
+        "source": {"type": "inline", "value": "…"}
+      }
+    ]
+  }'
+```
+
+The response is `200` with all secure tokens of the run, old and new:
+
+```json
+{
+  "secureTokens": [
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
+- The call takes about 5 to 10 seconds. After the answer, the browser of the run
+  can use the new tokens. When the run has no browser yet, its next browser gets
+  the secrets.
+- The agent gets a message with the new aliases and tokens after its current
+  step. You do not send a message. When the run ends first, the message starts no
+  new run.
+- The first secret of a running browser ends its open connections one time: an
+  open WebSocket closes, and a download that is not complete stops. New requests
+  work as before. Each later call ends only the open connections to the hosts of
+  the secrets, so an open request to such a host can fail one time.
+- The [limits](#limits) count old and new secrets together, and each alias is
+  different. A `ttl` starts at the call.
+- Send one call at a time for each run. When a call fails, the earlier secrets of
+  the run still work.
 
 ## Swap rules
 
@@ -445,6 +494,18 @@ Other limits of the beta:
 - **`409` `A browser with secure tokens cannot change to a custom proxy`**
 
   A browser that holds secrets on the Browser Use proxy got a proxy change to a custom proxy. Start a new browser with `customProxy`.
+- **`409` `the run ended, so it cannot get secure tokens`**
+
+  Only a run that did not end takes more secrets. Give the secrets to a new run.
+- **`409` `another call adds secure tokens to this run`** or **`the run ended or changed its browser during the call`**
+
+  Wait for the other call to end. Then send the call again, when the run did not end.
+- **`422` `the run already has a secret with the alias …`**
+
+  A call for a running run cannot replace a secret. Use a different alias.
+- **`502` `the browser of the run did not take the secure tokens; the earlier secrets of the run stay`**
+
+  Send the call again. A secure link with the status `submitted` still works.
 - **`422` `a binding with category needs an inline source`**
 
   An item has a 1Password source. Use an inline source. In the US, a [normal secret](/cloud/guides/secrets#normal-secrets) also works.
@@ -576,10 +637,12 @@ error of Chrome, as without a token. The site gets no request.
 
 An API key with chosen [permissions](/cloud/guides/permissions)
 needs `secrets:create` to create a secure link (with `browserId`, also
-`browsers:create`), `secrets:read` to read one. A key from before the permission list needs these scopes:
+`browsers:create`), `secrets:read` to read one, and `runs:create` to add secrets to a
+run while it runs. A key from before the permission list needs these scopes:
 
 | Call | Scope |
 | --- | --- |
 | Create a secure link | `v4:runs:create` |
 | Create a secure link with `browserId` | `v4:runs:create` and `v4:browsers:create` |
 | Read a secure link | `v4:runs:read` |
+| Add secrets to a run while it runs | `v4:runs:create` |

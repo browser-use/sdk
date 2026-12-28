@@ -1146,6 +1146,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/secure-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Secure Tokens
+         * @description **Public beta.** Not available on the EU deployment yet.
+         *
+         *     Add secure tokens to a run while it runs. The answer has all secure tokens of the run, old and new. The agent gets a message with the new aliases and tokens after its current step.
+         *
+         *     The first secret of a running browser ends its open connections one time. Send one call at a time for each run.
+         *
+         *     See [Add secrets to a run while it runs](/cloud/guides/secure-tokens-reference#add-secrets-to-a-run-while-it-runs).
+         */
+        post: operations["add_run_secure_tokens_runs__run_id__secure_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3337,6 +3363,22 @@ export interface components {
          */
         SecureLinkBinding: {
             source: components["schemas"]["SecureLinkSource"];
+        };
+        /** RunSecureTokensRequest */
+        RunSecureTokensRequest: {
+            /**
+             * Securetokens
+             * @description The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new.
+             */
+            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[];
+        };
+        /** RunSecureTokensResponse */
+        RunSecureTokensResponse: {
+            /**
+             * Securetokens
+             * @description The secure token of each secret of the run, old and new.
+             */
+            secureTokens: components["schemas"]["SecureToken"][];
         };
     };
     responses: never;
@@ -6495,6 +6537,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_run_secure_tokens_runs__run_id__secure_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunSecureTokensRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSecureTokensResponse"];
+                };
+            };
+            /** @description The API key lacks the required scope, or the project has Zero Data Retention and cannot use this secret. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Run not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The run ended, another call adds secrets to this run, or the browser of the run changed during the call. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body is larger than 128 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats the input. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string | components["schemas"]["ValidationError"][];
+                    };
+                };
+            };
+            /** @description The browser did not take the secrets. Send the call again. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Browser Use could not encrypt a value. Send the call again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
                 };
             };
         };
