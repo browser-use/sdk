@@ -46,6 +46,8 @@ _EVENT_ALIASES = {"browser.ready": {"browser.ready", "browser.reattached"}}
 def _secure_tokens_body(
     items: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
 ) -> list[dict[str, Any] | str]:
+    if isinstance(items, str):
+        raise TypeError("secure_tokens takes a list, not a string")
     body: list[dict[str, Any] | str] = []
     for item in items:
         if not isinstance(item, (SecureTokenBinding, SecureLinkBinding)):

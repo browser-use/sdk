@@ -629,6 +629,13 @@ def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> Non
     assert [item.model_dump() for item in created.secure_tokens] == token
 
 
+def test_create_refuses_one_string_as_secure_tokens() -> None:
+    http = FakeSyncHttp([])
+    with pytest.raises(TypeError, match="takes a list"):
+        Runs(http).create("t", secure_tokens=SESSION_ID)  # type: ignore[arg-type]
+    assert not http.calls
+
+
 def test_runs_list_cursor_pagination() -> None:
     http = FakeSyncHttp(
         [
