@@ -1157,7 +1157,7 @@ export interface paths {
         put?: never;
         /**
          * Add Secure Tokens
-         * @description **Public beta.** Not available on the EU deployment yet.
+         * @description **Public beta.** Not available on the EU deployment yet. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**.
          *
          *     Add secure tokens to a run while it runs. The answer has all secure tokens of the run, old and new. The agent gets a message with the new aliases and tokens after its current step.
          *
@@ -6577,17 +6577,12 @@ export interface operations {
                     };
                 };
             };
-            /** @description Run not found. */
+            /** @description Run not found, or the API key is missing, wrong, or of the other deployment. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        /** Detail */
-                        detail: string;
-                    };
-                };
+                content?: never;
             };
             /** @description The run ended, another call adds secrets to this run, or the browser of the run changed during the call. */
             409: {
@@ -6613,7 +6608,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats the input. */
+            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats a secret value. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6637,7 +6632,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Browser Use could not encrypt a value. Send the call again. */
+            /** @description Browser Use cannot add or encrypt secrets now. Send the call again. */
             503: {
                 headers: {
                     [name: string]: unknown;

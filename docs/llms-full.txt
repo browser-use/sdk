@@ -3281,7 +3281,7 @@ curl "https://api.browser-use.com/api/v4/runs/$RUN_ID/secure-tokens" \
         "alias": "password",
         "category": "token",
         "allowedDomains": ["app.example.com"],
-        "source": {"type": "inline", "value": "…"}
+        "source": {"type": "inline", "value": "SuperSecretPassword!"}
       }
     ]
   }'
@@ -3298,7 +3298,9 @@ The response is `200` with all secure tokens of the run, old and new:
 }
 ```
 
-- The call takes about 5 to 10 seconds. After the answer, the browser of the run
+- The call takes about 5 to 10 seconds, and longer when the browser is slow. The
+SDKs stop after 30 seconds, but the API continues. When a repeated call then
+gets `422` for the same alias, the run already has the secret. After the answer, the browser of the run
 can use the new tokens. When the run has no browser yet, its next browser gets
 the secrets.
 - The agent gets a message with the new aliases and tokens after its current
@@ -3310,8 +3312,9 @@ work as before. Each later call ends only the open connections to the hosts of
 the secrets, so an open request to such a host can fail one time.
 - The [limits](#limits) count old and new secrets together, and each alias is
 different. A `ttl` starts at the call.
-- Send one call at a time for each run. When a call fails, the earlier secrets of
-the run still work.
+- Send one call at a time for each run. When a call fails, Browser Use gives
+the browser the earlier secrets again. In a rare case this also fails, and the
+earlier tokens then stop working in that browser.
 
 ## Swap rules
 
@@ -3519,7 +3522,7 @@ browser for another proxy or another CA.
 | Different rule hosts in one run or browser | 32 |
 | Size of all values of one run or browser | 12232 bytes of JSON, with their tokens and rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
 | Open connections to rule hosts in one browser | 256. More connections fail. |
-| Request body of `POST /api/v4/secure-tokens` | 128 KiB |
+| Request body of `POST /api/v4/secure-tokens` and `POST /api/v4/runs/{run_id}/secure-tokens` | 128 KiB |
 | New secure links in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
@@ -3540,7 +3543,7 @@ can offer a login that the person saved on that page for another request.
 
 ## Errors
 
-- **`404` on `/api/v4/secure-tokens`**
+- **`404` on `/api/v4/secure-tokens` or `/api/v4/runs/{run_id}/secure-tokens`**
 
 The API key is missing or wrong, or it belongs to the other deployment. An [EU key](/cloud/eu-deployment) works only on `https://api.eu.browser-use.com`.
 - **`404` `Secure link not found`**
@@ -3554,7 +3557,7 @@ The project has Zero Data Retention. Create the secure link with `browserId`, or
 The project has Zero Data Retention and did not keep **Secrets**, so a run takes no inline value. Use a standalone browser, or a project that kept **Secrets**.
 - **`413` `Request body too large`**
 
-The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
+The body of `POST /api/v4/secure-tokens` or `POST /api/v4/runs/{run_id}/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
 - **`409` `the browser already has secrets or an open secure link`**
 
 A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
@@ -3573,6 +3576,9 @@ The custom proxy has `ignoreCertErrors`. Remove it, and send the CA of the proxy
 - **`409` `A browser with secure tokens cannot change to a custom proxy`**
 
 A browser that holds secrets on the Browser Use proxy got a proxy change to a custom proxy. Start a new browser with `customProxy`.
+- **`404` `run not found`**
+
+The ID is not a run of your project, or the API key cannot use the run. Check the ID and the API key.
 - **`409` `the run ended, so it cannot get secure tokens`**
 
 Only a run that did not end takes more secrets. Give the secrets to a new run.
@@ -3582,6 +3588,15 @@ Wait for the other call to end. Then send the call again, when the run did not e
 - **`422` `the run already has a secret with the alias …`**
 
 A call for a running run cannot replace a secret. Use a different alias.
+- **`422` `a run can have at most 20 secrets`** or **`the secrets of a run can name at most 32 token hosts`**
+
+The old and the new secrets of the run are above a [limit](#limits) together. Add fewer secrets, or use fewer hosts.
+- **`422` `secureTokens must have at least 1 item`**
+
+The list of a call for a running run is empty. Send at least 1 secret.
+- **`422` `secureTokens cannot be used with externalBrowser or customProxy.ignoreCertErrors`**
+
+The running run has one of these settings, so it takes no secure token. Start a new run without it.
 - **`502` `the browser of the run did not take the secure tokens; the earlier secrets of the run stay`**
 
 Send the call again. A secure link with the status `submitted` still works.
@@ -3645,6 +3660,9 @@ The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
 - **`503` `Failed to create session. Secure tokens could not be set up.`**
 
 Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
+- **`503` `secure tokens are not available now`**
+
+Browser Use cannot add secrets to a running run now. Send the request again.
 - **`503` `secret encryption is unavailable`**
 
 Browser Use could not encrypt or decrypt a value. Send the request again.
@@ -7446,7 +7464,7 @@ Paths are under `/api/v4`.
 |---|---|---|
 | `runs:list` | See which runs exist | `GET /runs` |
 | `runs:read` | See a run: status, events, streams, and attachments | `GET /runs/{id}`, `GET /runs/{id}/status`, `GET /runs/{id}/events`, `GET /runs/{id}/stream`, `GET /runs/{id}/attachments`, `GET /sessions/{id}/stream` |
-| `runs:create` | Start a run, and make a login link for a run | `POST /runs`, `POST /runs/{id}/login-requests/{request}/link` |
+| `runs:create` | Start a run, add secure tokens to a run, and make a login link for a run | `POST /runs`, `POST /runs/{id}/secure-tokens`, `POST /runs/{id}/login-requests/{request}/link` |
 | `runs:cancel` | Cancel a run | `POST /runs/{id}/cancel` |
 
 ### Sessions
