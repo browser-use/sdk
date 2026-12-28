@@ -6,10 +6,12 @@ icon: "list-checks"
 ---
 
 <Note>
-Secure Tokens are a public beta for each project of the US deployment. A project with
+Secure Tokens are a public beta for each project. A project with
 Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) and the
-[quickstart](/cloud/guides/secure-tokens-quickstart) first.
+[quickstart](/cloud/guides/secure-tokens-quickstart) first. On the
+[EU deployment](/cloud/eu-deployment#secure-tokens), use `api.eu.browser-use.com`,
+`secure.eu.browser-use.com`, and an EU key.
 </Note>
 
 ## Routes
@@ -404,15 +406,15 @@ Other limits of the beta:
   and `card.cvv` get `422`.
 - [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention)
   projects cannot use a secure link without `browserId`.
-- Secure Tokens are not available on the [EU deployment](/cloud/eu-deployment).
-- All projects share the origin `secure.browser-use.com`. A password manager
+- All projects share the origin `secure.browser-use.com`, or
+  `secure.eu.browser-use.com` on the EU deployment. A password manager
   can offer a login that the person saved on that page for another request.
 
 ## Errors
 
 - **`404` on `/api/v4/secure-tokens`**
 
-  The API key is missing or wrong, or the request went to the [EU deployment](/cloud/eu-deployment), which has no Secure Tokens. Call `https://api.browser-use.com` with a valid API key of the US deployment.
+  The API key is missing or wrong, or it belongs to the other deployment. An [EU key](/cloud/eu-deployment) works only on `https://api.eu.browser-use.com`.
 - **`404` `Secure link not found`**
 
   The ID is not a secure link of your project. Check the ID and the API key.
@@ -445,7 +447,7 @@ Other limits of the beta:
   A browser that holds secrets on the Browser Use proxy got a proxy change to a custom proxy. Start a new browser with `customProxy`.
 - **`422` `a binding with category needs an inline source`**
 
-  An item has a 1Password source. Use an inline source, or a [normal secret](/cloud/guides/secrets#normal-secrets).
+  An item has a 1Password source. Use an inline source. In the US, a [normal secret](/cloud/guides/secrets#normal-secrets) also works.
 - **`422` `ttl needs category`** or **`swapRules needs category`**
 
   A normal secret in `secretBindings` has one of these fields. Move the secret to `secureTokens` with a `category`.
@@ -500,19 +502,12 @@ Other limits of the beta:
 - **`422` `secret value looks like a card number`**
 
   The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
-- **`422` on `POST /api/v4/runs` that names `category`, `swapRules`, `ttl`, or `secureTokens` as an unknown field**
-
-  The [EU deployment](/cloud/eu-deployment) has no Secure Tokens. Use the US deployment.
 - **`503` `Failed to create session. Secure tokens could not be set up.`**
 
   Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
 - **`503` `secret encryption is unavailable`**
 
   Browser Use could not encrypt or decrypt a value. Send the request again.
-
-On the EU deployment, `POST /api/v4/browsers` ignores `secureTokens`,
-as it ignores each unknown field. The answer then has no `secureTokens`
-field, so check for it before you type a token.
 
 The secure page shows its own short texts to the person, for example
 `This link is not valid.` for a link that is used, expired, or unknown.
