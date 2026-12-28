@@ -1157,7 +1157,7 @@ export interface paths {
         put?: never;
         /**
          * Add Secure Tokens
-         * @description **Public beta.** Not available on the EU deployment yet. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**.
+         * @description **Public beta.** A Zero Data Retention project can use only inline values, and only when it kept **Secrets**.
          *
          *     Add secure tokens to a run while it runs. The answer has all secure tokens of the run, old and new. The agent gets a message with the new aliases and tokens after its current step.
          *
