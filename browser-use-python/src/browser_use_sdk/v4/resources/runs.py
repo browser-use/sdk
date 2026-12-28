@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ..._core import _UNSET
@@ -43,9 +44,9 @@ _EVENT_ALIASES = {"browser.ready": {"browser.ready", "browser.reattached"}}
 
 
 def _secure_tokens_body(
-    items: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
-) -> list[dict[str, Any]]:
-    body: list[dict[str, Any]] = []
+    items: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+) -> list[dict[str, Any] | str]:
+    body: list[dict[str, Any] | str] = []
     for item in items:
         if not isinstance(item, (SecureTokenBinding, SecureLinkBinding)):
             body.append(item)
@@ -69,7 +70,7 @@ def _build_create_body(
     agentmail: bool | None,
     attached_file_ids: list[str | UUID] | None,
     secret_bindings: list[SecretBinding | dict[str, Any]] | None,
-    secure_tokens: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None,
+    secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None,
     judge: RunJudgeSettings | dict[str, Any] | None,
     max_cost_usd: float | str | None,
     op_vault_id: str | None,
@@ -176,7 +177,7 @@ class Runs:
         op_vault_allowed_domains: list[str] | None = None,
         keep_alive: int | None = _UNSET,  # type: ignore[assignment]
         metadata: dict[str, str] | None = None,
-        secure_tokens: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         **extra: Any,
     ) -> RunCreateResponse:
         """Create a run (a new session, or a follow-up turn when session_id is set)."""
@@ -381,7 +382,7 @@ class AsyncRuns:
         op_vault_allowed_domains: list[str] | None = None,
         keep_alive: int | None = _UNSET,  # type: ignore[assignment]
         metadata: dict[str, str] | None = None,
-        secure_tokens: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         **extra: Any,
     ) -> RunCreateResponse:
         """Create a run (a new session, or a follow-up turn when session_id is set)."""

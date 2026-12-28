@@ -6,8 +6,8 @@ icon: "list-checks"
 ---
 
 <Note>
-Secure Tokens are a public beta for each project of the US deployment without
-[Zero Data Retention](/cloud/zero-data-retention). Read the
+Secure Tokens are a public beta for each project of the US deployment. A project with
+Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) and the
 [quickstart](/cloud/guides/secure-tokens-quickstart) first.
 </Note>
@@ -121,18 +121,19 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
 
 `secureTokens` is present for `submitted` and `used`, for a key that can also use
 the secure link. Create, read, and use a secure link with the same API key: another
-restricted key gets no tokens, or `404`.
+restricted key gets no tokens, or `404`. In a project with Zero Data Retention, the
+field is not in the answer after the browser stopped.
 
 ## Use secrets in a run or a browser
 
-`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in one field,
+`POST /api/v4/runs` and `POST /api/v4/browsers` take secure tokens in one field,
 `secureTokens`. Each item has a `source`, and one list can hold both types:
 
 ```json
 {
   "secureTokens": [
     {
-      "alias": "password",
+      "alias": "api_key",
       "category": "token",
       "allowedDomains": ["app.example.com"],
       "source": {"type": "inline", "value": "…"}
@@ -161,7 +162,13 @@ An item with an inline source has these fields:
 The answer of both creates has the token of each secret in `secureTokens`:
 
 ```json
-{"secureTokens": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]}
+{
+  "secureTokens": [
+    {"alias": "api_key", "token": "…"},
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
 ```
 
 - A run or a browser has at most 20 secrets, with the fields of its secure
@@ -395,9 +402,9 @@ Other limits of the beta:
   [custom proxy](#custom-proxy) is available.
 - Card numbers and card codes are not open yet. The categories `card.number`
   and `card.cvv` get `422`.
-- Secure Tokens are not available for
-  [Zero Data Retention](/cloud/zero-data-retention) projects and on the
-  [EU deployment](/cloud/eu-deployment).
+- [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention)
+  projects cannot use a secure link without `browserId`.
+- Secure Tokens are not available on the [EU deployment](/cloud/eu-deployment).
 - All projects share the origin `secure.browser-use.com`. A password manager
   can offer a login that the person saved on that page for another request.
 
@@ -409,9 +416,12 @@ Other limits of the beta:
 - **`404` `Secure link not found`**
 
   The ID is not a secure link of your project. Check the ID and the API key.
-- **`403` `Secure tokens are not available for Zero Data Retention projects. Zero Data Retention means Browser Use does not store credentials. Remove category from the secret bindings. Zero Data Retention stays on for the life of a project, so for different settings create a new project: https://docs.browser-use.com/cloud/zero-data-retention`**
+- **`403` `Secure links without browserId are not available for Zero Data Retention projects. …`**
 
-  The project has Zero Data Retention. Use a project without it, or remove `secureTokens`. A run with inline secrets can get a text that starts with `Secret bindings are not available for Zero Data Retention projects.`
+  The project has Zero Data Retention. Create the secure link with `browserId`, or send inline values.
+- **`403` `The requested secret bindings are not available for this Zero Data Retention project. …`**
+
+  The project has Zero Data Retention and did not keep **Secrets**, so a run takes no inline value. Use a standalone browser, or a project that kept **Secrets**.
 - **`413` `Request body too large`**
 
   The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
@@ -444,7 +454,7 @@ Other limits of the beta:
   Two items have the same alias, or the same secure link. When a field of a secure link has the alias of another secret, the text is `an alias of a secure link is also the alias of another binding`. When a normal secret has the alias, the text is `an alias of secureTokens is also an alias of secretBindings`.
 - **`422` `a request can have at most 20 secret bindings with the fields of its secure links`**
 
-  The run or the browser has more than 20 secrets. Use fewer secrets. When the fields of a secure link do not cause it, the text is `a request can have at most 20 secrets in secureTokens and secretBindings`.
+  The run or the browser has more than 20 secrets. Use fewer secrets. With more than 20 items in one list, the text is `List should have at most 20 items after validation, not 21`. With `secretBindings` also in the request, it is `a request can have at most 20 secrets in secureTokens and secretBindings`.
 - **`422` `Invalid value` for `fields` or `label`**
 
   A `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.

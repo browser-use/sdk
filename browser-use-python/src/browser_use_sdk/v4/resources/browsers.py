@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
@@ -106,7 +107,7 @@ def _build_create_body(
     custom_proxy: CustomProxy | None = None,
     enable_recording: bool | None = None,
     extension_ids: list[str] | None = None,
-    secure_tokens: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
+    secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
     if metadata is not None and len(metadata) > 10:
@@ -192,7 +193,7 @@ class Browsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
-        secure_tokens: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
@@ -404,7 +405,7 @@ class AsyncBrowsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
-        secure_tokens: list[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
         idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:

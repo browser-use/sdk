@@ -1899,7 +1899,7 @@ class BrowserSessionItemView(BaseModel):
     secure_tokens: List[SecureToken] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.',
+        description='**Public beta.** Not available on the EU deployment. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.',
         title='Securetokens',
     )
 
@@ -2030,7 +2030,7 @@ class BrowserSessionView(BaseModel):
     secure_tokens: List[SecureToken] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.',
+        description='**Public beta.** Not available on the EU deployment. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.',
         title='Securetokens',
     )
 
@@ -2116,14 +2116,14 @@ class CreateBrowserSessionRequest(BaseModel):
     secret_bindings: List[SecureTokenBinding] | None = Field(
         None,
         alias='secretBindings',
-        description='**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        description='**Public beta.** Not available on the EU deployment. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).',
         max_length=20,
         title='Secretbindings',
     )
     secure_tokens: List[SecureTokenBinding | SecureLinkBinding] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        description='**Public beta.** Not available on the EU deployment. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
         max_length=20,
         title='Securetokens',
     )
@@ -2293,7 +2293,7 @@ class RunCreateRequest(BaseModel):
     secure_tokens: List[SecureTokenBinding | SecureLinkBinding] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        description='**Public beta.** Not available on the EU deployment. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
         max_length=20,
         title='Securetokens',
     )
@@ -2323,7 +2323,7 @@ class RunCreateResponse(BaseModel):
     secure_tokens: List[SecureToken] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret in the request. No route returns a value.',
+        description='**Public beta.** Not available on the EU deployment. The secure token of each secret in the request. No route returns a value.',
         title='Securetokens',
     )
 

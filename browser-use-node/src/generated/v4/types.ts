@@ -1107,7 +1107,7 @@ export interface paths {
         put?: never;
         /**
          * Create Secure Link
-         * @description **Public beta.** The EU deployment has no Secure Tokens and answers `404`. A Zero Data Retention project gets `403`.
+         * @description **Public beta.** The EU deployment has no Secure Tokens and answers `404`. A Zero Data Retention project needs `browserId`, else it gets `403`.
          *
          *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.
          *
@@ -1366,7 +1366,7 @@ export interface components {
             secrets?: components["schemas"]["SecureToken"][];
             /**
              * Securetokens
-             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
+             * @description **Public beta.** Not available on the EU deployment. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
              */
             secureTokens?: components["schemas"]["SecureToken"][];
         };
@@ -1519,7 +1519,7 @@ export interface components {
             secrets?: components["schemas"]["SecureToken"][];
             /**
              * Securetokens
-             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
+             * @description **Public beta.** Not available on the EU deployment. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
              */
             secureTokens?: components["schemas"]["SecureToken"][];
         };
@@ -1615,12 +1615,12 @@ export interface components {
             /**
              * Secretbindings
              * @deprecated
-             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Not available on the EU deployment. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secretBindings?: components["schemas"]["SecureTokenBinding"][];
             /**
              * Securetokens
-             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Not available on the EU deployment. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
@@ -2223,7 +2223,7 @@ export interface components {
             maxCostUsd?: number | string | null;
             /**
              * Securetokens
-             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Not available on the EU deployment. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
@@ -2269,7 +2269,7 @@ export interface components {
             skippedVaultItems?: string[];
             /**
              * Securetokens
-             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret in the request. No route returns a value.
+             * @description **Public beta.** Not available on the EU deployment. The secure token of each secret in the request. No route returns a value.
              */
             secureTokens?: components["schemas"]["SecureToken"][];
         };
@@ -3286,7 +3286,7 @@ export interface components {
         };
         /**
          * SecureTokenBinding
-         * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. One inline secret that the run or the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).
+         * @description **Public beta.** Not available on the EU deployment. One inline secret that the run or the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).
          */
         SecureTokenBinding: {
             /**
@@ -6392,7 +6392,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecureTokenCreateResponse"];
                 };
             };
-            /** @description The API key lacks the required scope, or the project has Zero Data Retention. */
+            /** @description The API key lacks the required scope, or the request has no `browserId` and the project has Zero Data Retention. */
             403: {
                 headers: {
                     [name: string]: unknown;

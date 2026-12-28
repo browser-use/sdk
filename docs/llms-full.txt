@@ -1652,7 +1652,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
 | Labels | `metadata` | Up to 10 key-value pairs. |
-| Secrets | `secureTokens` | Public beta, not for EU or Zero Data Retention projects. [Secure tokens](/cloud/guides/secure-tokens). |
+| Secrets | `secureTokens` | Public beta, not for EU projects. [Secure tokens](/cloud/guides/secure-tokens). |
 
 Several at once:
 
@@ -2366,7 +2366,7 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens
 > Let an agent or a browser log in with a secret that your code, the agent, and the page never see.
 
 Secure Tokens are a public beta. Each project of the US deployment can use
-them, except a project with [Zero Data Retention](/cloud/zero-data-retention).
+them. A project with [Zero Data Retention](#zero-data-retention) has limits.
 The feature is not available on the [EU deployment](/cloud/eu-deployment).
 
 With Secure Tokens, a password or API key never enters the browser. You get a **token** in its place: a dummy value with the same shape. Your code or the agent types the token, and a **relay** on the network path swaps in the real value, only in requests to the hosts you allow.
@@ -2421,7 +2421,7 @@ The answer holds the token, never the value: `"secureTokens": [{"alias": "passwo
 
 ## Three ways to give a secret
 
-A run and a browser take all secrets in one field, `secureTokens`. Its list can hold inline values and secure links together. A secure link with `browserId` needs no field: it gives its secrets to a running browser.
+A run and a browser take all secure tokens in one field, `secureTokens`. Its list can hold inline values and secure links together. A secure link with `browserId` needs no field: it gives its secrets to a running browser.
 
 | Flow | The value comes from | Use it when |
 | --- | --- | --- |
@@ -2457,6 +2457,17 @@ The Browser Use proxy carries sealed values it cannot open. No API route returns
 - **The relay protects the request, not the answer.** If a rule host echoes its request back, the answer holds the real value and the page, agent and CDP can read it. Set `swapRules` with the exact `path` of the login endpoint (other paths of that host then refuse the token) and use exact hosts, not wildcards. The relay swaps a token in a URL only for a rule with a `path`.
 - **A secure link** accepts values once from anyone who has it, and nobody can read values through it. Send it only to the login's owner. The page lists each host that gets a value.
 
+## Zero Data Retention
+
+For a browser, Browser Use stores no credential that it can read. A secure token keeps a sealed copy until the browser stops. A project with [Zero Data Retention](/cloud/zero-data-retention) can use:
+
+| Flow | With Zero Data Retention |
+| --- | --- |
+| Standalone browser with inline values | Yes |
+| Secure link with `browserId`, for a running browser | Yes |
+| Agent run with inline values | Only when the project kept **Secrets**. The run also keeps an encrypted copy until it ends, as for a normal secret. |
+| Secure link without `browserId` | No, the API answers `403` |
+
 ## Next steps
 
 **Quickstart**
@@ -2484,8 +2495,8 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens-quickstart
 
 > Log in with a secure token in a standalone browser, in an agent run, and with inline secrets.
 
-Secure Tokens are a public beta for each project of the US deployment without
-[Zero Data Retention](/cloud/zero-data-retention). Read the
+Secure Tokens are a public beta for each project of the US deployment. A project with
+Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) first.
 
 The examples log in to `https://the-internet.herokuapp.com/login`, a public
@@ -3073,8 +3084,8 @@ Source: https://docs.browser-use.com/cloud/guides/secure-tokens-reference
 
 > Fields, swap rules, limits, and errors of Secure Tokens in API V4.
 
-Secure Tokens are a public beta for each project of the US deployment without
-[Zero Data Retention](/cloud/zero-data-retention). Read the
+Secure Tokens are a public beta for each project of the US deployment. A project with
+Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) and the
 [quickstart](/cloud/guides/secure-tokens-quickstart) first.
 
@@ -3187,18 +3198,19 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
 
 `secureTokens` is present for `submitted` and `used`, for a key that can also use
 the secure link. Create, read, and use a secure link with the same API key: another
-restricted key gets no tokens, or `404`.
+restricted key gets no tokens, or `404`. In a project with Zero Data Retention, the
+field is not in the answer after the browser stopped.
 
 ## Use secrets in a run or a browser
 
-`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in one field,
+`POST /api/v4/runs` and `POST /api/v4/browsers` take secure tokens in one field,
 `secureTokens`. Each item has a `source`, and one list can hold both types:
 
 ```json
 {
   "secureTokens": [
     {
-      "alias": "password",
+      "alias": "api_key",
       "category": "token",
       "allowedDomains": ["app.example.com"],
       "source": {"type": "inline", "value": "…"}
@@ -3227,7 +3239,13 @@ An item with an inline source has these fields:
 The answer of both creates has the token of each secret in `secureTokens`:
 
 ```json
-{"secureTokens": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]}
+{
+  "secureTokens": [
+    {"alias": "api_key", "token": "…"},
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
 ```
 
 - A run or a browser has at most 20 secrets, with the fields of its secure
@@ -3459,9 +3477,9 @@ Other limits of the beta:
 [custom proxy](#custom-proxy) is available.
 - Card numbers and card codes are not open yet. The categories `card.number`
 and `card.cvv` get `422`.
-- Secure Tokens are not available for
-[Zero Data Retention](/cloud/zero-data-retention) projects and on the
-[EU deployment](/cloud/eu-deployment).
+- [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention)
+projects cannot use a secure link without `browserId`.
+- Secure Tokens are not available on the [EU deployment](/cloud/eu-deployment).
 - All projects share the origin `secure.browser-use.com`. A password manager
 can offer a login that the person saved on that page for another request.
 
@@ -3473,9 +3491,12 @@ The API key is missing or wrong, or the request went to the [EU deployment](/clo
 - **`404` `Secure link not found`**
 
 The ID is not a secure link of your project. Check the ID and the API key.
-- **`403` `Secure tokens are not available for Zero Data Retention projects. Zero Data Retention means Browser Use does not store credentials. Remove category from the secret bindings. Zero Data Retention stays on for the life of a project, so for different settings create a new project: https://docs.browser-use.com/cloud/zero-data-retention`**
+- **`403` `Secure links without browserId are not available for Zero Data Retention projects. …`**
 
-The project has Zero Data Retention. Use a project without it, or remove `secureTokens`. A run with inline secrets can get a text that starts with `Secret bindings are not available for Zero Data Retention projects.`
+The project has Zero Data Retention. Create the secure link with `browserId`, or send inline values.
+- **`403` `The requested secret bindings are not available for this Zero Data Retention project. …`**
+
+The project has Zero Data Retention and did not keep **Secrets**, so a run takes no inline value. Use a standalone browser, or a project that kept **Secrets**.
 - **`413` `Request body too large`**
 
 The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
@@ -3508,7 +3529,7 @@ A normal secret in `secretBindings` has one of these fields. Move the secret to 
 Two items have the same alias, or the same secure link. When a field of a secure link has the alias of another secret, the text is `an alias of a secure link is also the alias of another binding`. When a normal secret has the alias, the text is `an alias of secureTokens is also an alias of secretBindings`.
 - **`422` `a request can have at most 20 secret bindings with the fields of its secure links`**
 
-The run or the browser has more than 20 secrets. Use fewer secrets. When the fields of a secure link do not cause it, the text is `a request can have at most 20 secrets in secureTokens and secretBindings`.
+The run or the browser has more than 20 secrets. Use fewer secrets. With more than 20 items in one list, the text is `List should have at most 20 items after validation, not 21`. With `secretBindings` also in the request, it is `a request can have at most 20 secrets in secureTokens and secretBindings`.
 - **`422` `Invalid value` for `fields` or `label`**
 
 A `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
@@ -4689,6 +4710,8 @@ Source: https://docs.browser-use.com/cloud/guides/secrets
 
 Pass credentials in `secureTokens` (public beta) on an agent run. The task refers to the alias, never the value. A normal secret enters the page as its real value, and a [secure token](/cloud/guides/secure-tokens) does not: the page gets a dummy token, and the site of `allowedDomains` gets the value.
 
+Secure Tokens are not available on the [EU deployment](/cloud/eu-deployment). A run of a [Zero Data Retention](/cloud/zero-data-retention) project needs the choice **Secrets**. The TypeScript SDK has the types in the versions after 3.16.
+
 ```python Python
 import os
 from browser_use_sdk.v4 import BrowserUse
@@ -4733,7 +4756,7 @@ Your code must not hold the value? Use a [secure link](/cloud/guides/secure-toke
 - a one-time code, or a password that is [too short](/cloud/guides/secure-tokens-reference#value-rules) for a token
 - a [1Password field](/cloud/guides/1password)
 - a run of a schedule, or a run with `externalBrowser`
-- a project with [Zero Data Retention](/cloud/zero-data-retention), or a project on the [EU deployment](/cloud/eu-deployment)
+- a project on the [EU deployment](/cloud/eu-deployment)
 
 The server types the real value into the focused field. The page and anything with CDP access can then read it.
 
@@ -4764,7 +4787,7 @@ const run = await client.runs.create({
 ```
 
 - `allowedDomains` takes bare hostnames (no scheme, port, path or wildcard). A host covers its subdomains. It limits where the secret is typed; it is not a browser allowlist (use [network policies](/cloud/browser/network-policies) for that).
-- [Zero data retention](/cloud/zero-data-retention#refused-requests) projects get `403` for inline `secretBindings` unless they kept **Secrets** at activation, and for 1Password bindings and `opVaultId` unless they kept **1Password** (US only; the EU refuses those with `422`).
+- [Zero data retention](/cloud/zero-data-retention#refused-requests) projects get `403` for inline values in `secretBindings` and `secureTokens` unless they kept **Secrets** at activation, and for 1Password bindings and `opVaultId` unless they kept **1Password** (US only; the EU refuses those with `422`).
 - Bindings last one run. A follow-up that needs the credential sends it again.
 - Up to 20 bindings per run, 20 domains per binding. Aliases are 1 to 64 lowercase letters, digits, `-` or `_`. Inline values up to 4,096 bytes after JSON encoding.
 
@@ -7937,7 +7960,7 @@ Zero data retention (ZDR) deletes your project's session data automatically. A p
 3. Under **Choose what to keep**, tick what the project still needs. Anything left unticked is deleted or blocked:
    - **Profiles and saved logins** and **Extensions:** kept until you delete them ([profiles](/cloud/browser/sticky-identity), [extensions](/cloud/browser/extensions#upload-and-load)).
    - **Recordings:** session recordings are kept.
-   - **Secrets (secretBindings):** runs accept inline `secretBindings`. Values are encrypted for the run and deleted when it ends.
+   - **Secrets (secretBindings, secureTokens):** runs accept inline values in `secretBindings` and `secureTokens`. Values are encrypted for the run and deleted when it ends.
    - **1Password:** runs accept 1Password `secretBindings` and `opVaultId`. Values are never stored. US only.
 4. Accept the deletion consent. The **Active** badge appears; wait about 30 seconds before new runs. **Download PDF** gives a confirmation of the policy.
 
@@ -7976,7 +7999,9 @@ Billing and account records stay. The **Active** badge confirms the policy, not 
 | Session history | Off. With [recording storage](/cloud/recording-storage), History lists only the sessions with a recording in your bucket, without task text or tags. |
 | Session sharing | Off |
 | Profiles, saved logins, extensions | Only when kept at activation |
-| Inline `secretBindings` | Only when **Secrets** was kept at activation |
+| Runs with inline values in `secretBindings` or `secureTokens` | Only when **Secrets** was kept at activation |
+| [Secure Tokens](/cloud/guides/secure-tokens#zero-data-retention) in a standalone browser | Available. Browser Use stores no credential that it can read. A secure token keeps a sealed copy until the browser stops. |
+| Secure links without `browserId` | Off |
 | 1Password `secretBindings` and `opVaultId` | Only when **1Password** was kept at activation (US only) |
 | Models that require data retention | Off |
 | Workspace pages, new schedules, new integrations | Off |
@@ -7987,9 +8012,9 @@ Blocked features return `403` with a `detail` that says how to fix it. In the EU
 
 | Request | Fix |
 | --- | --- |
-| Inline `secretBindings` without **Secrets** kept | Remove them, or use a project that kept **Secrets** |
+| A run with inline values in `secretBindings` or `secureTokens`, without **Secrets** kept | Remove them, or use a project that kept **Secrets** |
 | 1Password `secretBindings` or `opVaultId` without **1Password** kept | Remove them, or use a project that kept **1Password** |
-| `secureTokens`, or a secret binding with `category` | Remove them |
+| A secure link without `browserId` | Create it with `browserId`, or send inline values |
 | A model that requires data retention | Choose another model |
 | `browserSettings.profileId` or `extensionIds` the project didn't keep | Remove them, or use a project that kept them |
 | A run in a session that already has a profile, when the project didn't keep profiles | Start a new session without a profile |
@@ -8753,7 +8778,7 @@ In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conv
 | `structuredOutput` (stringified JSON Schema) | `outputSchema` (a JSON Schema object) |
 | `sessionId` | `sessionId` |
 | `metadata` | `metadata` |
-| `secrets` and `allowedDomains` | `secureTokens`, each with its own `allowedDomains`, so that the value never enters the page (see [Secrets](/cloud/guides/secrets)) |
+| `secrets` and `allowedDomains` | `secureTokens`, each with its own `allowedDomains`, so that the value never enters the page. For a one-time code or a short password, `secretBindings` (see [Secrets](/cloud/guides/secrets#normal-secrets)) |
 | `opVaultId` | `opVaultId` |
 | `judge`, `judgeGroundTruth`, `judgeLlm` | `judge` object (see [Judge](/cloud/agent/structured-output#judge)) |
 | `sessionSettings.profileId` | `browserSettings.profileId` |
