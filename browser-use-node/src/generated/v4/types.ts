@@ -6582,7 +6582,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                    "text/plain": string;
+                };
             };
             /** @description The run ended, another call adds secrets to this run, or the browser of the run changed during the call. */
             409: {
