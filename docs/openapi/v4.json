@@ -4368,6 +4368,15 @@
               "$ref": "#/components/schemas/SecureToken"
             },
             "title": "Secrets",
+            "description": "Deprecated: use `secureTokens`, which has the same content.",
+            "deprecated": true
+          },
+          "secureTokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecureToken"
+            },
+            "title": "Securetokens",
             "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value."
           }
         },
@@ -4598,6 +4607,15 @@
               "$ref": "#/components/schemas/SecureToken"
             },
             "title": "Secrets",
+            "description": "Deprecated: use `secureTokens`, which has the same content.",
+            "deprecated": true
+          },
+          "secureTokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecureToken"
+            },
+            "title": "Securetokens",
             "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value."
           }
         },
@@ -4776,7 +4794,8 @@
             },
             "maxItems": 20,
             "title": "Secretbindings",
-            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Inline secrets that the browser holds as secure tokens. The answer gives the token of each one in `secrets`. The EU deployment ignores this field, so its answer has no `secrets`. See [Secure Tokens](/cloud/guides/secure-tokens)."
+            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).",
+            "deprecated": true
           },
           "secureTokens": {
             "type": [
@@ -4784,13 +4803,18 @@
               "null"
             ],
             "items": {
-              "type": "string",
-              "format": "uuid"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SecureTokenBinding"
+                },
+                {
+                  "$ref": "#/components/schemas/SecureLinkBinding"
+                }
+              ]
             },
             "maxItems": 20,
-            "uniqueItems": true,
             "title": "Securetokens",
-            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. IDs of submitted secure links without `browserId`. The browser gets their secrets, and each secure link works one time. See [Secure Tokens](/cloud/guides/secure-tokens)."
+            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens)."
           }
         },
         "type": "object",
@@ -6236,7 +6260,8 @@
               }
             ],
             "title": "Secretbindings",
-            "description": "Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422."
+            "description": "Deprecated: for a secure token, use `secureTokens`. A normal secret of `secretBindings` enters the page as its real value, and a secure token does not. The field still works for the secrets that `secureTokens` cannot hold, such as a one-time code, a short password, or a 1Password field. See [Secrets](/cloud/guides/secrets).\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.",
+            "deprecated": true
           },
           "opVaultId": {
             "anyOf": [
@@ -6300,13 +6325,18 @@
               "null"
             ],
             "items": {
-              "type": "string",
-              "format": "uuid"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SecureTokenBinding"
+                },
+                {
+                  "$ref": "#/components/schemas/SecureLinkBinding"
+                }
+              ]
             },
             "maxItems": 20,
-            "uniqueItems": true,
             "title": "Securetokens",
-            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. IDs of submitted secure links without `browserId`. The run gets their secrets, and each secure link works one time. Not available with `externalBrowser`. See [Secure Tokens](/cloud/guides/secure-tokens)."
+            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens)."
           }
         },
         "additionalProperties": false,
@@ -6376,6 +6406,14 @@
             "type": "array",
             "title": "Skippedvaultitems",
             "description": "Titles of opVaultId items that hold a credential but no 1Password website, so deriving their domains left them with nowhere to be typed. The run still starts without them; add a website to the item or pass opVaultAllowedDomains."
+          },
+          "secureTokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecureToken"
+            },
+            "title": "Securetokens",
+            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret in the request. No route returns a value."
           }
         },
         "type": "object",
@@ -6840,47 +6878,15 @@
             "maxItems": 20,
             "minItems": 1,
             "title": "Alloweddomains",
-            "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only \u2014 no scheme, port, path, or wildcard. Required, except for a binding with `category` and `swapRules`."
-          },
-          "category": {
-            "type": "string",
-            "enum": [
-              "token",
-              "username",
-              "email"
-            ],
-            "title": "Category",
-            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Makes the binding a secure token: the agent gets a dummy token, and a relay swaps it for the value in requests to the hosts of the rules. Needs an inline source. See [Secure Tokens](/cloud/guides/secure-tokens)."
-          },
-          "swapRules": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/SwapRule"
-            },
-            "minItems": 1,
-            "maxItems": 20,
-            "title": "Swaprules",
-            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Needs `category`. Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
-          },
-          "ttl": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 60,
-            "maximum": 14400,
-            "title": "Ttl",
-            "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Needs `category`. Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+            "description": "Hosts the secret may be typed into, e.g. [\"github.com\"]. A host covers its subdomains. Bare hostnames only \u2014 no scheme, port, path, or wildcard."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "alias",
-          "source"
+          "source",
+          "allowedDomains"
         ],
         "title": "SecretBinding",
         "description": "One credential this run may have typed into a browser field.\n\nThe value never reaches the agent. It is encrypted at rest, kept out of the\nworker payload, and typed straight into the focused field by the server when\nthe agent asks for the alias by name \u2014 and only while the page it is typing\ninto is on one of `allowedDomains`.\n\nRun-scoped: bindings die with the run, so a follow-up run that needs the same\ncredential must send it again."
@@ -8149,6 +8155,15 @@
               "$ref": "#/components/schemas/SecureToken"
             },
             "title": "Secrets",
+            "description": "Deprecated: use `secureTokens`, which has the same content.",
+            "deprecated": true
+          },
+          "secureTokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecureToken"
+            },
+            "title": "Securetokens",
             "description": "The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link."
           }
         }
@@ -8162,7 +8177,7 @@
           "category",
           "source"
         ],
-        "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. One inline secret that the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).",
+        "description": "**Public beta.** Not available on the EU deployment or for Zero Data Retention projects. One inline secret that the run or the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).",
         "properties": {
           "alias": {
             "type": "string",
@@ -8214,6 +8229,42 @@
             "maximum": 14400,
             "title": "Ttl",
             "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+          }
+        }
+      },
+      "SecureLinkSource": {
+        "type": "object",
+        "title": "SecureLinkSource",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "secureLink",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`."
+          }
+        }
+      },
+      "SecureLinkBinding": {
+        "type": "object",
+        "title": "SecureLinkBinding",
+        "additionalProperties": false,
+        "required": [
+          "source"
+        ],
+        "description": "The secrets of one secure link. The alias, the category, and the rules of each secret come from the link.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SecureLinkSource"
           }
         }
       }

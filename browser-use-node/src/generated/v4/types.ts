@@ -1096,6 +1096,56 @@ export interface paths {
         patch: operations["update_network_policy_network_policies__policy_id__patch"];
         trace?: never;
     };
+    "/secure-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Secure Link
+         * @description **Public beta.** The EU deployment has no Secure Tokens and answers `404`. A Zero Data Retention project gets `403`.
+         *
+         *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.
+         *
+         *     Without `browserId`, give the ID in `secureTokens` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.
+         *
+         *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
+         */
+        post: operations["create_secure_token_secure_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secure-tokens/{secure_token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Secure Tokens
+         * @description **Public beta.** The EU deployment has no Secure Tokens and answers `404`.
+         *
+         *     Read the status of a secure link. After the person submits the values, the answer has a secure token for each secret. Read a secure link with the API key that created it.
+         *
+         *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
+         */
+        get: operations["get_secure_token_secure_tokens__secure_token_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1308,6 +1358,17 @@ export interface components {
              * @default []
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
+            /**
+             * Secrets
+             * @deprecated
+             * @description Deprecated: use `secureTokens`, which has the same content.
+             */
+            secrets?: components["schemas"]["SecureToken"][];
+            /**
+             * Securetokens
+             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
         };
         /**
          * BrowserSessionListResponse
@@ -1450,6 +1511,17 @@ export interface components {
              * @default []
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
+            /**
+             * Secrets
+             * @deprecated
+             * @description Deprecated: use `secureTokens`, which has the same content.
+             */
+            secrets?: components["schemas"]["SecureToken"][];
+            /**
+             * Securetokens
+             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
         };
         /**
          * ConnectionStatusResponse
@@ -1540,6 +1612,17 @@ export interface components {
              * @default []
              */
             extensionIds: string[];
+            /**
+             * Secretbindings
+             * @deprecated
+             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).
+             */
+            secretBindings?: components["schemas"]["SecureTokenBinding"][];
+            /**
+             * Securetokens
+             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             */
+            secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
         /**
          * CustomProxy
@@ -2113,7 +2196,8 @@ export interface components {
             attachedFileIds?: string[] | null;
             /**
              * Secretbindings
-             * @description Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.
+             * @deprecated
+             * @description Deprecated: for a secure token, use `secureTokens`. A normal secret of `secretBindings` enters the page as its real value, and a secure token does not. The field still works for the secrets that `secureTokens` cannot hold, such as a one-time code, a short password, or a 1Password field. See [Secrets](/cloud/guides/secrets).
              *
              *     Explicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.
              */
@@ -2137,6 +2221,11 @@ export interface components {
              * @description This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget.
              */
             maxCostUsd?: number | string | null;
+            /**
+             * Securetokens
+             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             */
+            secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
         /** RunCreateResponse */
         RunCreateResponse: {
@@ -2178,6 +2267,11 @@ export interface components {
              * @description Titles of opVaultId items that hold a credential but no 1Password website, so deriving their domains left them with nowhere to be typed. The run still starts without them; add a website to the item or pass opVaultAllowedDomains.
              */
             skippedVaultItems?: string[];
+            /**
+             * Securetokens
+             * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. The secure token of each secret in the request. No route returns a value.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
         };
         /**
          * RunCreateValidationError
@@ -3054,6 +3148,195 @@ export interface components {
              * @default Network policy not found
              */
             detail: string;
+        };
+        /**
+         * SwapRule
+         * @description One place where the relay can replace a secure token with its value. See the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
+         */
+        SwapRule: {
+            /**
+             * Host
+             * @description An exact host such as `auth.example.com`, or `*.example.com` for all subdomains. Lower case, in punycode form for an international name, and not a public suffix such as `co.uk`.
+             */
+            host: string;
+            /**
+             * Path
+             * @description A path that starts with `/`. A trailing `/*` matches each path with that start. The relay swaps in the URL only for a rule with a path.
+             */
+            path?: string | null;
+        };
+        /**
+         * SecureToken
+         * @description The dummy token that stands for one secret. Type it in the browser, and the relay swaps it for the value in requests to the hosts of the rules.
+         */
+        SecureToken: {
+            /** Alias */
+            alias: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * SecureTokenField
+         * @description One input on the secure page. A field needs `allowedDomains` or `swapRules`.
+         */
+        SecureTokenField: {
+            /**
+             * Alias
+             * @description Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.
+             */
+            alias: string;
+            /**
+             * Category
+             * @description The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`.
+             * @enum {string}
+             */
+            category: "token" | "username" | "email";
+            /**
+             * Label
+             * @description The text next to the input on the secure page.
+             */
+            label: string;
+            /**
+             * Alloweddomains
+             * @description Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.
+             */
+            allowedDomains?: string[];
+            /**
+             * Swaprules
+             * @description Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps.
+             */
+            swapRules?: components["schemas"]["SwapRule"][] | null;
+            /**
+             * Ttl
+             * @description Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.
+             */
+            ttl?: number | null;
+        };
+        /** SecureTokenCreateRequest */
+        SecureTokenCreateRequest: {
+            /**
+             * Fields
+             * @description The secrets that the person types. Each alias is different.
+             */
+            fields: components["schemas"]["SecureTokenField"][];
+            /**
+             * Expiresin
+             * @description Life of the link in seconds.
+             */
+            expiresIn: number;
+            /**
+             * Browserid
+             * Format: uuid
+             * @description ID of a running standalone browser of the project. The submit then links the values to that browser. The API key also needs the scope to create browsers.
+             */
+            browserId?: string | null;
+        };
+        /** SecureTokenCreateResponse */
+        SecureTokenCreateResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Url
+             * @description The link to the secure page. Give it to the person who has the values. Only this answer has it.
+             */
+            url: string;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
+        /** SecureTokenView */
+        SecureTokenView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @description `pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. `failed`: Browser Use could not link the values to the browser of `browserId`.
+             * @enum {string}
+             */
+            status: "pending" | "submitted" | "used" | "expired" | "failed";
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Secrets
+             * @deprecated
+             * @description Deprecated: use `secureTokens`, which has the same content.
+             */
+            secrets?: components["schemas"]["SecureToken"][];
+            /**
+             * Securetokens
+             * @description The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
+        };
+        /**
+         * SecureTokenBinding
+         * @description **Public beta.** Not available on the EU deployment or for Zero Data Retention projects. One inline secret that the run or the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).
+         */
+        SecureTokenBinding: {
+            /**
+             * Alias
+             * @description Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.
+             */
+            alias: string;
+            /**
+             * Category
+             * @description The form of the value and of its token.
+             * @enum {string}
+             */
+            category: "token" | "username" | "email";
+            source: components["schemas"]["InlineSecretSource"];
+            /**
+             * Alloweddomains
+             * @description Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.
+             */
+            allowedDomains?: string[];
+            /**
+             * Swaprules
+             * @description Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps.
+             */
+            swapRules?: components["schemas"]["SwapRule"][] | null;
+            /**
+             * Ttl
+             * @description Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.
+             */
+            ttl?: number | null;
+        };
+        /** SecureLinkSource */
+        SecureLinkSource: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "secureLink";
+            /**
+             * Id
+             * Format: uuid
+             * @description The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`.
+             */
+            id: string;
+        };
+        /**
+         * SecureLinkBinding
+         * @description The secrets of one secure link. The alias, the category, and the rules of each secret come from the link.
+         */
+        SecureLinkBinding: {
+            source: components["schemas"]["SecureLinkSource"];
         };
     };
     responses: never;
@@ -6075,6 +6358,135 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NetworkPolicyNotFoundError"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_secure_token_secure_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecureTokenCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecureTokenCreateResponse"];
+                };
+            };
+            /** @description The API key lacks the required scope, or the project has Zero Data Retention. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The API key is missing or wrong, or the request went to the EU deployment, which has no Secure Tokens. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The browser of `browserId` already has secrets or an open secure link. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body is larger than 128 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats the input. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string | components["schemas"]["ValidationError"][];
+                    };
+                };
+            };
+        };
+    };
+    get_secure_token_secure_tokens__secure_token_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecureTokenView"];
+                };
+            };
+            /** @description The API key lacks the required scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Secure link not found, the API key is missing or wrong, or the request went to the EU deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

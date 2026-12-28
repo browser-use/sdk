@@ -1652,7 +1652,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
 | Labels | `metadata` | Up to 10 key-value pairs. |
-| Secrets | `secretBindings`, `secureTokens` | Public beta on this endpoint, not for EU or Zero Data Retention projects. [Secure tokens](/cloud/guides/secure-tokens). On agent runs, [`secretBindings`](/cloud/guides/secrets) also work without `category`. |
+| Secrets | `secureTokens` | Public beta, not for EU or Zero Data Retention projects. [Secure tokens](/cloud/guides/secure-tokens). |
 
 Several at once:
 
@@ -2379,7 +2379,7 @@ With Secure Tokens, a password or API key never enters the browser. You get a **
 
 ## What it protects
 
-A normal [secret binding](/cloud/guides/secrets) keeps the value out of the task text, but the browser types the real value into the page, where anything with browser access can read it.
+A normal secret in [`secretBindings`](/cloud/guides/secrets#normal-secrets) keeps the value out of the task text, but the browser types the real value into the page, where anything with browser access can read it.
 
 | Who | Normal secret | Secure token |
 | --- | --- | --- |
@@ -2399,7 +2399,7 @@ BROWSER=$(curl -s https://api.browser-use.com/api/v4/browsers \
   -H "Content-Type: application/json" \
   -d '{
     "timeout": 15,
-    "secretBindings": [
+    "secureTokens": [
       {
         "alias": "password",
         "category": "token",
@@ -2408,7 +2408,7 @@ BROWSER=$(curl -s https://api.browser-use.com/api/v4/browsers \
       }
     ]
   }')
-echo "$BROWSER" | jq '{id, cdpUrl, secrets}'
+echo "$BROWSER" | jq '{id, cdpUrl, secureTokens}'
 
 # A browser bills until it stops: stop it when you are done.
 curl -s -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$BROWSER" | jq -r .id)" \
@@ -2417,9 +2417,11 @@ curl -s -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$BROWSER" 
   -d '{"action": "stop"}'
 ```
 
-The answer holds the token, never the value: `"secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
+The answer holds the token, never the value: `"secureTokens": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
 
 ## Three ways to give a secret
+
+A run and a browser take all secrets in one field, `secureTokens`. Its list can hold inline values and secure links together. A secure link with `browserId` needs no field: it gives its secrets to a running browser.
 
 | Flow | The value comes from | Use it when |
 | --- | --- | --- |
@@ -2491,9 +2493,9 @@ test site. Its login is public too: user name `tomsmith`, password
 `SuperSecretPassword!`. The site sends the login form to the path
 `/authenticate`.
 
-The TypeScript and Python SDKs (`browser-use-sdk` 3.15) have no methods for
-secure links and no types for the new fields yet. The examples call the
-REST API directly, with `httpx` in Python and `fetch` in TypeScript.
+The TypeScript and Python SDKs have no methods for secure links yet. The
+examples call the REST API directly, with `httpx` in Python and `fetch` in
+TypeScript.
 
 Export your API key:
 
@@ -2581,7 +2583,7 @@ try:
         time.sleep(2)
     if state["status"] != "used":
         raise SystemExit(f"The request ended as {state['status']}")
-    tokens = {secret["alias"]: secret["token"] for secret in state["secrets"]}
+    tokens = {secret["alias"]: secret["token"] for secret in state["secureTokens"]}
     print("Tokens:", tokens)
 
     # 5. Type the tokens. The relay swaps them on the way to the site.
@@ -2653,7 +2655,7 @@ try {
     throw new Error(`The request ended as ${state.status}`);
   }
   const tokens: Record<string, string> = {};
-  for (const secret of state.secrets) tokens[secret.alias] = secret.token;
+  for (const secret of state.secureTokens) tokens[secret.alias] = secret.token;
   console.log("Tokens:", tokens);
 
   // 5. Type the tokens. The relay swaps them on the way to the site.
@@ -2690,8 +2692,8 @@ link: a second secure link for the same browser gets `409`.
 ## Agent run with a secure link
 
 Without `browserId`, a secure link is not tied to a browser. Browser Use
-keeps the values encrypted, and you pass the ID of the secure link to one run in
-`secureTokens`. The agent gets the alias and the token of each secret, and
+keeps the values encrypted, and you pass the secure link to one run in
+`secureTokens`, as a source with the type `secureLink` and the ID. The agent gets the alias and the token of each secret, and
 it types the token.
 
 The example also shows a follow-up run: the first run opens the login page,
@@ -2760,7 +2762,7 @@ if state["status"] != "submitted":
 second = run(
     {
         "sessionId": first["sessionId"],
-        "secureTokens": [request["id"]],
+        "secureTokens": [{"source": {"type": "secureLink", "id": request["id"]}}],
         "task": (
             "Type the secret with the alias `username` into the user name field "
             "and the secret with the alias `password` into the password field. "
@@ -2839,7 +2841,7 @@ if (state.status !== "submitted") {
 // 4. The follow-up run logs in, in the same session, with the tokens.
 const second = await run({
   sessionId: first.sessionId,
-  secureTokens: [request.id],
+  secureTokens: [{ source: { type: "secureLink", id: request.id } }],
   task:
     "Type the secret with the alias `username` into the user name field " +
     "and the secret with the alias `password` into the password field. " +
@@ -2868,8 +2870,8 @@ of the login stay in the session as usual.
 
 ## Inline secrets
 
-When your code already holds the value, send it in `secretBindings` with a
-`category`. Browser Use makes the tokens at the create. This works on
+When your code already holds the value, send it in `secureTokens` as a source
+with the type `inline`. Browser Use makes the tokens at the create. This works on
 `POST /api/v4/runs` and on `POST /api/v4/browsers`.
 
 Read each value from the environment or from your secret store. Do not commit
@@ -2904,7 +2906,7 @@ created = api.post(
             "into the password field. Click Login. "
             "Answer with the message that the page shows."
         ),
-        "secretBindings": [
+        "secureTokens": [
             {
                 "alias": "username",
                 "category": "username",
@@ -2959,7 +2961,7 @@ const created = await api("POST", "/runs", {
     "into the user name field and the secret with the alias `password` " +
     "into the password field. Click Login. " +
     "Answer with the message that the page shows.",
-  secretBindings: [
+  secureTokens: [
     {
       alias: "username",
       category: "username",
@@ -2987,13 +2989,13 @@ console.log(result.status, result.result ?? result.error);
 completed You logged into a secure area!
 ```
 
-On a run, a binding without `category` behaves as a normal
-[secret binding](/cloud/guides/secrets), so one run can have both kinds.
+One list can hold inline secrets and secure links. A run can also have
+[normal secrets](/cloud/guides/secrets#normal-secrets), whose real value enters the page.
 
 ### Standalone browser
 
-On `POST /api/v4/browsers`, each binding needs a `category`. The answer has
-the field `secrets` with one token for each alias.
+`POST /api/v4/browsers` takes the same items. The answer has the field
+`secureTokens` with one token for each alias.
 
 The example builds the body with `jq`, so that a quote or a backslash in a
 value stays valid JSON.
@@ -3001,7 +3003,7 @@ value stays valid JSON.
 ```bash curl
 jq -n --arg username "$SITE_USERNAME" --arg password "$SITE_PASSWORD" '{
   timeout: 15,
-  secretBindings: [
+  secureTokens: [
     {
       alias: "username",
       category: "username",
@@ -3031,7 +3033,7 @@ The response is `201` with the browser and its tokens:
   "status": "active",
   "cdpUrl": "https://…",
   "liveUrl": "https://…",
-  "secrets": [
+  "secureTokens": [
     {"alias": "username", "token": "tvtlrsoa1c1v"},
     {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
   ]
@@ -3039,7 +3041,7 @@ The response is `201` with the browser and its tokens:
 ```
 
 The example leaves out the other fields of the browser.
-`GET /api/v4/browsers/{id}` returns the same `secrets` while the browser is
+`GET /api/v4/browsers/{id}` returns the same `secureTokens` while the browser is
 active. Type the tokens as in step 5 of the
 [first example](#standalone-browser-with-a-secure-link).
 
@@ -3080,9 +3082,9 @@ Secure Tokens are a public beta for each project of the US deployment without
 
 - [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
 - [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
-- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens` and `secretBindings` with `category`.
-- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens` and `secretBindings` with `category`. Returns `secrets`.
-- [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secrets` while the browser holds them.
+- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens`, and returns the tokens in the same field.
+- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
+- [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secureTokens` while the browser holds the secrets.
 
 Each route links to its page in the API reference, which has the full schema.
 
@@ -3168,7 +3170,7 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
   "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40",
   "status": "submitted",
   "expiresAt": "2026-12-10T10:15:00Z",
-  "secrets": [
+  "secureTokens": [
     {"alias": "username", "token": "zurfea26cz56"},
     {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
   ]
@@ -3183,40 +3185,60 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
 | `expired` | The link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. |
 | `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new secure link. |
 
-`secrets` is present for `submitted` and `used`, for a key that can also use
+`secureTokens` is present for `submitted` and `used`, for a key that can also use
 the secure link. Create, read, and use a secure link with the same API key: another
 restricted key gets no tokens, or `404`.
 
 ## Use secrets in a run or a browser
 
-`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in two
-fields. You can use both in one request.
+`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in one field,
+`secureTokens`. Each item has a `source`, and one list can hold both types:
 
-| Field | Description |
-| --- | --- |
-| `secureTokens` | Up to 20 different IDs of submitted secure links without `browserId`. Each secure link works one time. |
-| `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
+```json
+{
+  "secureTokens": [
+    {
+      "alias": "password",
+      "category": "token",
+      "allowedDomains": ["app.example.com"],
+      "source": {"type": "inline", "value": "…"}
+    },
+    {"source": {"type": "secureLink", "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40"}}
+  ]
+}
+```
 
-A binding with `category` has these fields:
+| `source.type` | The value comes from | Other fields of the item |
+| --- | --- | --- |
+| `inline` | The `value` of the source | The fields below |
+| `secureLink` | A submitted secure link without `browserId`, with its `id`. It works one time. | None. The secure link has them. |
+
+An item with an inline source has these fields:
 
 | Field | Required | Description |
 | --- | --- | --- |
 | `alias` | Yes | As in a secure link. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. |
-| `source` | Yes | An inline source: an object with `"type": "inline"` and the `value`. A 1Password source is not available with `category`. |
+| `source` | Yes | An object with `"type": "inline"` and the `value`. |
 | `allowedDomains` | One of the two | As in a secure link. |
 | `swapRules` | One of the two | As in a secure link. |
 | `ttl` | No | As in a secure link. |
 
-- On a run, a binding without `category` is a normal
-[secret binding](/cloud/guides/secrets). On a browser, each binding needs a
-`category`.
+The answer of both creates has the token of each secret in `secureTokens`:
+
+```json
+{"secureTokens": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]}
+```
+
 - A run or a browser has at most 20 secrets, with the fields of its secure
 links, and each alias is different.
 - The secrets of a run end with the run. The secrets of a browser end when
 the browser stops.
-- A schedule takes no secure token: no `secureTokens`, and no binding with
-`category`.
+- A schedule takes no secure token.
+- Requests of the older form still work, but they are deprecated: a plain ID
+string of a secure link in `secureTokens`, and `secretBindings` with a
+`category`. Each answer also has the older field `secrets`, with the same
+content as `secureTokens`. The create of a run has only `secureTokens`.
 
 ## Swap rules
 
@@ -3453,7 +3475,7 @@ The API key is missing or wrong, or the request went to the [EU deployment](/clo
 The ID is not a secure link of your project. Check the ID and the API key.
 - **`403` `Secure tokens are not available for Zero Data Retention projects. Zero Data Retention means Browser Use does not store credentials. Remove category from the secret bindings. Zero Data Retention stays on for the life of a project, so for different settings create a new project: https://docs.browser-use.com/cloud/zero-data-retention`**
 
-The project has Zero Data Retention. Use a project without it, or remove `category` and `secureTokens`. A run with inline secrets can get a text that starts with `Secret bindings are not available for Zero Data Retention projects.`
+The project has Zero Data Retention. Use a project without it, or remove `secureTokens`. A run with inline secrets can get a text that starts with `Secret bindings are not available for Zero Data Retention projects.`
 - **`413` `Request body too large`**
 
 The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
@@ -3466,9 +3488,9 @@ The browser stopped, belongs to another project, belongs to a run, or uses a cus
 - **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
 An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
-- **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
+- **`422` `secureTokens cannot be used with customProxy or externalBrowser`**
 
-The run also has `externalBrowser`. Remove one of the two. With `secureTokens`, the text is `secureTokens cannot be used with customProxy or externalBrowser`. A [custom proxy](#custom-proxy) does not cause this error.
+The run also has `externalBrowser`. Remove one of the two. A [custom proxy](#custom-proxy) does not cause this error.
 - **`422` `secure tokens cannot be used with customProxy.ignoreCertErrors; use caBundle for the CA of the proxy`**
 
 The custom proxy has `ignoreCertErrors`. Remove it, and send the CA of the proxy in `caBundle`.
@@ -3477,19 +3499,19 @@ The custom proxy has `ignoreCertErrors`. Remove it, and send the CA of the proxy
 A browser that holds secrets on the Browser Use proxy got a proxy change to a custom proxy. Start a new browser with `customProxy`.
 - **`422` `a binding with category needs an inline source`**
 
-A 1Password source has a `category`. Use an inline source, or remove `category`.
+An item has a 1Password source. Use an inline source, or a [normal secret](/cloud/guides/secrets#normal-secrets).
 - **`422` `ttl needs category`** or **`swapRules needs category`**
 
-A binding without `category` has one of these fields. Add `category`, or remove the field.
-- **`422` `secret binding aliases must be unique`**
+A normal secret in `secretBindings` has one of these fields. Move the secret to `secureTokens` with a `category`.
+- **`422` `secureTokens must have different aliases and different secure links`**
 
-Two bindings have the same alias. When a field of a secure link has the alias of another binding, the text is `an alias of a secure link is also the alias of another binding`.
+Two items have the same alias, or the same secure link. When a field of a secure link has the alias of another secret, the text is `an alias of a secure link is also the alias of another binding`. When a normal secret has the alias, the text is `an alias of secureTokens is also an alias of secretBindings`.
 - **`422` `a request can have at most 20 secret bindings with the fields of its secure links`**
 
-The run or the browser has more than 20 secrets. Use fewer secrets.
-- **`422` `Invalid value` for `secureTokens` or `label`**
+The run or the browser has more than 20 secrets. Use fewer secrets. When the fields of a secure link do not cause it, the text is `a request can have at most 20 secrets in secureTokens and secretBindings`.
+- **`422` `Invalid value` for `fields` or `label`**
 
-`secureTokens` has the same ID 2 times, or a `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
+A `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
 - **`422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix`**
 
 A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. See [swap rules](#swap-rules).
@@ -3542,9 +3564,9 @@ Browser Use could not give the secrets to the new browser, and it stopped that b
 
 Browser Use could not encrypt or decrypt a value. Send the request again.
 
-On the EU deployment, `POST /api/v4/browsers` ignores `secretBindings` and
-`secureTokens`, as it ignores each unknown field. The answer then has no
-`secrets` field, so check for it before you type a token.
+On the EU deployment, `POST /api/v4/browsers` ignores `secureTokens`,
+as it ignores each unknown field. The answer then has no `secureTokens`
+field, so check for it before you type a token.
 
 The secure page shows its own short texts to the person, for example
 `This link is not valid.` for a link that is used, expired, or unknown.
@@ -4665,9 +4687,7 @@ Source: https://docs.browser-use.com/cloud/guides/secrets
 
 > Give a V4 agent run credentials without putting them in the prompt: bind secrets to domains, and the two errors you can hit.
 
-Pass credentials as `secretBindings` on an agent run. Each binding has an alias, a value and the hostnames where it may be typed. The task refers to the alias, never the value, and the server types it into the focused field.
-
-Once typed, the value is visible to the page and to anything with CDP access. To keep it out of the browser, use [Secure Tokens](/cloud/guides/secure-tokens) (public beta, not for EU or Zero Data Retention projects).
+Pass credentials in `secureTokens` (public beta) on an agent run. The task refers to the alias, never the value. A normal secret enters the page as its real value, and a [secure token](/cloud/guides/secure-tokens) does not: the page gets a dummy token, and the site of `allowedDomains` gets the value.
 
 ```python Python
 import os
@@ -4676,10 +4696,11 @@ from browser_use_sdk.v4 import BrowserUse
 with BrowserUse() as client:
     run = client.runs.create(
         "Open https://portal.example.com/login, enter portal_password "
-        "in the password field, and stop before submitting",
-        secret_bindings=[
+        "in the password field, and log in",
+        secure_tokens=[
             {
                 "alias": "portal_password",
+                "category": "token",
                 "source": {"type": "inline", "value": os.environ["PORTAL_PASSWORD"]},
                 "allowedDomains": ["portal.example.com"],
             }
@@ -4691,11 +4712,51 @@ import { BrowserUse } from "browser-use-sdk/v4";
 
 const client = new BrowserUse();
 const run = await client.runs.create({
-  task: "Open https://portal.example.com/login, enter portal_password in the password field, and stop before submitting",
-  secretBindings: [
+  task: "Open https://portal.example.com/login, enter portal_password in the password field, and log in",
+  secureTokens: [
     {
       alias: "portal_password",
+      category: "token",
       source: { type: "inline", value: process.env.PORTAL_PASSWORD! },
+      allowedDomains: ["portal.example.com"],
+    },
+  ],
+});
+```
+
+Your code must not hold the value? Use a [secure link](/cloud/guides/secure-tokens-quickstart#agent-run-with-a-secure-link).
+
+## Normal secrets
+
+`secretBindings` is the older field. Use it only for a secret that `secureTokens` cannot hold:
+
+- a one-time code, or a password that is [too short](/cloud/guides/secure-tokens-reference#value-rules) for a token
+- a [1Password field](/cloud/guides/1password)
+- a run of a schedule, or a run with `externalBrowser`
+- a project with [Zero Data Retention](/cloud/zero-data-retention), or a project on the [EU deployment](/cloud/eu-deployment)
+
+The server types the real value into the focused field. The page and anything with CDP access can then read it.
+
+```python Python
+run = client.runs.create(
+    "Open https://portal.example.com/login, enter portal_pin "
+    "in the PIN field, and stop before submitting",
+    secret_bindings=[
+        {
+            "alias": "portal_pin",
+            "source": {"type": "inline", "value": os.environ["PORTAL_PIN"]},
+            "allowedDomains": ["portal.example.com"],
+        }
+    ],
+)
+```
+```typescript TypeScript
+const run = await client.runs.create({
+  task: "Open https://portal.example.com/login, enter portal_pin in the PIN field, and stop before submitting",
+  secretBindings: [
+    {
+      alias: "portal_pin",
+      source: { type: "inline", value: process.env.PORTAL_PIN! },
       allowedDomains: ["portal.example.com"],
     },
   ],
@@ -4706,13 +4767,12 @@ const run = await client.runs.create({
 - [Zero data retention](/cloud/zero-data-retention#refused-requests) projects get `403` for inline `secretBindings` unless they kept **Secrets** at activation, and for 1Password bindings and `opVaultId` unless they kept **1Password** (US only; the EU refuses those with `422`).
 - Bindings last one run. A follow-up that needs the credential sends it again.
 - Up to 20 bindings per run, 20 domains per binding. Aliases are 1 to 64 lowercase letters, digits, `-` or `_`. Inline values up to 4,096 bytes after JSON encoding.
-- Once typed, the value is in the page, so treat the browser as holding it.
 
 Credentials in 1Password? Use a [1Password vault or field binding](/cloud/guides/1password).
 
-## Checkout and payment frames
+### Checkout and payment frames
 
-The domain check applies to the frame of the focused field, not the shop page. For embedded payment fields, add the payment provider's hostname:
+The domain check of a normal secret applies to the frame of the focused field, not the shop page. For embedded payment fields, add the payment provider's hostname:
 
 ```json
 { "allowedDomains": ["shop.example.com", "payments.bigcommerce.com"] }
@@ -8693,7 +8753,7 @@ In V2 a session is a browser. In V4 a [session](/cloud/agent/sessions) is a conv
 | `structuredOutput` (stringified JSON Schema) | `outputSchema` (a JSON Schema object) |
 | `sessionId` | `sessionId` |
 | `metadata` | `metadata` |
-| `secrets` and `allowedDomains` | `secretBindings`, each with its own `allowedDomains` (see [Secrets](/cloud/guides/secrets)) |
+| `secrets` and `allowedDomains` | `secureTokens`, each with its own `allowedDomains`, so that the value never enters the page (see [Secrets](/cloud/guides/secrets)) |
 | `opVaultId` | `opVaultId` |
 | `judge`, `judgeGroundTruth`, `judgeLlm` | `judge` object (see [Judge](/cloud/agent/structured-output#judge)) |
 | `sessionSettings.profileId` | `browserSettings.profileId` |
