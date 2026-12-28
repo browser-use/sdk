@@ -298,7 +298,7 @@
     const close = () => {
       if (mode === 'out' || !open) return;
       if (bar && svg.isConnected) scrollTo({ left: from[0], top: from[1], behavior: 'instant' }); // the scroll bar can still be dragged while the game is open
-      const r = svg.getBoundingClientRect(); o.x = r.left; o.y = r.top; o.u = r.width / 15 || o.u;
+      const r = svg.getBoundingClientRect(); if (r.width) { o.x = r.left; o.y = r.top; o.u = r.width / 15; } // no width: the page hides the cursor at this size
       t = mode === 'in' ? OUT * (1 - clamp((t / IN - 0.2) / 0.8, 0, 1)) : 0; // closed while opening: turn back from there
       mode = 'out'; layout(); for (const k of ['on', 'hint', 'over']) delete root.dataset[k];
     };
@@ -313,9 +313,9 @@
       e.stopPropagation(); // the page's own shortcuts rest while the game is open, also the ones with Ctrl or Cmd
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if ([' ', 'ArrowUp', 'Enter', 'w'].includes(e.key)) {
+        if (e.repeat) return e.preventDefault();
         if (document.activeElement === $('.cr-x') && e.key !== 'ArrowUp') return;
         e.preventDefault();
-        if (e.repeat) return;
         if (mode === 'over') retry(); else press();
       } else if (['ArrowDown', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) e.preventDefault(); // these scroll the page
     };
@@ -332,12 +332,16 @@
       if (e.target.closest('.cr-x')) close();
       else if (e.target.closest('.cr-box')) retry();
     };
+    // A key still held down after closing must not reach the page: Enter would send the form that gets the focus back.
+    const free = () => { removeEventListener('keydown', held, true); removeEventListener('keyup', free, true); };
+    const held = (e) => { if (!e.repeat) return free(); e.preventDefault(); e.stopPropagation(); };
     function destroy() {
       if (!open) return;
       open = false; cancelAnimationFrame(raf);
       removeEventListener('click', quiet, true); removeEventListener('mousemove', quiet, true); removeEventListener('keydown', key, true); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', away);
       removeEventListener('popstate', destroy);
       walk.forEach((a) => a.play());
+      addEventListener('keydown', held, true); addEventListener('keyup', free, true);
       root.remove(); svg.style.visibility = oldVis; html.overflow = oldOver;
       if (gone && gone.isConnected && gone.focus) gone.focus({ preventScroll: true });
     }
@@ -349,7 +353,7 @@
     root.addEventListener('wheel', (e) => { if (!e.ctrlKey) e.preventDefault(); }, { passive: false }); // the page does not scroll behind the game
     if (!bar) html.overflow = 'hidden';
     document.body.append(root);
-    layout(); draw();
+    try { layout(); draw(); } catch { destroy(); return null; } // no canvas: leave the page usable
     svg.style.visibility = 'hidden';
     root.focus({ preventScroll: true });
     last = performance.now(); raf = requestAnimationFrame(loop);

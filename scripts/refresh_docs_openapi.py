@@ -71,10 +71,13 @@ def merge(spec, overlay):
 
 # What production says where the overlay replaces a value. A new value there must be read before it is replaced.
 REPLACED = {
-    ('SecretBinding', 'required'): ['alias', 'source', 'allowedDomains'],
-    ('SecretBinding', 'properties', 'allowedDomains', 'description'): (
-        'Hosts the secret may be typed into, e.g. ["github.com"]. A host covers its subdomains. '
-        'Bare hostnames only \u2014 no scheme, port, path, or wildcard.'
+    ('RunCreateRequest', 'properties', 'secretBindings', 'description'): (
+        'Credentials this run may use without ever seeing them. The agent can ask the server to type a '
+        'binding by alias on one of its allowed domains; it cannot read the value. Bindings are not '
+        'persisted past the run.\n\n'
+        'Explicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each '
+        'credential field counts as one binding. A username, password, and one-time password from one '
+        'item count as three bindings. The API rejects requests above this limit with HTTP 422.'
     ),
 }
 

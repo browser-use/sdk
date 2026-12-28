@@ -6,8 +6,8 @@ icon: "list-checks"
 ---
 
 <Note>
-Secure Tokens are a public beta for each project without
-[Zero Data Retention](/cloud/zero-data-retention). Read the
+Secure Tokens are a public beta for each project of the US deployment. A project with
+Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention). Read the
 [overview](/cloud/guides/secure-tokens) and the
 [quickstart](/cloud/guides/secure-tokens-quickstart) first.
 </Note>
@@ -16,9 +16,9 @@ Secure Tokens are a public beta for each project without
 
 - [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
 - [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
-- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens` and `secretBindings` with `category`.
-- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens` and `secretBindings` with `category`. Returns `secrets`.
-- [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secrets` while the browser holds them.
+- [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens`, and returns the tokens in the same field.
+- [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
+- [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secureTokens` while the browser holds the secrets.
 
 Each route links to its page in the API reference, which has the full schema.
 
@@ -104,7 +104,7 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
   "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40",
   "status": "submitted",
   "expiresAt": "2026-12-10T10:15:00Z",
-  "secrets": [
+  "secureTokens": [
     {"alias": "username", "token": "zurfea26cz56"},
     {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
   ]
@@ -119,40 +119,67 @@ curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
 | `expired` | The link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. |
 | `failed` | Browser Use could not link the values to the browser of `browserId`, and it did not keep them. Create a new secure link. |
 
-`secrets` is present for `submitted` and `used`, for a key that can also use
+`secureTokens` is present for `submitted` and `used`, for a key that can also use
 the secure link. Create, read, and use a secure link with the same API key: another
-restricted key gets no tokens, or `404`.
+restricted key gets no tokens, or `404`. In a project with Zero Data Retention, the
+field is not in the answer after the browser stopped.
 
 ## Use secrets in a run or a browser
 
-`POST /api/v4/runs` and `POST /api/v4/browsers` take the secrets in two
-fields. You can use both in one request.
+`POST /api/v4/runs` and `POST /api/v4/browsers` take secure tokens in one field,
+`secureTokens`. Each item has a `source`, and one list can hold both types:
 
-| Field | Description |
-| --- | --- |
-| `secureTokens` | Up to 20 different IDs of submitted secure links without `browserId`. Each secure link works one time. |
-| `secretBindings` | Inline secrets. A binding with `category` is a secure token. |
+```json
+{
+  "secureTokens": [
+    {
+      "alias": "api_key",
+      "category": "token",
+      "allowedDomains": ["app.example.com"],
+      "source": {"type": "inline", "value": "…"}
+    },
+    {"source": {"type": "secureLink", "id": "6f1c2a4e-8b0d-4e7a-9f3c-2d5b7e9a1c40"}}
+  ]
+}
+```
 
-A binding with `category` has these fields:
+| `source.type` | The value comes from | Other fields of the item |
+| --- | --- | --- |
+| `inline` | The `value` of the source | The fields below |
+| `secureLink` | A submitted secure link without `browserId`, with its `id`. It works one time. | None. The secure link has them. |
+
+An item with an inline source has these fields:
 
 | Field | Required | Description |
 | --- | --- | --- |
 | `alias` | Yes | As in a secure link. |
 | `category` | Yes | `"token"`, `"username"`, or `"email"`. |
-| `source` | Yes | An inline source: an object with `"type": "inline"` and the `value`. A 1Password source is not available with `category`. |
+| `source` | Yes | An object with `"type": "inline"` and the `value`. |
 | `allowedDomains` | One of the two | As in a secure link. |
 | `swapRules` | One of the two | As in a secure link. |
 | `ttl` | No | As in a secure link. |
 
-- On a run, a binding without `category` is a normal
-  [secret binding](/cloud/guides/secrets). On a browser, each binding needs a
-  `category`.
+The answer of both creates has the token of each secret in `secureTokens`:
+
+```json
+{
+  "secureTokens": [
+    {"alias": "api_key", "token": "…"},
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
 - A run or a browser has at most 20 secrets, with the fields of its secure
   links, and each alias is different.
 - The secrets of a run end with the run. The secrets of a browser end when
   the browser stops.
-- A schedule takes no secure token: no `secureTokens`, and no binding with
-  `category`.
+- A schedule takes no secure token.
+- Requests of the older form still work, but they are deprecated: a plain ID
+  string of a secure link in `secureTokens`, and `secretBindings` with a
+  `category`. Each answer also has the older field `secrets`, with the same
+  content as `secureTokens`. The create of a run has only `secureTokens`.
 
 ## Swap rules
 
@@ -375,10 +402,8 @@ Other limits of the beta:
   [custom proxy](#custom-proxy) is available.
 - Card numbers and card codes are not open yet. The categories `card.number`
   and `card.cvv` get `422`.
-- Secure Tokens are not available for
-  [Zero Data Retention](/cloud/zero-data-retention) projects.
-- On the [EU deployment](/cloud/eu-deployment#secure-tokens), the exit address
-  of a browser with secrets can change.
+- [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention)
+  projects cannot use a secure link without `browserId`.
 - All projects share the origin `secure.browser-use.com`, or
   `secure.eu.browser-use.com` on the EU deployment. A password manager
   can offer a login that the person saved on that page for another request.
@@ -391,9 +416,12 @@ Other limits of the beta:
 - **`404` `Secure link not found`**
 
   The ID is not a secure link of your project. Check the ID and the API key.
-- **`403` `Secure tokens are not available for Zero Data Retention projects. Zero Data Retention means Browser Use does not store credentials. Remove category from the secret bindings. Zero Data Retention stays on for the life of a project, so for different settings create a new project: https://docs.browser-use.com/cloud/zero-data-retention`**
+- **`403` `Secure links without browserId are not available for Zero Data Retention projects. …`**
 
-  The project has Zero Data Retention. Use a project without it, or remove `category` and `secureTokens`. A run with inline secrets can get a text that starts with `Secret bindings are not available for Zero Data Retention projects.`
+  The project has Zero Data Retention. Create the secure link with `browserId`, or send inline values.
+- **`403` `The requested secret bindings are not available for this Zero Data Retention project. …`**
+
+  The project has Zero Data Retention and did not keep **Secrets**, so a run takes no inline value. Use a standalone browser, or a project that kept **Secrets**.
 - **`413` `Request body too large`**
 
   The body of `POST /api/v4/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
@@ -406,9 +434,9 @@ Other limits of the beta:
 - **`422` `each ID in secureTokens must be a submitted secure link of this project that no run and no browser used`**
 
   An ID in `secureTokens` is pending, expired, used, unknown, or has a `browserId`. Wait for the status `submitted`, or create a new secure link.
-- **`422` `a binding with category cannot be used with customProxy or externalBrowser`**
+- **`422` `secureTokens cannot be used with customProxy or externalBrowser`**
 
-  The run also has `externalBrowser`. Remove one of the two. With `secureTokens`, the text is `secureTokens cannot be used with customProxy or externalBrowser`. A [custom proxy](#custom-proxy) does not cause this error.
+  The run also has `externalBrowser`. Remove one of the two. A [custom proxy](#custom-proxy) does not cause this error.
 - **`422` `secure tokens cannot be used with customProxy.ignoreCertErrors; use caBundle for the CA of the proxy`**
 
   The custom proxy has `ignoreCertErrors`. Remove it, and send the CA of the proxy in `caBundle`.
@@ -417,19 +445,19 @@ Other limits of the beta:
   A browser that holds secrets on the Browser Use proxy got a proxy change to a custom proxy. Start a new browser with `customProxy`.
 - **`422` `a binding with category needs an inline source`**
 
-  A 1Password source has a `category`. Use an inline source, or remove `category`.
+  An item has a 1Password source. Use an inline source, or a [normal secret](/cloud/guides/secrets#normal-secrets).
 - **`422` `ttl needs category`** or **`swapRules needs category`**
 
-  A binding without `category` has one of these fields. Add `category`, or remove the field.
-- **`422` `secret binding aliases must be unique`**
+  A normal secret in `secretBindings` has one of these fields. Move the secret to `secureTokens` with a `category`.
+- **`422` `secureTokens must have different aliases and different secure links`**
 
-  Two bindings have the same alias. When a field of a secure link has the alias of another binding, the text is `an alias of a secure link is also the alias of another binding`.
+  Two items have the same alias, or the same secure link. When a field of a secure link has the alias of another secret, the text is `an alias of a secure link is also the alias of another binding`. When a normal secret has the alias, the text is `an alias of secureTokens is also an alias of secretBindings`.
 - **`422` `a request can have at most 20 secret bindings with the fields of its secure links`**
 
-  The run or the browser has more than 20 secrets. Use fewer secrets.
-- **`422` `Invalid value` for `secureTokens` or `label`**
+  The run or the browser has more than 20 secrets. Use fewer secrets. With more than 20 items in one list, the text is `List should have at most 20 items after validation, not 21`. With `secretBindings` also in the request, it is `a request can have at most 20 secrets in secureTokens and secretBindings`.
+- **`422` `Invalid value` for `fields` or `label`**
 
-  `secureTokens` has the same ID 2 times, or a `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
+  A `label` has a control character or an invisible format character, such as the joiner inside some emoji. For `fields`, 2 fields have the same alias.
 - **`422` `swap rule host must be a lower-case host name or *.domain, and not a public suffix`**
 
   A rule host is not valid. With `allowedDomains` the text is `with category, each allowed domain must be a valid swap rule host`. See [swap rules](#swap-rules).

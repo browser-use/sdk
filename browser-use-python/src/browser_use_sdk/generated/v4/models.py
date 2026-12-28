@@ -111,106 +111,6 @@ class BrowserSessionUpdateAction(Enum):
     stop = 'stop'
 
 
-class BrowserSessionView(BaseModel):
-    model_config = ConfigDict(
-        regex_engine="python-re",
-    )
-    cdp_base_url: str | None = Field(
-        None,
-        alias='cdpBaseUrl',
-        description='CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket.',
-    )
-    solve_captchas: bool | None = Field(
-        None, alias='solveCaptchas', description='Effective CAPTCHA solving setting.'
-    )
-    profile_id: UUID | None = Field(None, alias='profileId')
-    id: UUID = Field(..., description='Unique identifier for the session', title='ID')
-    status: BrowserSessionStatus = Field(
-        ...,
-        description='Current status of the session (active/stopped)',
-        title='Status',
-    )
-    live_url: str | None = Field(
-        None,
-        alias='liveUrl',
-        description='URL where the browser can be viewed live in real-time',
-        title='Live URL',
-    )
-    cdp_url: str | None = Field(
-        None,
-        alias='cdpUrl',
-        description='Chrome DevTools Protocol URL for browser automation',
-        title='CDP URL',
-    )
-    timeout_at: AwareDatetime = Field(
-        ...,
-        alias='timeoutAt',
-        description='Timestamp when the session will timeout',
-        title='Timeout At',
-    )
-    started_at: AwareDatetime = Field(
-        ...,
-        alias='startedAt',
-        description='Timestamp when the session was created and started',
-        title='Started At',
-    )
-    finished_at: AwareDatetime | None = Field(
-        None,
-        alias='finishedAt',
-        description='Timestamp when the session was stopped (None if still active)',
-        title='Finished At',
-    )
-    proxy_used_mb: str | None = Field(
-        '0',
-        alias='proxyUsedMb',
-        description='Amount of proxy data used in MB',
-        pattern='^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$',
-        title='Proxy Used MB',
-    )
-    proxy_cost: str | None = Field(
-        '0',
-        alias='proxyCost',
-        description='Cost of proxy usage in USD',
-        pattern='^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$',
-        title='Proxy Cost',
-    )
-    browser_cost: str | None = Field(
-        '0',
-        alias='browserCost',
-        description='Cost of browser session hosting in USD',
-        pattern='^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$',
-        title='Browser Cost',
-    )
-    agent_session_id: UUID | None = Field(
-        None,
-        alias='agentSessionId',
-        description='ID of the agent session that created this browser (None for standalone BaaS sessions)',
-        title='Agent Session ID',
-    )
-    recording_url: str | None = Field(
-        None,
-        alias='recordingUrl',
-        description='Presigned URL to download the session recording, if recording was enabled. Only populated on GET /browsers/{session_id}: the upload starts when the browser stops, so it is never ready in the stop response.',
-        title='Recording URL',
-    )
-    recording_available: bool | None = Field(
-        True,
-        alias='recordingAvailable',
-        description='False when a recording can never appear for this session: recording was disabled, or the browser stopped long enough ago that the upload is not coming. Only ever false from proof, so a failed recording lookup leaves it true. Clients polling for `recordingUrl` must stop when this is false.',
-        title='Recording Available',
-    )
-    metadata: Dict[str, str] | None = Field(
-        {},
-        description='Caller-supplied labels set when the browser was created.',
-        title='Metadata',
-    )
-    extensions: List[BrowserExtensionView] | None = Field(
-        default_factory=list,
-        description='Extensions installed in the browser, in the order of `extensionIds`.',
-        title='Extensions',
-    )
-
-
 class ConnectionStatusResponse(BaseModel):
     provider: str = Field(..., title='Provider')
     is_connected: bool = Field(..., title='Is Connected')
@@ -1033,29 +933,6 @@ class Status2(Enum):
     cancelled = 'cancelled'
 
 
-class RunCreateResponse(BaseModel):
-    metadata: Dict[str, str] | None = Field(
-        None,
-        description='Caller-supplied labels set on this run. Omitted when there are none.',
-        title='Metadata',
-    )
-    id: UUID = Field(..., title='Id')
-    status: Status2 = Field(..., title='Status')
-    model: str = Field(..., title='Model')
-    session_id: UUID = Field(..., alias='sessionId', title='Sessionid')
-    workspace_id: UUID = Field(..., alias='workspaceId', title='Workspaceid')
-    events_url: str = Field(..., alias='eventsUrl', title='Eventsurl')
-    missing_file_ids: List[UUID] | None = Field(
-        None, alias='missingFileIds', title='Missingfileids'
-    )
-    skipped_vault_items: List[str] | None = Field(
-        None,
-        alias='skippedVaultItems',
-        description='Titles of opVaultId items that hold a credential but no 1Password website, so deriving their domains left them with nowhere to be typed. The run still starts without them; add a website to the item or pass opVaultAllowedDomains.',
-        title='Skippedvaultitems',
-    )
-
-
 class RunCreateValidationError(BaseModel):
     detail: str | List[Dict[str, Any]] = Field(..., title='Detail')
 
@@ -1724,6 +1601,204 @@ class NetworkPolicyNotFoundError(BaseModel):
     detail: str | None = Field('Network policy not found', title='Detail')
 
 
+class SwapRule(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    host: str = Field(
+        ...,
+        description='An exact host such as `auth.example.com`, or `*.example.com` for all subdomains. Lower case, in punycode form for an international name, and not a public suffix such as `co.uk`.',
+        title='Host',
+    )
+    path: str | None = Field(
+        None,
+        description='A path that starts with `/`. A trailing `/*` matches each path with that start. The relay swaps in the URL only for a rule with a path.',
+        max_length=1024,
+        title='Path',
+    )
+
+
+class SecureToken(BaseModel):
+    alias: str = Field(..., title='Alias')
+    token: str = Field(..., title='Token')
+
+
+class Category(Enum):
+    token = 'token'
+    username = 'username'
+    email = 'email'
+
+
+class SecureTokenField(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alias: str = Field(
+        ...,
+        description='Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.',
+        title='Alias',
+    )
+    category: Category = Field(
+        ...,
+        description='The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`.',
+        title='Category',
+    )
+    label: str = Field(
+        ...,
+        description='The text next to the input on the secure page.',
+        max_length=100,
+        min_length=1,
+        title='Label',
+    )
+    allowed_domains: List[str] | None = Field(
+        None,
+        alias='allowedDomains',
+        description='Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.',
+        max_length=20,
+        min_length=1,
+        title='Alloweddomains',
+    )
+    swap_rules: List[SwapRule] | None = Field(
+        None,
+        alias='swapRules',
+        description='Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps.',
+        max_length=20,
+        min_length=1,
+        title='Swaprules',
+    )
+    ttl: int | None = Field(
+        None,
+        description='Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.',
+        ge=60,
+        le=14400,
+        title='Ttl',
+    )
+
+
+class SecureTokenCreateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    fields: List[SecureTokenField] = Field(
+        ...,
+        description='The secrets that the person types. Each alias is different.',
+        max_length=20,
+        min_length=1,
+        title='Fields',
+    )
+    expires_in: int = Field(
+        ...,
+        alias='expiresIn',
+        description='Life of the link in seconds.',
+        ge=60,
+        le=86400,
+        title='Expiresin',
+    )
+    browser_id: UUID | None = Field(
+        None,
+        alias='browserId',
+        description='ID of a running standalone browser of the project. The submit then links the values to that browser. The API key also needs the scope to create browsers.',
+        title='Browserid',
+    )
+
+
+class SecureTokenCreateResponse(BaseModel):
+    id: UUID = Field(..., title='Id')
+    url: str = Field(
+        ...,
+        description='The link to the secure page. Give it to the person who has the values. Only this answer has it.',
+        title='Url',
+    )
+    expires_at: AwareDatetime = Field(..., alias='expiresAt', title='Expiresat')
+    status: Literal['pending'] = Field(..., title='Status')
+
+
+class Status6(Enum):
+    pending = 'pending'
+    submitted = 'submitted'
+    used = 'used'
+    expired = 'expired'
+    failed = 'failed'
+
+
+class SecureTokenView(BaseModel):
+    id: UUID = Field(..., title='Id')
+    status: Status6 = Field(
+        ...,
+        description='`pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. `failed`: Browser Use could not link the values to the browser of `browserId`.',
+        title='Status',
+    )
+    expires_at: AwareDatetime = Field(..., alias='expiresAt', title='Expiresat')
+    secrets: List[SecureToken] | None = Field(
+        None,
+        description='Deprecated: use `secureTokens`, which has the same content.',
+        title='Secrets',
+    )
+    secure_tokens: List[SecureToken] | None = Field(
+        None,
+        alias='secureTokens',
+        description='The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.',
+        title='Securetokens',
+    )
+
+
+class SecureTokenBinding(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alias: str = Field(
+        ...,
+        description='Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.',
+        title='Alias',
+    )
+    category: Category = Field(
+        ..., description='The form of the value and of its token.', title='Category'
+    )
+    source: InlineSecretSource
+    allowed_domains: List[str] | None = Field(
+        None,
+        alias='allowedDomains',
+        description='Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.',
+        max_length=20,
+        min_length=1,
+        title='Alloweddomains',
+    )
+    swap_rules: List[SwapRule] | None = Field(
+        None,
+        alias='swapRules',
+        description='Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps.',
+        max_length=20,
+        min_length=1,
+        title='Swaprules',
+    )
+    ttl: int | None = Field(
+        None,
+        description='Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.',
+        ge=60,
+        le=14400,
+        title='Ttl',
+    )
+
+
+class SecureLinkSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    type: Literal['secureLink'] = Field(..., title='Type')
+    id: UUID = Field(
+        ...,
+        description='The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`.',
+        title='Id',
+    )
+
+
+class SecureLinkBinding(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: SecureLinkSource
+
+
 class BrowserSessionItemView(BaseModel):
     model_config = ConfigDict(
         regex_engine="python-re",
@@ -1816,6 +1891,17 @@ class BrowserSessionItemView(BaseModel):
         description='Extensions installed in the browser, in the order of `extensionIds`.',
         title='Extensions',
     )
+    secrets: List[SecureToken] | None = Field(
+        None,
+        description='Deprecated: use `secureTokens`, which has the same content.',
+        title='Secrets',
+    )
+    secure_tokens: List[SecureToken] | None = Field(
+        None,
+        alias='secureTokens',
+        description='**Public beta.** Not available on the EU deployment. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.',
+        title='Securetokens',
+    )
 
 
 class BrowserSessionListResponse(BaseModel):
@@ -1835,6 +1921,117 @@ class BrowserSessionListResponse(BaseModel):
     )
     page_size: int = Field(
         ..., alias='pageSize', description='Number of items per page', title='Page Size'
+    )
+
+
+class BrowserSessionView(BaseModel):
+    model_config = ConfigDict(
+        regex_engine="python-re",
+    )
+    cdp_base_url: str | None = Field(
+        None,
+        alias='cdpBaseUrl',
+        description='CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket.',
+    )
+    solve_captchas: bool | None = Field(
+        None, alias='solveCaptchas', description='Effective CAPTCHA solving setting.'
+    )
+    profile_id: UUID | None = Field(None, alias='profileId')
+    id: UUID = Field(..., description='Unique identifier for the session', title='ID')
+    status: BrowserSessionStatus = Field(
+        ...,
+        description='Current status of the session (active/stopped)',
+        title='Status',
+    )
+    live_url: str | None = Field(
+        None,
+        alias='liveUrl',
+        description='URL where the browser can be viewed live in real-time',
+        title='Live URL',
+    )
+    cdp_url: str | None = Field(
+        None,
+        alias='cdpUrl',
+        description='Chrome DevTools Protocol URL for browser automation',
+        title='CDP URL',
+    )
+    timeout_at: AwareDatetime = Field(
+        ...,
+        alias='timeoutAt',
+        description='Timestamp when the session will timeout',
+        title='Timeout At',
+    )
+    started_at: AwareDatetime = Field(
+        ...,
+        alias='startedAt',
+        description='Timestamp when the session was created and started',
+        title='Started At',
+    )
+    finished_at: AwareDatetime | None = Field(
+        None,
+        alias='finishedAt',
+        description='Timestamp when the session was stopped (None if still active)',
+        title='Finished At',
+    )
+    proxy_used_mb: str | None = Field(
+        '0',
+        alias='proxyUsedMb',
+        description='Amount of proxy data used in MB',
+        pattern='^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$',
+        title='Proxy Used MB',
+    )
+    proxy_cost: str | None = Field(
+        '0',
+        alias='proxyCost',
+        description='Cost of proxy usage in USD',
+        pattern='^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$',
+        title='Proxy Cost',
+    )
+    browser_cost: str | None = Field(
+        '0',
+        alias='browserCost',
+        description='Cost of browser session hosting in USD',
+        pattern='^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$',
+        title='Browser Cost',
+    )
+    agent_session_id: UUID | None = Field(
+        None,
+        alias='agentSessionId',
+        description='ID of the agent session that created this browser (None for standalone BaaS sessions)',
+        title='Agent Session ID',
+    )
+    recording_url: str | None = Field(
+        None,
+        alias='recordingUrl',
+        description='Presigned URL to download the session recording, if recording was enabled. Only populated on GET /browsers/{session_id}: the upload starts when the browser stops, so it is never ready in the stop response.',
+        title='Recording URL',
+    )
+    recording_available: bool | None = Field(
+        True,
+        alias='recordingAvailable',
+        description='False when a recording can never appear for this session: recording was disabled, or the browser stopped long enough ago that the upload is not coming. Only ever false from proof, so a failed recording lookup leaves it true. Clients polling for `recordingUrl` must stop when this is false.',
+        title='Recording Available',
+    )
+    metadata: Dict[str, str] | None = Field(
+        {},
+        description='Caller-supplied labels set when the browser was created.',
+        title='Metadata',
+    )
+    extensions: List[BrowserExtensionView] | None = Field(
+        default_factory=list,
+        description='Extensions installed in the browser, in the order of `extensionIds`.',
+        title='Extensions',
+    )
+    secrets: List[SecureToken] | None = Field(
+        None,
+        description='Deprecated: use `secureTokens`, which has the same content.',
+        title='Secrets',
+    )
+    secure_tokens: List[SecureToken] | None = Field(
+        None,
+        alias='secureTokens',
+        description='**Public beta.** Not available on the EU deployment. The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.',
+        title='Securetokens',
     )
 
 
@@ -1916,6 +2113,20 @@ class CreateBrowserSessionRequest(BaseModel):
         max_length=3,
         title='Extension IDs',
     )
+    secret_bindings: List[SecureTokenBinding] | None = Field(
+        None,
+        alias='secretBindings',
+        description='**Public beta.** Not available on the EU deployment. Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        max_length=20,
+        title='Secretbindings',
+    )
+    secure_tokens: List[SecureTokenBinding | SecureLinkBinding] | None = Field(
+        None,
+        alias='secureTokens',
+        description='**Public beta.** Not available on the EU deployment. Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        max_length=20,
+        title='Securetokens',
+    )
 
 
 class ExtensionListResponse(BaseModel):
@@ -1973,7 +2184,7 @@ class QueueListResponse(BaseModel):
 class SecretBindings(RootModel[List[SecretBinding]]):
     root: List[SecretBinding] = Field(
         ...,
-        description='Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.',
+        description='Deprecated: for a secure token, use `secureTokens`. A normal secret of `secretBindings` enters the page as its real value, and a secure token does not. The field still works for the secrets that `secureTokens` cannot hold, such as a one-time code, a short password, or a 1Password field. See [Secrets](/cloud/guides/secrets).\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.',
         max_length=20,
         title='Secretbindings',
     )
@@ -2054,7 +2265,7 @@ class RunCreateRequest(BaseModel):
     secret_bindings: SecretBindings | None = Field(
         None,
         alias='secretBindings',
-        description='Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.',
+        description='Deprecated: for a secure token, use `secureTokens`. A normal secret of `secretBindings` enters the page as its real value, and a secure token does not. The field still works for the secrets that `secureTokens` cannot hold, such as a one-time code, a short password, or a 1Password field. See [Secrets](/cloud/guides/secrets).\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.',
         title='Secretbindings',
     )
     op_vault_id: OpVaultId | None = Field(
@@ -2078,6 +2289,42 @@ class RunCreateRequest(BaseModel):
         alias='maxCostUsd',
         description='This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget.',
         title='Maxcostusd',
+    )
+    secure_tokens: List[SecureTokenBinding | SecureLinkBinding] | None = Field(
+        None,
+        alias='secureTokens',
+        description='**Public beta.** Not available on the EU deployment. Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        max_length=20,
+        title='Securetokens',
+    )
+
+
+class RunCreateResponse(BaseModel):
+    metadata: Dict[str, str] | None = Field(
+        None,
+        description='Caller-supplied labels set on this run. Omitted when there are none.',
+        title='Metadata',
+    )
+    id: UUID = Field(..., title='Id')
+    status: Status2 = Field(..., title='Status')
+    model: str = Field(..., title='Model')
+    session_id: UUID = Field(..., alias='sessionId', title='Sessionid')
+    workspace_id: UUID = Field(..., alias='workspaceId', title='Workspaceid')
+    events_url: str = Field(..., alias='eventsUrl', title='Eventsurl')
+    missing_file_ids: List[UUID] | None = Field(
+        None, alias='missingFileIds', title='Missingfileids'
+    )
+    skipped_vault_items: List[str] | None = Field(
+        None,
+        alias='skippedVaultItems',
+        description='Titles of opVaultId items that hold a credential but no 1Password website, so deriving their domains left them with nowhere to be typed. The run still starts without them; add a website to the item or pass opVaultAllowedDomains.',
+        title='Skippedvaultitems',
+    )
+    secure_tokens: List[SecureToken] | None = Field(
+        None,
+        alias='secureTokens',
+        description='**Public beta.** Not available on the EU deployment. The secure token of each secret in the request. No route returns a value.',
+        title='Securetokens',
     )
 
 

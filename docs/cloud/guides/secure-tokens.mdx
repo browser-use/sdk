@@ -6,9 +6,9 @@ icon: "lock-keyhole"
 ---
 
 <Note>
-Secure Tokens are a public beta. Each project can use them, except a project
-with [Zero Data Retention](/cloud/zero-data-retention). On the
-[EU deployment](/cloud/eu-deployment#secure-tokens), use the EU hosts.
+Secure Tokens are a public beta. Each project can use
+them. A project with [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention) has limits.
+On the [EU deployment](/cloud/eu-deployment#secure-tokens), use the EU hosts.
 </Note>
 
 With Secure Tokens, a password or API key never enters the browser. You get a **token** in its place: a dummy value with the same shape. Your code or the agent types the token, and a **relay** on the network path swaps in the real value, only in requests to the hosts you allow.
@@ -30,7 +30,7 @@ With Secure Tokens, a password or API key never enters the browser. You get a **
 
 ## What it protects
 
-A normal [secret binding](/cloud/guides/secrets) keeps the value out of the task text, but the browser types the real value into the page, where anything with browser access can read it.
+A normal secret in [`secretBindings`](/cloud/guides/secrets#normal-secrets) keeps the value out of the task text, but the browser types the real value into the page, where anything with browser access can read it.
 
 | Who | Normal secret | Secure token |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ BROWSER=$(curl -s https://api.browser-use.com/api/v4/browsers \
   -H "Content-Type: application/json" \
   -d '{
     "timeout": 15,
-    "secretBindings": [
+    "secureTokens": [
       {
         "alias": "password",
         "category": "token",
@@ -59,7 +59,7 @@ BROWSER=$(curl -s https://api.browser-use.com/api/v4/browsers \
       }
     ]
   }')
-echo "$BROWSER" | jq '{id, cdpUrl, secrets}'
+echo "$BROWSER" | jq '{id, cdpUrl, secureTokens}'
 
 # A browser bills until it stops: stop it when you are done.
 curl -s -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$BROWSER" | jq -r .id)" \
@@ -68,9 +68,11 @@ curl -s -X PATCH "https://api.browser-use.com/api/v4/browsers/$(echo "$BROWSER" 
   -d '{"action": "stop"}'
 ```
 
-The answer holds the token, never the value: `"secrets": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
+The answer holds the token, never the value: `"secureTokens": [{"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}]`. Type the token like a normal password; the site receives the real one. Your code should not hold the value either? Use a [secure link](/cloud/guides/secure-tokens-quickstart#standalone-browser-with-a-secure-link).
 
 ## Three ways to give a secret
+
+A run and a browser take all secure tokens in one field, `secureTokens`. Its list can hold inline values and secure links together. A secure link with `browserId` needs no field: it gives its secrets to a running browser.
 
 | Flow | The value comes from | Use it when |
 | --- | --- | --- |
@@ -105,6 +107,17 @@ The Browser Use proxy carries sealed values it cannot open. No API route returns
 - **A token is not harmless inside its browser.** Anything that can make the browser send a request to a rule host can use the value there while the browser holds the secrets. In other browsers the token is only text.
 - **The relay protects the request, not the answer.** If a rule host echoes its request back, the answer holds the real value and the page, agent and CDP can read it. Set `swapRules` with the exact `path` of the login endpoint (other paths of that host then refuse the token) and use exact hosts, not wildcards. The relay swaps a token in a URL only for a rule with a `path`.
 - **A secure link** accepts values once from anyone who has it, and nobody can read values through it. Send it only to the login's owner. The page lists each host that gets a value.
+
+## Zero Data Retention
+
+For a browser, Browser Use stores no credential that it can read. A secure token keeps a sealed copy until the browser stops. A project with [Zero Data Retention](/cloud/zero-data-retention) can use:
+
+| Flow | With Zero Data Retention |
+| --- | --- |
+| Standalone browser with inline values | Yes |
+| Secure link with `browserId`, for a running browser | Yes |
+| Agent run with inline values | Only when the project kept **Secrets**. The run also keeps an encrypted copy until it ends, as for a normal secret. |
+| Secure link without `browserId` | No, the API answers `403` |
 
 ## Next steps
 

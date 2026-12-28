@@ -24,6 +24,10 @@ from browser_use_sdk.v4 import (
     RunJudgeSettings,
     RunModel,
     SecretBinding,
+    SecureLinkBinding,
+    SecureLinkSource,
+    SecureTokenBinding,
+    SecureTokenCategory,
 )
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
 from browser_use_sdk.v4.resources.extensions import AsyncExtensions, Extensions
@@ -591,6 +595,45 @@ def test_runs_create_serializes_onepassword_binding() -> None:
             }
         ],
     }
+
+
+@pytest.mark.parametrize("resource", ["runs", "browsers", "async runs", "async browsers"])
+def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> None:
+    token = [{"alias": "password", "token": "dummy"}]
+    answer = _active_browser() if resource.endswith("browsers") else {
+        "id": RUN_ID, "status": "queued", "model": "bu-fast", "sessionId": SESSION_ID,
+        "workspaceId": WORKSPACE_ID, "eventsUrl": f"https://api.browser-use.com/api/v4/runs/{RUN_ID}/events"}
+    http = (FakeAsyncHttp if resource.startswith("async") else FakeSyncHttp)([{**answer, "secureTokens": token}])
+    inline = {"alias": "password", "category": "token", "allowedDomains": ["example.com"],
+              "source": {"type": "inline", "value": "not-masked"}}
+    link = {"source": {"type": "secureLink", "id": SESSION_ID}}
+    items: list[Any] = [
+        SecureTokenBinding(
+            alias="password", category=SecureTokenCategory.token, allowedDomains=["example.com"],
+            source=InlineSecretSource(type="inline", value=SecretStr("not-masked"))),
+        SecureLinkBinding(source=SecureLinkSource(type="secureLink", id=UUID(SESSION_ID))),
+        link,
+        SESSION_ID,
+    ]
+
+    if resource == "runs":
+        created: Any = Runs(http).create("t", secure_tokens=items)  # type: ignore[arg-type]
+    elif resource == "browsers":
+        created = Browsers(http).create(secure_tokens=items)  # type: ignore[arg-type]
+    elif resource == "async runs":
+        created = asyncio.run(AsyncRuns(http).create("t", secure_tokens=items))  # type: ignore[arg-type]
+    else:
+        created = asyncio.run(AsyncBrowsers(http).create(secure_tokens=items))  # type: ignore[arg-type]
+
+    assert http.calls[0][2]["secureTokens"] == [inline, link, link, SESSION_ID]
+    assert [item.model_dump() for item in created.secure_tokens] == token
+
+
+def test_create_refuses_one_string_as_secure_tokens() -> None:
+    http = FakeSyncHttp([])
+    with pytest.raises(TypeError, match="takes a list"):
+        Runs(http).create("t", secure_tokens=SESSION_ID)  # type: ignore[arg-type]
+    assert not http.calls
 
 
 def test_runs_list_cursor_pagination() -> None:

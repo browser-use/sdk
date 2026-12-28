@@ -100,6 +100,11 @@ export type RunJudgeSettings = Omit<S["RunJudgeSettings"], "model" | "modelParam
 export type InlineSecretSource = S["InlineSecretSource"];
 export type OnePasswordSecretSource = S["OnePasswordSecretSource"];
 export type SecretBinding = S["SecretBinding"];
+export type SecureLinkBinding = S["SecureLinkBinding"];
+export type SecureLinkSource = S["SecureLinkSource"];
+export type SecureToken = S["SecureToken"];
+export type SecureTokenBinding = S["SecureTokenBinding"];
+export type SwapRule = S["SwapRule"];
 
 // Browser models
 export type BrowserProxyUpdateRequest = S["BrowserProxyUpdateRequest"];
