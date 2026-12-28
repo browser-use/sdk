@@ -298,7 +298,10 @@ def build_index() -> str:
         "Check `result.is_done() and result.is_successful() is not False` and verify `result.final_result()` "
         "on that same result. Each rerun starts another browser.",
         "",
-        f"[Full guides]({SITE}/llms-full.txt) · [Every feature](https://browser-use.com/features/all.md)",
+        f"[Full guides]({SITE}/llms-full.txt) · [Every feature](https://browser-use.com/features/all.md) · "
+        "[Pricing](https://browser-use.com/pricing.md) · "
+        "[Agent model benchmarks](https://browser-use.com/benchmarks/agents.md) · "
+        "[Shopping benchmark](https://browser-use.com/benchmarks/consumer.md)",
         "",
         config["description"],
         "",
