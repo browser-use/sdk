@@ -18,6 +18,7 @@ from ...generated.v4.models import (
     RunEventsResponse,
     RunJudgeSettings,
     RunListResponse,
+    RunSecureTokensResponse,
     RunStatusResponse,
     RunSummary,
     SecretBinding,
@@ -306,6 +307,21 @@ class Runs:
             self._http.request_idempotent("POST", f"/runs/{run_id}/cancel")
         )
 
+    def add_secure_tokens(
+        self,
+        run_id: str | UUID,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+        **extra: Any,
+    ) -> RunSecureTokensResponse:
+        """Add secure tokens to a run while it runs. Returns all secure tokens of the run."""
+        return RunSecureTokensResponse.model_validate(
+            self._http.request(
+                "POST",
+                f"/runs/{run_id}/secure-tokens",
+                json={"secureTokens": _secure_tokens_body(secure_tokens), **extra},
+            )
+        )
+
     def attachments(self, run_id: str | UUID) -> RunAttachmentsResponse:
         """List files the agent attached to the run."""
         return RunAttachmentsResponse.model_validate(
@@ -511,6 +527,21 @@ class AsyncRuns:
         """Cancel a run. Returns the updated run summary."""
         return RunSummary.model_validate(
             await self._http.request_idempotent("POST", f"/runs/{run_id}/cancel")
+        )
+
+    async def add_secure_tokens(
+        self,
+        run_id: str | UUID,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+        **extra: Any,
+    ) -> RunSecureTokensResponse:
+        """Add secure tokens to a run while it runs. Returns all secure tokens of the run."""
+        return RunSecureTokensResponse.model_validate(
+            await self._http.request(
+                "POST",
+                f"/runs/{run_id}/secure-tokens",
+                json={"secureTokens": _secure_tokens_body(secure_tokens), **extra},
+            )
         )
 
     async def attachments(self, run_id: str | UUID) -> RunAttachmentsResponse:

@@ -629,6 +629,26 @@ def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> Non
     assert [item.model_dump() for item in created.secure_tokens] == token
 
 
+@pytest.mark.parametrize("is_async", [False, True])
+def test_add_secure_tokens_sends_the_real_value_to_the_run(is_async: bool) -> None:
+    answer = {"secureTokens": [{"alias": "password", "token": "dummy"}]}
+    http = (FakeAsyncHttp if is_async else FakeSyncHttp)([answer])
+    item = SecureTokenBinding(
+        alias="password", category=SecureTokenCategory.token, allowedDomains=["example.com"],
+        source=InlineSecretSource(type="inline", value=SecretStr("not-masked")))
+
+    if is_async:
+        added = asyncio.run(AsyncRuns(http).add_secure_tokens(RUN_ID, [item]))  # type: ignore[arg-type]
+    else:
+        added = Runs(http).add_secure_tokens(RUN_ID, [item])  # type: ignore[arg-type]
+
+    assert http.calls[0][:2] == ("POST", f"/runs/{RUN_ID}/secure-tokens")
+    assert http.calls[0][2] == {"secureTokens": [{
+        "alias": "password", "category": "token", "allowedDomains": ["example.com"],
+        "source": {"type": "inline", "value": "not-masked"}}]}
+    assert added.model_dump(by_alias=True) == answer
+
+
 def test_create_refuses_one_string_as_secure_tokens() -> None:
     http = FakeSyncHttp([])
     with pytest.raises(TypeError, match="takes a list"):

@@ -46,6 +46,7 @@ export type { ExtensionListParams } from "./v4/resources/extensions.js";
 export { Runs } from "./v4/resources/runs.js";
 export type {
   RunCreateBody,
+  RunSecureTokensBody,
   RunModel,
   RunListParams,
   RunEventsParams,
@@ -86,6 +87,8 @@ export type RunCreateRequest = Omit<S["RunCreateRequest"], "model" | "judge" | "
 };
 export type RunCreateResponse = S["RunCreateResponse"];
 export type RunSummary = S["RunSummary"];
+export type RunSecureTokensRequest = S["RunSecureTokensRequest"];
+export type RunSecureTokensResponse = S["RunSecureTokensResponse"];
 export type RunStatusResponse = S["RunStatusResponse"];
 export type RunListResponse = S["RunListResponse"];
 export type RunEvent = S["RunEvent"];

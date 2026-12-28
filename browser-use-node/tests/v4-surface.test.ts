@@ -123,6 +123,14 @@ it.each([
     body: undefined,
   },
   {
+    name: "runs.addSecureTokens posts the secrets to the run",
+    call: (http: HttpClient) =>
+      new Runs(http).addSecureTokens(SESSION_ID, { secureTokens: [{ source: { type: "secureLink", id: SESSION_ID } }] }),
+    method: "POST",
+    url: `/runs/${SESSION_ID}/secure-tokens`,
+    body: `{"secureTokens":[{"source":{"type":"secureLink","id":"${SESSION_ID}"}}]}`,
+  },
+  {
     name: "browsers.liveLink posts the life and the mode",
     call: (http: HttpClient) => new Browsers(http).liveLink(SESSION_ID, { ttlSeconds: 120, mode: "view" }),
     method: "POST",

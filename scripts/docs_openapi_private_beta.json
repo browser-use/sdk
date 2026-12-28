@@ -206,6 +206,208 @@
           }
         }
       }
+    },
+    "/runs/{run_id}/secure-tokens": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Add Secure Tokens",
+        "operationId": "add_run_secure_tokens_runs__run_id__secure_tokens_post",
+        "x-mint": {
+          "metadata": {
+            "tag": "Public beta"
+          }
+        },
+        "description": "**Public beta.** Not available on the EU deployment yet. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**.\n\nAdd secure tokens to a run while it runs. The answer has all secure tokens of the run, old and new. The agent gets a message with the new aliases and tokens after its current step.\n\nThe first secret of a running browser ends its open connections one time. Send one call at a time for each run.\n\nSee [Add secrets to a run while it runs](/cloud/guides/secure-tokens-reference#add-secrets-to-a-run-while-it-runs).",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunSecureTokensRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSecureTokensResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key lacks the required scope, or the project has Zero Data Retention and cannot use this secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run not found, or the API key is missing, wrong, or of the other deployment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    }
+                  }
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run ended, another call adds secrets to this run, or the browser of the run changed during the call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than 128 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats a secret value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "title": "Detail",
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The browser did not take the secrets. Send the call again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Browser Use cannot add or encrypt secrets now. Send the call again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -652,6 +854,50 @@
             },
             "title": "Securetokens",
             "description": "**Public beta.** The secure token of each secret in the request. No route returns a value."
+          }
+        }
+      },
+      "RunSecureTokensRequest": {
+        "type": "object",
+        "title": "RunSecureTokensRequest",
+        "required": [
+          "secureTokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "secureTokens": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SecureTokenBinding"
+                },
+                {
+                  "$ref": "#/components/schemas/SecureLinkBinding"
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "title": "Securetokens",
+            "description": "The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new."
+          }
+        }
+      },
+      "RunSecureTokensResponse": {
+        "type": "object",
+        "title": "RunSecureTokensResponse",
+        "required": [
+          "secureTokens"
+        ],
+        "properties": {
+          "secureTokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecureToken"
+            },
+            "title": "Securetokens",
+            "description": "The secure token of each secret of the run, old and new."
           }
         }
       }
