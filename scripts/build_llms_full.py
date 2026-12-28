@@ -258,7 +258,7 @@ def operations(spec: dict, directory: str):
 
 def published_routes() -> set[str]:
     """Every published route. The index names each guide and v4 call, but only the entry pages of legacy APIs."""
-    routes = set(re.findall(r"^- .*?\]\((/[^)]+)\)", build_index(), re.M))
+    routes = set(re.findall(rf"^- .*?\]\({re.escape(SITE)}(/[^)]+)\)", build_index(), re.M))
     for group in schema_groups(json.loads((DOCS / "docs.json").read_text())["navigation"]):
         routes.update("/" + path for _, path in operations(load_spec(group), group["directory"]))
         routes.update("/" + p for p in (group["source"], "openapi/" + Path(group["source"]).name) if (DOCS / p).is_file())
@@ -271,21 +271,36 @@ def build_index() -> str:
     lines = [
         "# Browser Use",
         "",
-        f"> Resolve paths against {SITE}. Read only the relevant Markdown. "
-        f"[Full guides](/llms-full.txt). [Every feature](https://browser-use.com/features/all.md). Use v4 for new Cloud code.",
+        "> Browser Use Cloud is stealth browser infrastructure for AI agents. It ranked #1 of 5 "
+        "on [BrowserArena’s independent stealth test](https://www.browserarena.ai/stealth) "
+        "with 91% on Dec 7, 2026. Connect your existing code to a managed Chrome browser "
+        "or give a hosted agent a task in plain English.",
+        "",
+        "On [Stealth Bench V2](https://browser-use.com/benchmarks/browsers.md), Browser Use led "
+        "seven providers with 90.5% successful visits versus 82% for the runner-up on Sep 25, 2026. "
+        "We tested each of 100 sites twice. We chose sites where Browser Use had previously succeeded "
+        "and stock Chrome with a US proxy had failed. The 97.6% score on Dec 8, 2026 was a separate "
+        "Browser Use run. Results vary by site.",
         "",
         "## Start here",
         "",
-        config["description"],
+        "Use v4 for new Cloud code. Open the guide for your task.",
         "",
-        f"[Python library](/open-source/quickstart.md): `browser-use=={BROWSER_USE}` alone. "
+        f"- [Run your own code]({SITE}/cloud/browser/quickstart.md). Create a browser with `POST /browsers`, "
+        "connect Playwright or Puppeteer to `cdpUrl` over CDP, then stop the browser in `finally`. "
+        "The open-source library is optional.",
+        f"- [Give an agent a goal]({SITE}/cloud/agent/quickstart.md). Send the task to `POST /runs`, "
+        "wait for completion and check the result. Use `browser-use-sdk` for Python or TypeScript. "
+        "The npm package `browser-use` is not ours.",
+        f"- [Run the open-source Python agent]({SITE}/open-source/quickstart.md). Install `browser-use=={BROWSER_USE}` alone. "
         "`from browser_use import Agent, Browser`. `result = Agent(task, browser=Browser(live_view=False)).run_sync()` "
         "starts hosted Chrome (US), hides the control URL and stops it on exit. "
         "Check `result.is_done() and result.is_successful() is not False` and verify `result.final_result()` "
-        "on that same result. Each rerun starts another browser. "
-        "[Manual CDP](/cloud/browser/quickstart.md): POST /browsers, connect to cdpUrl, stop in finally. "
-        "[Hosted Agent API](/cloud/agent/quickstart.md): POST /runs. "
-        "TypeScript: `browser-use-sdk`. The npm package `browser-use` is not ours.",
+        "on that same result. Each rerun starts another browser.",
+        "",
+        f"[Full guides]({SITE}/llms-full.txt) · [Every feature](https://browser-use.com/features/all.md)",
+        "",
+        config["description"],
         "",
         "US https://api.browser-use.com/api/v4 or EU https://api.eu.browser-use.com/api/v4. "
         "Same project and billing, separate keys and workload data. "
@@ -311,7 +326,7 @@ def build_index() -> str:
         if path in seen:
             raise ValueError(f"Duplicate index route {path}")
         seen.add(path)
-        lines.append(f"- [{label}](/{path})" + (f": {answer}" if answer else ""))
+        lines.append(f"- [{label}]({SITE}/{path})" + (f": {answer}" if answer else ""))
 
     specs = {Path(group["source"]).stem: group for group in schema_groups(nav)}
     legacy = {"cloud/api-reference": "v3", "cloud/api-v2-overview": "v2"}
@@ -331,7 +346,7 @@ def build_index() -> str:
             section = group
         answer = ANSWERS.get(page, "")
         if page in legacy:
-            answer = f"existing code only, [every call](/{specs[legacy[page]]['source']})"
+            answer = f"existing code only, [every call]({SITE}/{specs[legacy[page]]['source']})"
         link(TOPICS.get(page) or meta.get("sidebarTitle") or meta["title"], page + ".md", answer)
         used.add(page)
     if missing := ANSWERS.keys() - used:
@@ -341,6 +356,10 @@ def build_index() -> str:
     link("OpenAPI", specs["v4"]["source"])
     for summary, path in operations(load_spec(specs["v4"]), specs["v4"]["directory"]):
         link(summary, path)
+    # This index is also served from the marketing domain.
+    for line in lines:
+        if re.search(r"\]\((?!https://)", line):
+            raise ValueError(f"Index links must be absolute HTTPS URLs: {line}")
     return "\n".join(lines) + "\n"
 
 
