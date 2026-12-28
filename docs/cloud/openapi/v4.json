@@ -1,9 +1,14 @@
 {
     "openapi": "3.1.0",
     "info": {
-        "title": "Browser Use Public API v4",
-        "summary": "Browser Use agent runs API (v4)",
+        "title": "Browser Use Cloud API",
+        "summary": "Stealth browser infrastructure for AI agents",
+        "description": "Cloud browsers you connect to over CDP, and agent runs that finish web tasks. Docs: https://docs.browser-use.com. Pricing: https://browser-use.com/pricing.",
         "version": "4.0.0"
+    },
+    "externalDocs": {
+        "description": "Browser Use Cloud API v4 docs",
+        "url": "https://docs.browser-use.com/cloud/api-v4-overview"
     },
     "servers": [
         {
@@ -18,6 +23,7 @@
                     "Runs"
                 ],
                 "summary": "Create Run",
+                "description": "Create a run: one turn in a session. Poll `GET /runs/{run_id}/status` until terminal, then fetch the full result with `GET /runs/{run_id}`.",
                 "operationId": "create_run_runs_post",
                 "security": [
                     {
@@ -62,10 +68,10 @@
                         "description": "Forbidden: the API key lacks the required scope, or the project blocks this request (for example Zero Data Retention or an unavailable model)."
                     },
                     "404": {
-                        "description": "Run, session, workspace, or profile not found, or a 1Password secret binding omits integrationId and the project has no active 1Password integration."
+                        "description": "Run, session, workspace, or profile not found, or the 1Password integration is not found or not active."
                     },
                     "409": {
-                        "description": "The session already has an active run, or a 1Password secret binding omits integrationId and the project has more than one active 1Password integration."
+                        "description": "The session already has an active run, or the project has more than one active 1Password integration and the request uses opVaultId or a 1Password secret binding without integrationId. With more than one integration, use secretBindings with integrationId instead of opVaultId."
                     },
                     "429": {
                         "description": "The project is at its concurrent-session limit."
@@ -87,6 +93,7 @@
                     "Runs"
                 ],
                 "summary": "List Runs",
+                "description": "List runs, paginated with `limit` (default 50) and `cursor`. Pass `sessionId` to list one session's runs.",
                 "operationId": "list_runs_runs_get",
                 "security": [
                     {
@@ -138,6 +145,27 @@
                             ],
                             "title": "Sessionid"
                         }
+                    },
+                    {
+                        "name": "metadata",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND).",
+                            "title": "Metadata"
+                        },
+                        "description": "Only runs tagged with every one of these terms. `key` matches any value; `key=value` matches exactly. Repeat the param to require more than one (AND)."
                     }
                 ],
                 "responses": {
@@ -231,6 +259,7 @@
                     "Runs"
                 ],
                 "summary": "Get Run",
+                "description": "The full result of a run. Poll `GET /runs/{run_id}/status` until terminal, then fetch this once.",
                 "operationId": "get_run_runs__run_id__get",
                 "security": [
                     {
@@ -563,7 +592,7 @@
                     "Sessions"
                 ],
                 "summary": "Purge Session",
-                "description": "Purge V4 session data; return 202 while active work or uploads defer deletion.\n\nRedacts DB records and deletes S3 objects (bcode state, workspace files,\nrecordings, downloads, staging uploads) for every run in the session. Same\ncleanup the ZDR cron performs, but on-demand; outstanding upload grants defer physical deletion. V4\nanalog of the V2 POST /sessions/{id}/purge. Surfaces shared with a still-live\nsibling run are deferred by the same guards the cron uses.",
+                "description": "Only for Zero Data Retention projects; others get 403. Purge V4 session data; return 202 while active work or uploads defer deletion.\n\nRedacts DB records and deletes S3 objects (bcode state, workspace files,\nrecordings, downloads, staging uploads) for every run in the session. Same\ncleanup the ZDR cron performs, but on-demand; outstanding upload grants defer physical deletion. V4\nanalog of the V2 POST /sessions/{id}/purge. Surfaces shared with a still-live\nsibling run are deferred by the same guards the cron uses.",
                 "operationId": "purge_session_sessions__session_id__purge_post",
                 "security": [
                     {
@@ -1022,34 +1051,6 @@
                         "APIKeyHeader": []
                     }
                 ],
-                "parameters": [
-                    {
-                        "name": "session_id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "title": "Session Id"
-                        }
-                    },
-                    {
-                        "name": "X-V4-Queue-Deduplicate",
-                        "in": "header",
-                        "required": false,
-                        "schema": {
-                            "anyOf": [
-                                {
-                                    "type": "string"
-                                },
-                                {
-                                    "type": "null"
-                                }
-                            ],
-                            "title": "X-V4-Queue-Deduplicate"
-                        }
-                    }
-                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1100,7 +1101,35 @@
                             }
                         }
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Session Id"
+                        }
+                    },
+                    {
+                        "name": "X-V4-Queue-Deduplicate",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "X-V4-Queue-Deduplicate"
+                        }
+                    }
+                ]
             },
             "get": {
                 "tags": [
@@ -1351,6 +1380,24 @@
                 "summary": "Create Session Share",
                 "description": "Enable sharing: reactivates the session's existing share (stable token,\nso a link that was toggled off keeps working when re-enabled) or creates\none on first use.",
                 "operationId": "create_session_share_sessions__session_id__share_post",
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ttlSeconds": {
+                                        "type": "integer",
+                                        "minimum": 60,
+                                        "maximum": 2592000,
+                                        "description": "Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 "security": [
                     {
                         "APIKeyHeader": []
@@ -1462,6 +1509,80 @@
             }
         },
         "/workspaces": {
+            "get": {
+                "tags": [
+                    "Workspaces"
+                ],
+                "summary": "List Workspaces",
+                "description": "List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.",
+                "operationId": "list_workspaces_workspaces_get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "pageSize",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 10
+                        }
+                    },
+                    {
+                        "name": "pageNumber",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "items",
+                                        "totalItems",
+                                        "pageNumber",
+                                        "pageSize"
+                                    ],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/WorkspaceInfo"
+                                            }
+                                        },
+                                        "totalItems": {
+                                            "type": "integer"
+                                        },
+                                        "pageNumber": {
+                                            "type": "integer"
+                                        },
+                                        "pageSize": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Request validation failed"
+                    }
+                }
+            },
             "post": {
                 "tags": [
                     "Workspaces"
@@ -1585,6 +1706,7 @@
                     "Workspaces"
                 ],
                 "summary": "Get Workspace",
+                "description": "Get a workspace: its `id`, `name`, `archived` flag and timestamps.",
                 "operationId": "get_workspace_workspaces__workspace_id__get",
                 "security": [
                     {
@@ -2316,7 +2438,7 @@
                         }
                     },
                     "403": {
-                        "description": "Extensions are not available for Zero Data Retention projects unless they keep profiles"
+                        "description": "Extensions are not available for Zero Data Retention projects unless they keep extensions"
                     },
                     "413": {
                         "description": "The upload is larger than 100 MiB"
@@ -2513,7 +2635,7 @@
                     "Browsers"
                 ],
                 "summary": "List Browser Sessions",
-                "description": "Get paginated list of browser sessions with optional status filtering.\n\nList responses intentionally omit per-session presigned recording URLs\n(`recording_url` is always `null` here). Each recording URL requires a\nsynchronous boto3 SigV4 signing call (plus an S3 HEAD) that holds the GIL\nand blocks the event loop. With page_size up to the max this CPU-pegs the\nworker and starves the DB pool, cascading into pool exhaustion across the\nfleet. Clients should fetch the recording URL on demand via\n`GET /browsers/{session_id}`, which signs exactly one URL for a single\nsession. Mirrors the v3 sessions list fix (ENG-4904, PR #4621).",
+                "description": "List browser sessions, 10 per page by default (`pageSize` up to 100). Pass `filterBy=active` for running browsers or `filterBy=stopped` for stopped ones. Filter by `metadata` labels or `agentSessionId`.\n\n`recordingUrl` is always `null` here. Get it from `GET /browsers/{session_id}`.",
                 "operationId": "list_browser_sessions_browsers_get",
                 "security": [
                     {
@@ -2627,8 +2749,21 @@
                     "Browsers"
                 ],
                 "summary": "Create Browser Session",
-                "description": "Create a new browser session.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nThe full rate is charged upfront when the session starts.\nWhen you stop the session, any unused time is automatically refunded proportionally.\n\nBilling is rounded up to the minute (minimum 1 minute).\nFor example, if you stop a session after 30 minutes, you'll be refunded half the charged amount.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
+                "description": "Create a cloud browser and get its `cdpUrl`. It runs until you stop it with `PATCH /browsers/{session_id}` and `{\"action\": \"stop\"}`, or until its `timeout` ends: default 60 minutes, up to 240. Running browsers can end earlier when the project runs out of credits. Closing the CDP connection does not stop it.\n\n**Pricing:** Browser sessions are charged per browser-hour at your account rate, shown on your billing page.\n\nYou pay for the time the browser ran, rounded up to the minute (minimum 1 minute). For example, 30 minutes cost half the hourly rate.\n\nThe charge comes after the browser stops. Some browsers are charged for the whole `timeout` at the start instead, and the unused time is refunded at the stop.\n\n**Session Limits:**\n- All users: Up to 4 hours per session",
                 "operationId": "create_browser_session_browsers_post",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                        },
+                        "description": "A repeat with the same key and the same body answers with the first browser. For an API key, only in the US region and for 24 hours: a repeat with the same API key answers so, and another API key of the project gets 422 for that Idempotency-Key."
+                    }
+                ],
                 "security": [
                     {
                         "APIKeyHeader": []
@@ -2685,8 +2820,14 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "create_in_progress: the first create with this Idempotency-Key still runs. credential_not_supported: this operation does not accept a restricted credential yet."
+                    },
+                    "503": {
+                        "description": "credential_policy_changed: the policy of the credential changed during this request. Repeat the request."
+                    },
                     "422": {
-                        "description": "Request validation failed",
+                        "description": "Request validation failed, or the Idempotency-Key belongs to a create with another body",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2771,7 +2912,7 @@
                     "Browsers"
                 ],
                 "summary": "Update Browser Session",
-                "description": "Stop a browser session.\n\n**Refund:** When you stop a session, unused time is automatically refunded.\nIf the session ran for less than 1 hour, you'll receive a proportional refund.\nBilling is ceil to the nearest minute (minimum 1 minute).",
+                "description": "Stop a browser session with `{\"action\": \"stop\"}`. Closing the CDP connection does not stop the browser; this call does. Stopping cannot be undone.\n\n**Billing:** You pay for the time the browser ran, rounded up to the minute (minimum 1 minute). Unused time that was charged at the start is refunded.",
                 "operationId": "update_browser_session_browsers__session_id__patch",
                 "security": [
                     {
@@ -2840,6 +2981,7 @@
                     "Browsers"
                 ],
                 "summary": "Get Browser Proxy",
+                "description": "Return the current proxy of a running standalone browser: `mode`, `country` and `exitIp`.",
                 "operationId": "get_browser_session_proxy_browsers__session_id__proxy_get",
                 "security": [
                     {
@@ -2887,6 +3029,7 @@
                     "Browsers"
                 ],
                 "summary": "Update Browser Proxy",
+                "description": "Change the proxy of a running standalone browser. The browser does not restart, so tabs, cookies and local storage stay.",
                 "operationId": "update_browser_session_proxy_browsers__session_id__proxy_patch",
                 "security": [
                     {
@@ -2936,6 +3079,61 @@
                                 "$ref": "#/components/schemas/BrowserProxyUpdateRequest"
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/browsers/{session_id}/purge": {
+            "post": {
+                "tags": [
+                    "Browsers"
+                ],
+                "summary": "Purge Browser Session",
+                "description": "Erase a stopped standalone browser's details and downloads, and its recording unless retained by the project. Available only for Zero Data Retention projects.",
+                "operationId": "purge_browser_session",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Browser purged or already purged"
+                    },
+                    "202": {
+                        "description": "Browser is still running, or its profile is still in use; retry later",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "const": 60
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "insufficient_scope: the credential has no permission for this operation. Otherwise: Browser purge is only available for Zero Data Retention projects."
+                    },
+                    "404": {
+                        "description": "Session not found"
+                    },
+                    "409": {
+                        "description": "This browser belongs to a session; purge the session instead."
+                    },
+                    "422": {
+                        "description": "Request validation failed"
                     }
                 }
             }
@@ -3608,6 +3806,415 @@
                     }
                 }
             }
+        },
+        "/secure-tokens": {
+            "post": {
+                "tags": [
+                    "Secure Tokens"
+                ],
+                "summary": "Create Secure Link",
+                "operationId": "create_secure_token_secure_tokens_post",
+                "x-mint": {
+                    "metadata": {
+                        "tag": "Public beta"
+                    }
+                },
+                "description": "**Public beta.** A Zero Data Retention project needs `browserId`, else it gets `403`.\n\nCreate a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.\n\nWithout `browserId`, give the ID in `secureTokens` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SecureTokenCreateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SecureTokenCreateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The API key lacks the required scope, or the request has no `browserId` and the project has Zero Data Retention.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The API key is missing or wrong, or it belongs to the other deployment."
+                    },
+                    "409": {
+                        "description": "The browser of `browserId` already has secrets or an open secure link.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The request body is larger than 128 KiB.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats the input.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "title": "Detail",
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ValidationError"
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/secure-tokens/{secure_token_id}": {
+            "get": {
+                "tags": [
+                    "Secure Tokens"
+                ],
+                "summary": "Get Secure Tokens",
+                "operationId": "get_secure_token_secure_tokens__secure_token_id__get",
+                "x-mint": {
+                    "metadata": {
+                        "tag": "Public beta"
+                    }
+                },
+                "description": "**Public beta.**\n\nRead the status of a secure link. After the person submits the values, the answer has a secure token for each secret. Read a secure link with the API key that created it.\n\nSee [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "secure_token_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Secure Token Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SecureTokenView"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The API key lacks the required scope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Secure link not found, or the API key is missing, wrong, or of the other deployment."
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/runs/{run_id}/secure-tokens": {
+            "post": {
+                "tags": [
+                    "Runs"
+                ],
+                "summary": "Add Secure Tokens",
+                "operationId": "add_run_secure_tokens_runs__run_id__secure_tokens_post",
+                "x-mint": {
+                    "metadata": {
+                        "tag": "Public beta"
+                    }
+                },
+                "description": "**Public beta.** A Zero Data Retention project can use only inline values, and only when it kept **Secrets**.\n\nAdd secure tokens to a run while it runs. The answer has all secure tokens of the run, old and new. The agent gets a message with the new aliases and tokens after its current step.\n\nThe first secret of a running browser ends its open connections one time. Send one call at a time for each run.\n\nSee [Add secrets to a run while it runs](/cloud/guides/secure-tokens-reference#add-secrets-to-a-run-while-it-runs).",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Run Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RunSecureTokensRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RunSecureTokensResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The API key lacks the required scope, or the project has Zero Data Retention and cannot use this secret.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Run not found, or the API key is missing, wrong, or of the other deployment.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            },
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The run ended, another call adds secrets to this run, or the browser of the run changed during the call.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The request body is larger than 128 KiB.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats a secret value.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "title": "Detail",
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ValidationError"
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The browser did not take the secrets. Send the call again.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Browser Use cannot add or encrypt secrets now. Send the call again.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "detail"
+                                    ],
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "title": "Detail"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -3807,6 +4414,32 @@
             },
             "BrowserSessionItemView": {
                 "properties": {
+                    "cdpBaseUrl": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket."
+                    },
+                    "solveCaptchas": {
+                        "type": "boolean",
+                        "description": "Effective CAPTCHA solving setting."
+                    },
+                    "profileId": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
                     "id": {
                         "type": "string",
                         "format": "uuid",
@@ -3930,6 +4563,23 @@
                         "title": "Extensions",
                         "description": "Extensions installed in the browser, in the order of `extensionIds`.",
                         "default": []
+                    },
+                    "secrets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Secrets",
+                        "description": "Deprecated: use `secureTokens`, which has the same content.",
+                        "deprecated": true
+                    },
+                    "secureTokens": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Securetokens",
+                        "description": "**Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value."
                     }
                 },
                 "type": "object",
@@ -3997,6 +4647,32 @@
             },
             "BrowserSessionView": {
                 "properties": {
+                    "cdpBaseUrl": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket."
+                    },
+                    "solveCaptchas": {
+                        "type": "boolean",
+                        "description": "Effective CAPTCHA solving setting."
+                    },
+                    "profileId": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
                     "id": {
                         "type": "string",
                         "format": "uuid",
@@ -4126,6 +4802,23 @@
                         "title": "Extensions",
                         "description": "Extensions installed in the browser, in the order of `extensionIds`.",
                         "default": []
+                    },
+                    "secrets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Secrets",
+                        "description": "Deprecated: use `secureTokens`, which has the same content.",
+                        "deprecated": true
+                    },
+                    "secureTokens": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Securetokens",
+                        "description": "**Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value."
                     }
                 },
                 "type": "object",
@@ -4295,6 +4988,35 @@
                         "title": "Extension IDs",
                         "description": "Up to 3 ready extensions from POST /api/v4/extensions to install before the browser starts.",
                         "default": []
+                    },
+                    "secretBindings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureTokenBinding"
+                        },
+                        "maxItems": 20,
+                        "title": "Secretbindings",
+                        "description": "**Public beta.** Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).",
+                        "deprecated": true
+                    },
+                    "secureTokens": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/SecureTokenBinding"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/SecureLinkBinding"
+                                }
+                            ]
+                        },
+                        "maxItems": 20,
+                        "title": "Securetokens",
+                        "description": "**Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens)."
                     }
                 },
                 "type": "object",
@@ -4379,7 +5101,7 @@
                             }
                         ],
                         "title": "CA Bundle",
-                        "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks."
+                        "description": "PEM certificates that the browser and the proxy connection trust in addition to the public roots, such as the CA of a TLS-intercepting proxy. Other sites keep full certificate checks. A proxy that decrypts TLS with one of these certificates reads each value that passes it, also the real value of a secret and a value that a person typed into a secure link."
                     },
                     "caBundleUrl": {
                         "anyOf": [
@@ -5425,6 +6147,11 @@
             },
             "RunBrowserSettings": {
                 "properties": {
+                    "solveCaptchas": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422."
+                    },
                     "profileId": {
                         "anyOf": [
                             {
@@ -5544,6 +6271,21 @@
             },
             "RunCreateRequest": {
                 "properties": {
+                    "metadata": {
+                        "anyOf": [
+                            {
+                                "additionalProperties": {
+                                    "type": "string"
+                                },
+                                "type": "object"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Metadata",
+                        "description": "Labels for this run. Up to 10 key-value pairs. Filterable on the runs list and in the dashboard history."
+                    },
                     "task": {
                         "type": "string",
                         "minLength": 1,
@@ -5574,7 +6316,6 @@
                             "grok-4.6",
                             "glm-5.3-flash",
                             "kimi-k3",
-                            "minimax-m3",
                             "claude-opus-4.7",
                             "claude-opus-4.8",
                             "claude-opus-5",
@@ -5605,7 +6346,7 @@
                             "bu-4.0-pro"
                         ],
                         "title": "Model",
-                        "description": "When omitted, US projects created on or after 16 November 2026 use BU 4.0 (High reasoning when modelParams is also omitted). Web app users without a saved model choice start on BU 4.0. Older US projects retain their previous default; EU and Bedrock-only defaults are unchanged. See https://docs.browser-use.com/cloud/agent/models for defaults and availability. bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams."
+                        "description": "Omit model on a new session to get the default: bu-4.0 for US projects created on or after 16 November 2026 (UTC), gpt-6-luna for older US projects and for EU projects, gpt-5.6-luna for HIPAA-restricted US projects. Any other newer US project that cannot use bu-4.0 gets gpt-6-luna. Plan and project settings can limit other models: https://docs.browser-use.com/cloud/agent/models. bu-ultrafast and bu-fast are ultrafast presets; they take no modelParams. bu-4.0 and bu-4.0-pro run in the US region only. gpt-6.2-astra and gpt-6.2-sol run in the US region only."
                     },
                     "modelParams": {
                         "anyOf": [
@@ -5618,7 +6359,7 @@
                             }
                         ],
                         "title": "Modelparams",
-                        "description": "Optional provider-native request parameters for the selected model, written with the provider's own field names and values and forwarded unchanged (e.g. {\"reasoning\": {\"effort\": \"high\"}} for OpenAI, {\"thinking\": {\"type\": \"adaptive\"}} for Anthropic, {\"thinkingConfig\": {\"thinkingLevel\": \"high\"}} for Google). Supported paths and values are per-model; an unsupported path, value, or a model that accepts no parameters at all is rejected with 422. Omitting this field applies the model's default parameters (gpt-6-luna defaults to {\"reasoning\": {\"effort\": \"high\"}}); passing {} opts out of that default and leaves the provider's own defaults in place. On OpenAI models, {\"service_tier\": \"priority\"} (alias \"fast\") requests Fast processing at a higher token price; sent alone it keeps the model's default parameters. Beta: {\"context\": {\"keepScreenshots\": \"2\", \"trimAtTokens\": \"80000\", \"compactAtTokens\": \"125000\"}} controls what the agent keeps in context for the run: trimAtTokens clears old screenshots and tool output in one batch at that mark (keepScreenshots, which needs it, sets how many recent screenshots stay), and compactAtTokens compacts earlier. Values are strings from short per-model lists; like service_tier it keeps the model's default parameters."
+                        "description": "Optional provider-native request parameters for the selected model, written with the provider's own field names and values and forwarded unchanged (e.g. {\"reasoning\": {\"effort\": \"high\"}} for OpenAI, {\"thinking\": {\"type\": \"adaptive\"}} for Anthropic, {\"thinkingConfig\": {\"thinkingLevel\": \"high\"}} for Google). Supported paths and values are per-model; an unsupported path, value, or a model that accepts no parameters at all is rejected with 422. Omitting this field applies the model's default parameters (gpt-6-luna and the bu-4.0 models default to {\"reasoning\": {\"effort\": \"high\"}}); passing {} opts out of that default and leaves the provider's own defaults in place. On OpenAI models, {\"service_tier\": \"priority\"} (alias \"fast\") requests Fast processing at a higher token price; sent alone it keeps the model's default parameters. Beta: {\"context\": {\"keepScreenshots\": \"2\", \"trimAtTokens\": \"80000\", \"compactAtTokens\": \"125000\"}} controls what the agent keeps in context for the run: trimAtTokens clears old screenshots and tool output in one batch at that mark (keepScreenshots, which needs it, sets how many recent screenshots stay), and compactAtTokens compacts earlier. Values are strings from short per-model lists; like service_tier it keeps the model's default parameters."
                     },
                     "sessionId": {
                         "anyOf": [
@@ -5655,7 +6396,7 @@
                                 "type": "null"
                             }
                         ],
-                        "description": "Browser settings. Omitted or null on a follow-up keeps the session's browser. For CAPTCHA options, see [CAPTCHA handling](/cloud/browser/captcha-handling)."
+                        "description": "Browser settings. Omitted or null on a follow-up keeps the session's browser. For CAPTCHA options, see https://docs.browser-use.com/cloud/browser/captcha-handling."
                     },
                     "keepAlive": {
                         "anyOf": [
@@ -5721,7 +6462,8 @@
                             }
                         ],
                         "title": "Secretbindings",
-                        "description": "Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run."
+                        "description": "Deprecated: for a secure token, use `secureTokens`. A normal secret of `secretBindings` enters the page as its real value, and a secure token does not. The field still works for the secrets that `secureTokens` cannot hold, such as a one-time code, a short password, or a 1Password field. See [Secrets](/cloud/guides/secrets).\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.",
+                        "deprecated": true
                     },
                     "opVaultId": {
                         "anyOf": [
@@ -5734,7 +6476,7 @@
                             }
                         ],
                         "title": "Opvaultid",
-                        "description": "A 1Password vault id whose items become typed secrets for this run. The project's connected 1Password integration is resolved server-side; no per-item ids are needed."
+                        "description": "A 1Password vault id whose items become typed secrets for this run. The project's connected 1Password integration is resolved server-side; no per-item ids are needed.\n\nExplicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422."
                     },
                     "opVaultAllowedDomains": {
                         "anyOf": [
@@ -5777,7 +6519,26 @@
                             }
                         ],
                         "title": "Maxcostusd",
-                        "description": "This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget."
+                        "description": "This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget. The check runs before each model call or search, so a call that has started can take the session above the budget. Browser time and proxy traffic do not count toward it. Free-plan sessions also have a $10 limit that includes browser and proxy cost."
+                    },
+                    "secureTokens": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/SecureTokenBinding"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/SecureLinkBinding"
+                                }
+                            ]
+                        },
+                        "maxItems": 20,
+                        "title": "Securetokens",
+                        "description": "**Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens)."
                     }
                 },
                 "additionalProperties": false,
@@ -5789,6 +6550,14 @@
             },
             "RunCreateResponse": {
                 "properties": {
+                    "metadata": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Metadata",
+                        "description": "Caller-supplied labels set on this run. Omitted when there are none."
+                    },
                     "id": {
                         "type": "string",
                         "format": "uuid",
@@ -5839,6 +6608,14 @@
                         "type": "array",
                         "title": "Skippedvaultitems",
                         "description": "Titles of opVaultId items that hold a credential but no 1Password website, so deriving their domains left them with nowhere to be typed. The run still starts without them; add a website to the item or pass opVaultAllowedDomains."
+                    },
+                    "secureTokens": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Securetokens",
+                        "description": "**Public beta.** The secure token of each secret in the request. No route returns a value."
                     }
                 },
                 "type": "object",
@@ -5988,7 +6765,7 @@
                         ],
                         "default": null,
                         "title": "Model",
-                        "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. Null means omitted."
+                        "description": "The judge model, an OpenAI or Google model from this list. Model choice is being rolled out: until enabled for a project, non-null model or modelParams return 422 and judge: {} uses gemini-3-flash. Once enabled, the default is gpt-6.1-terra with reasoning effort high. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted."
                     },
                     "modelParams": {
                         "anyOf": [
@@ -6008,7 +6785,7 @@
                 "additionalProperties": false,
                 "type": "object",
                 "title": "RunJudgeSettings",
-                "description": "Opt-in LLM judgement of the finished run. Presence of this object turns\nthe judge on (send {} for defaults); CP judges the run's trajectory after\nit goes terminal and surfaces the verdict as RunSummary.judgement (null\nuntil it lands). Judge model choice is being rolled out. Until it is enabled for a project, judge: {} uses gemini-3-flash and non-null model or modelParams return 422. Once enabled, the default is gpt-6.1-terra with {\"reasoning\":{\"effort\":\"high\"}}. Null means omitted. The judge call is billed to the run at the judge model's token prices."
+                "description": "Opt-in LLM judgement of the finished run. Presence of this object turns\nthe judge on (send {} for defaults); CP judges the run's trajectory after\nit goes terminal and surfaces the verdict as RunSummary.judgement (null\nuntil it lands). Judge model choice is being rolled out. Until it is enabled for a project, judge: {} uses gemini-3-flash and non-null model or modelParams return 422. Once enabled, the default is gpt-6.1-terra with {\"reasoning\":{\"effort\":\"high\"}}. When the project cannot use gpt-6.1-terra (for example US-only routing), judge: {} uses gemini-3-flash. Null means omitted. The judge call is billed to the run at the judge model's token prices."
             },
             "RunListResponse": {
                 "properties": {
@@ -6066,6 +6843,14 @@
             },
             "RunSummary": {
                 "properties": {
+                    "metadata": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Metadata",
+                        "description": "Caller-supplied labels set on this run. Omitted when there are none."
+                    },
                     "id": {
                         "type": "string",
                         "format": "uuid",
@@ -6226,6 +7011,20 @@
                         "type": "string",
                         "format": "date-time",
                         "title": "Updatedat"
+                    },
+                    "durationSeconds": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "stepCount": {
+                        "type": "integer",
+                        "description": "Number of recorded LLM calls."
                     }
                 },
                 "type": "object",
@@ -6506,6 +7305,16 @@
                         "type": "string",
                         "format": "date-time",
                         "title": "Updatedat"
+                    },
+                    "durationSeconds": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "type": "object",
@@ -6569,6 +7378,11 @@
             },
             "SessionShareInfo": {
                 "properties": {
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "End of the link. A share has it when its create named ttlSeconds or when it has an owner credential."
+                    },
                     "id": {
                         "type": "string",
                         "format": "uuid",
@@ -6604,12 +7418,10 @@
                 "type": "object",
                 "required": [
                     "id",
-                    "shareToken",
                     "sessionId",
                     "isActive",
                     "viewCount",
-                    "createdAt",
-                    "shareUrl"
+                    "createdAt"
                 ],
                 "title": "SessionShareInfo",
                 "description": "A session's public share-link state (share modal reads/writes this)."
@@ -6837,7 +7649,7 @@
                             }
                         ],
                         "title": "Url",
-                        "description": "Presigned download URL (60s expiry). Only included when `includeUrls=true`."
+                        "description": "Presigned download URL (expires within 5 minutes). Only included when `includeUrls=true`."
                     }
                 },
                 "type": "object",
@@ -7326,6 +8138,381 @@
                 "type": "object",
                 "title": "NetworkPolicyNotFoundError",
                 "description": "Error response when a network policy is not found"
+            },
+            "SwapRule": {
+                "type": "object",
+                "title": "SwapRule",
+                "additionalProperties": false,
+                "required": [
+                    "host"
+                ],
+                "description": "One place where the relay can replace a secure token with its value. See the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).",
+                "properties": {
+                    "host": {
+                        "type": "string",
+                        "title": "Host",
+                        "description": "An exact host such as `auth.example.com`, or `*.example.com` for all subdomains. Lower case, in punycode form for an international name, and not a public suffix such as `co.uk`."
+                    },
+                    "path": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024,
+                        "title": "Path",
+                        "description": "A path that starts with `/`. A trailing `/*` matches each path with that start. The relay swaps in the URL only for a rule with a path."
+                    }
+                }
+            },
+            "SecureToken": {
+                "type": "object",
+                "title": "SecureToken",
+                "required": [
+                    "alias",
+                    "token"
+                ],
+                "description": "The dummy token that stands for one secret. Type it in the browser, and the relay swaps it for the value in requests to the hosts of the rules.",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias"
+                    },
+                    "token": {
+                        "type": "string",
+                        "title": "Token"
+                    }
+                }
+            },
+            "SecureTokenField": {
+                "type": "object",
+                "title": "SecureTokenField",
+                "additionalProperties": false,
+                "required": [
+                    "alias",
+                    "category",
+                    "label"
+                ],
+                "description": "One input on the secure page. A field needs `allowedDomains` or `swapRules`.",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias",
+                        "description": "Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "token",
+                            "username",
+                            "email"
+                        ],
+                        "title": "Category",
+                        "description": "The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`."
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "title": "Label",
+                        "description": "The text next to the input on the secure page."
+                    },
+                    "allowedDomains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Alloweddomains",
+                        "description": "Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form."
+                    },
+                    "swapRules": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/SwapRule"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Swaprules",
+                        "description": "Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
+                    },
+                    "ttl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 14400,
+                        "title": "Ttl",
+                        "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+                    }
+                }
+            },
+            "SecureTokenCreateRequest": {
+                "type": "object",
+                "title": "SecureTokenCreateRequest",
+                "additionalProperties": false,
+                "required": [
+                    "fields",
+                    "expiresIn"
+                ],
+                "properties": {
+                    "fields": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureTokenField"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Fields",
+                        "description": "The secrets that the person types. Each alias is different."
+                    },
+                    "expiresIn": {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 86400,
+                        "title": "Expiresin",
+                        "description": "Life of the link in seconds."
+                    },
+                    "browserId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid",
+                        "title": "Browserid",
+                        "description": "ID of a running standalone browser of the project. The submit then links the values to that browser. The API key also needs the scope to create browsers."
+                    }
+                }
+            },
+            "SecureTokenCreateResponse": {
+                "type": "object",
+                "title": "SecureTokenCreateResponse",
+                "required": [
+                    "id",
+                    "url",
+                    "expiresAt",
+                    "status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "url": {
+                        "type": "string",
+                        "title": "Url",
+                        "description": "The link to the secure page. Give it to the person who has the values. Only this answer has it."
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Expiresat"
+                    },
+                    "status": {
+                        "type": "string",
+                        "const": "pending",
+                        "title": "Status"
+                    }
+                }
+            },
+            "SecureTokenView": {
+                "type": "object",
+                "title": "SecureTokenView",
+                "required": [
+                    "id",
+                    "status",
+                    "expiresAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "submitted",
+                            "used",
+                            "expired",
+                            "failed"
+                        ],
+                        "title": "Status",
+                        "description": "`pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. `failed`: Browser Use could not link the values to the browser of `browserId`."
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Expiresat"
+                    },
+                    "secrets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Secrets",
+                        "description": "Deprecated: use `secureTokens`, which has the same content.",
+                        "deprecated": true
+                    },
+                    "secureTokens": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Securetokens",
+                        "description": "The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link."
+                    }
+                }
+            },
+            "SecureTokenBinding": {
+                "type": "object",
+                "title": "SecureTokenBinding",
+                "additionalProperties": false,
+                "required": [
+                    "alias",
+                    "category",
+                    "source"
+                ],
+                "description": "**Public beta.** One inline secret that the run or the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias",
+                        "description": "Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit."
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "token",
+                            "username",
+                            "email"
+                        ],
+                        "title": "Category",
+                        "description": "The form of the value and of its token."
+                    },
+                    "source": {
+                        "$ref": "#/components/schemas/InlineSecretSource"
+                    },
+                    "allowedDomains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Alloweddomains",
+                        "description": "Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form."
+                    },
+                    "swapRules": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/SwapRule"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Swaprules",
+                        "description": "Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps."
+                    },
+                    "ttl": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 60,
+                        "maximum": 14400,
+                        "title": "Ttl",
+                        "description": "Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser."
+                    }
+                }
+            },
+            "SecureLinkSource": {
+                "type": "object",
+                "title": "SecureLinkSource",
+                "additionalProperties": false,
+                "required": [
+                    "type",
+                    "id"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "secureLink",
+                        "title": "Type"
+                    },
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Id",
+                        "description": "The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`."
+                    }
+                }
+            },
+            "SecureLinkBinding": {
+                "type": "object",
+                "title": "SecureLinkBinding",
+                "additionalProperties": false,
+                "required": [
+                    "source"
+                ],
+                "description": "The secrets of one secure link. The alias, the category, and the rules of each secret come from the link.",
+                "properties": {
+                    "source": {
+                        "$ref": "#/components/schemas/SecureLinkSource"
+                    }
+                }
+            },
+            "RunSecureTokensRequest": {
+                "type": "object",
+                "title": "RunSecureTokensRequest",
+                "required": [
+                    "secureTokens"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "secureTokens": {
+                        "type": "array",
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/SecureTokenBinding"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/SecureLinkBinding"
+                                }
+                            ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "title": "Securetokens",
+                        "description": "The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new."
+                    }
+                }
+            },
+            "RunSecureTokensResponse": {
+                "type": "object",
+                "title": "RunSecureTokensResponse",
+                "required": [
+                    "secureTokens"
+                ],
+                "properties": {
+                    "secureTokens": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SecureToken"
+                        },
+                        "title": "Securetokens",
+                        "description": "The secure token of each secret of the run, old and new."
+                    }
+                }
             }
         },
         "securitySchemes": {

@@ -1,0 +1,118 @@
+For scripted navigation without a model, pick one client below. These examples require a full-access key. For restricted access use the [one-use ticket flow](/cloud/guides/restricted-api-keys#connect-to-a-browser) instead. For EU use an EU key and change `baseUrl` or `base_url` to `https://api.eu.browser-use.com/api/v4`. Already have a CDP URL? Skip creation and let its owner stop the session.
+
+### Playwright or Puppeteer on Node.js
+
+Node 22.12+. Save as `main.mjs`. Run `npm install --save-exact browser-use-sdk@3.15.0 playwright-core@1.66.0 && node main.mjs`. For Puppeteer, replace `playwright-core@1.66.0` with `puppeteer-core@26.2.0` and run `node main.mjs puppeteer`. No browser download.
+
+```js
+import { BrowserUse } from "browser-use-sdk/v4";
+import assert from "node:assert/strict";
+
+async function checkTitle(url) {
+  const pup = process.argv[2] === "puppeteer";
+  const browser = pup
+    ? await (await import("puppeteer-core")).default.connect(
+        url.startsWith("http") ? {browserURL: url} : {browserWSEndpoint: url})
+    : await (await import("playwright-core")).chromium.connectOverCDP(url);
+  try {
+    const page = pup ? await browser.newPage() : await browser.contexts()[0].newPage();
+    await page.goto("https://example.com");
+    const title = await page.title();
+    assert.equal(title, "Example Domain");
+    return title;
+  } finally {
+    if (pup) await browser.disconnect();
+    else await browser.close();
+  }
+}
+
+const baseUrl = "https://api.browser-use.com/api/v4";
+const client = new BrowserUse({baseUrl});
+// Ctrl-C and SIGTERM skip finally. Listen before create, so a browser that is still starting gets stopped too.
+const interrupted = new Promise((_, reject) => {
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
+    console.error("Interrupted. Stopping any browser before exit.");
+    process.exitCode = 1;
+    reject(Error("Interrupted"));
+  });
+});
+interrupted.catch(() => {});
+// The SDK cannot cancel its own 429 retries, so one could start a browser after Ctrl-C. Retry here instead.
+async function create() {
+  const once = new BrowserUse({baseUrl, maxRetries: 0});
+  const idempotencyKey = crypto.randomUUID();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await once.browsers.create({timeout: 5}, {idempotencyKey});
+    } catch (error) {
+      const wait = Math.max(2 ** attempt, error.retryAfter ?? 0);
+      if (error.statusCode !== 429 || attempt === 3 || wait > 10) throw error;
+      const delay = Math.min(wait * 1000 + Math.random() * 250, 10_000);
+      await Promise.race([interrupted, new Promise((resolve) => setTimeout(resolve, delay))]);
+    }
+  }
+}
+const session = await create();
+try {
+  if (process.exitCode) throw Error("Interrupted");
+  if (!session.cdpUrl) throw Error("Missing CDP URL");
+  console.log(await Promise.race([
+    checkTitle(session.cdpUrl),
+    // Some browser calls have no timeout. Without this one, a frozen Chrome would never reach the stop.
+    new Promise((_, reject) => setTimeout(reject, 60_000).unref()),
+    interrupted,
+  ]));
+} catch {
+  // Uncaught, so Node exits even if the connection is still frozen.
+  throw Error("Browser check failed. Check connectivity and the expected title.");
+} finally {
+  const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+  if (status !== "stopped") {
+    console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+    process.exitCode = 1;
+  }
+}
+```
+
+### Playwright on Python
+
+Already have a `.venv` or `main.py`? Use [this path](#existing-python-playwright-project) instead. Do not clear the environment.
+
+In an empty folder, save as `main.py`. Run `uv venv .venv && uv pip install --python .venv/bin/python browser-use-sdk==3.15.0 playwright==1.66.0 && .venv/bin/python main.py`.
+
+```python
+import asyncio
+
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(cdp_url)
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        return await page.title()
+
+async def main():
+    async with AsyncBrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+        session = await client.browsers.create(timeout=5)
+        try:
+            if not session.cdp_url:
+                raise SystemExit("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            title = await asyncio.wait_for(read_title(session.cdp_url), 60)
+            if title != "Example Domain":
+                raise SystemExit("Unexpected page title")
+            print(title)
+        except Exception:
+            raise SystemExit("Browser check failed. Check connectivity and the expected title.") from None
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+
+asyncio.run(main())
+```

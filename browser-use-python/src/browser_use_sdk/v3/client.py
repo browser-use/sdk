@@ -383,6 +383,8 @@ class AsyncBrowserUse:
                 timeout=timeout,
                 max_retries=max_retries,
                 x402_client=x402_client,
+                x402_private_key=None if x402 is not None else x402_private_key
+                or os.environ.get("BROWSER_USE_X402_PRIVATE_KEY"),
             )
         else:
             resolved_key = api_key or os.environ.get("BROWSER_USE_API_KEY") or ""

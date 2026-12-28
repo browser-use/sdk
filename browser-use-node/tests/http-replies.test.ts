@@ -1,6 +1,10 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { APIKeySpendLimitError, BrowserUseError } from "../src/v4.js";
+import { APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError } from "../src/v4.js";
 import { HttpClient } from "../src/core/http.js";
 import type { FetchLike } from "../src/core/x402.js";
 import { Runs } from "../src/v4/resources/runs.js";
@@ -23,6 +27,30 @@ describe("HttpClient replies", () => {
     await expect(new Sessions(http).purge("session-id")).resolves.toBeUndefined();
   });
 
+  it("does not print a success body that is not valid JSON, also when the error is uncaught", async () => {
+    const body = '{"id":"b1","cdpUrl":"wss://cdp.example.com/SECRET","liveUrl":"https://li';
+    const server = createServer((_req, res) => {
+      res.writeHead(201, { "Content-Type": "application/json" }).end(body);
+    }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    const script = `
+      import { HttpClient } from "./src/core/http.ts";
+      await new HttpClient({ apiKey: "test", baseUrl: "http://127.0.0.1:${port}" }).post("/browsers", {});
+    `;
+    // Only a real uncaught error shows what Node prints.
+    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script]);
+    let printed = "";
+    child.stdout.on("data", (chunk) => (printed += chunk));
+    child.stderr.on("data", (chunk) => (printed += chunk));
+    const [code] = await once(child, "close");
+    server.close();
+
+    expect(code).toBe(1);
+    expect(printed).toContain(`SyntaxError: The HTTP 201 answer is not valid JSON (application/json, ${body.length} characters).`);
+    expect(printed).not.toContain("SECRET");
+  });
+
   it("throws a typed error for the 402 API key spend limit", async () => {
     const detail = {
       code: "api_key_monthly_spend_limit_reached",
@@ -36,6 +64,51 @@ describe("HttpClient replies", () => {
 
     expect(error).toBeInstanceOf(APIKeySpendLimitError);
     expect(error).toMatchObject({ statusCode: 402, message: detail.message, code: detail.code, cap: 5, spent: 5.01 });
+  });
+
+  it.each([
+    { surface: "Go", status: 503 },
+    { surface: "Python", status: 403 },
+  ])("raises a typed error when a $surface surface refuses a restricted credential", async ({ status }) => {
+    const reply = { detail: "This API surface does not support a restricted credential.", code: "credential_not_supported" };
+    const fetch = vi.fn<FetchLike>(async () => new Response(JSON.stringify(reply), { status }));
+
+    const error = await client(fetch).get("/tasks").catch((e: unknown) => e);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(CredentialNotSupportedError);
+    expect(error).toMatchObject({
+      statusCode: status,
+      code: "credential_not_supported",
+      recovery: {
+        cause: "credential_not_supported",
+        fix: "Use a v4 operation that accepts your credential. If the operation and project policy allow an ordinary API key, use one for the same project and region.",
+      },
+    });
+    expect((error as Error).message).toContain("Call API v4, or use an unrestricted API key");
+    expect((error as Error).message).toContain(reply.detail);
+  });
+
+  it("raises a typed 409 without retrying when restricted v4 browser creation is unavailable", async () => {
+    const reply = { detail: "Browsers of a restricted credential are not available yet", code: "credential_not_supported" };
+    const fetch = vi.fn<FetchLike>(async () => new Response(JSON.stringify(reply), { status: 409 }));
+    const http = new HttpClient({ apiKey: "test", baseUrl: "https://api.example.com/api/v4", fetch });
+
+    const error = await http.post("/browsers", {}).catch((e: unknown) => e);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.example.com/api/v4/browsers",
+      expect.objectContaining({ method: "POST" }),
+      expect.any(Number),
+    );
+    expect(error).toBeInstanceOf(CredentialNotSupportedError);
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: reply.code,
+      recovery: { cause: reply.code },
+    });
+    expect((error as Error).message).toContain(reply.detail);
   });
 
   it("retries a busy 503 cancel after Retry-After", async () => {
@@ -53,6 +126,7 @@ describe("HttpClient replies", () => {
     expect(fetch).toHaveBeenLastCalledWith(
       `https://api.example.com/runs/${RUN_ID}/cancel`,
       expect.objectContaining({ method: "POST" }),
+      expect.any(Number),
     );
   });
 });

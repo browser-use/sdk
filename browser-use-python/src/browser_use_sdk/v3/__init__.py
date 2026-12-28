@@ -1,6 +1,6 @@
 from .client import AsyncBrowserUse, BrowserUse
 from .helpers import AsyncSessionRun, SessionResult
-from .._core.errors import APIKeySpendLimitError, BrowserUseError
+from .._core.errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 from .._core.x402 import get_wallet_balance
 
 from ..generated.v3.models import (
@@ -50,6 +50,7 @@ __all__ = [
     "SessionResult",
     "BrowserUseError",
     "APIKeySpendLimitError",
+    "CredentialNotSupportedError",
     # x402
     "get_wallet_balance",
     # Billing models

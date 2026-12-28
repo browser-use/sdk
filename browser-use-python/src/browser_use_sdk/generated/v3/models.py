@@ -7,7 +7,8 @@ from enum import Enum
 from typing import Any, Dict, List
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from browser_use_sdk._core.models import BaseModel
+from pydantic import AwareDatetime, ConfigDict, Field, RootModel
 
 
 class APIKeySpendLimitDetail(BaseModel):

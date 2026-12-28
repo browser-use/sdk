@@ -1,6 +1,6 @@
 """Legacy V2 client: ``from browser_use_sdk.v2 import BrowserUse``."""
 
-from .._core.errors import APIKeySpendLimitError, BrowserUseError
+from .._core.errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 from .client import AsyncBrowserUse, BrowserUse
 from .helpers import AsyncTaskRun, TaskResult, TaskStream
 
@@ -77,6 +77,7 @@ __all__ = [
     "AsyncBrowserUse",
     "BrowserUseError",
     "APIKeySpendLimitError",
+    "CredentialNotSupportedError",
     "TaskStream",
     "AsyncTaskRun",
     "TaskResult",

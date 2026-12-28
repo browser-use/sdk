@@ -1,0 +1,76 @@
+Use your [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1). For curl, you also need `jq`.
+
+<CodeGroup>
+```bash Python
+export BROWSER_USE_API_KEY=your_key
+python3 -m venv .venv && . .venv/bin/activate   # Python 3.10 or newer
+pip install --upgrade browser-use-sdk
+# save the code below as main.py, then: python main.py
+```
+```bash TypeScript
+export BROWSER_USE_API_KEY=your_key
+npm init -y && npm pkg set type=module          # Node 18 or newer
+npm install browser-use-sdk@latest
+# save the code below as index.ts, then: npx tsx index.ts
+```
+```bash curl
+export BROWSER_USE_API_KEY=your_key
+```
+</CodeGroup>
+
+<CodeGroup>
+```python Python
+from browser_use_sdk.v4 import BrowserUse
+
+with BrowserUse() as client:
+    run = client.runs.create("Find the top Hacker News story")
+    result = client.runs.wait_for_completion(run.id)
+    print(result.status.value, result.result if result.result is not None else result.error)
+    print(result.model, result.session_id)
+    cost = client.sessions.cost(result.session_id)
+    print(cost.model_dump_json(by_alias=True))
+```
+```typescript TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+
+const client = new BrowserUse();
+const run = await client.runs.create({
+  task: "Find the top Hacker News story",
+});
+const result = await client.runs.waitForCompletion(run.id);
+console.log(result.status, result.result ?? result.error);
+console.log(result.model, result.sessionId);
+console.log(await client.sessions.cost(result.sessionId));
+```
+```bash curl
+(
+set -e
+command -v jq >/dev/null
+API=https://api.browser-use.com/api/v4
+H="X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+RUN=$(curl --fail-with-body -sS $API/runs -H "$H" -H "Content-Type: application/json" \
+  -d '{"task":"Find the top Hacker News story"}')
+RUN_ID=$(printf '%s' "$RUN" | jq -er '.id')
+
+# Poll until completed, failed or cancelled
+deadline=$((SECONDS + 14400))
+while true; do
+  if (( SECONDS >= deadline )); then echo "Timed out waiting for $RUN_ID" >&2; exit 1; fi
+  STATUS=$(curl --fail-with-body -sS "$API/runs/$RUN_ID/status" -H "$H")
+  case $(printf '%s' "$STATUS" | jq -r .status) in
+    completed|failed|cancelled) break;;
+    queued|dispatching|running) sleep 3;;
+    *) echo "Unexpected run response" >&2; exit 1;;
+  esac
+done
+
+RUN=$(curl --fail-with-body -sS "$API/runs/$RUN_ID" -H "$H")
+printf '%s' "$RUN" | jq '{status, result, error, model, sessionId}'
+SESSION_ID=$(printf '%s' "$RUN" | jq -er '.sessionId')
+COST=$(curl --fail-with-body -sS "$API/sessions/$SESSION_ID/cost" -H "$H")
+printf '%s' "$COST" | jq .
+)
+```
+</CodeGroup>
+
+The [session cost](/cloud/guides/billing#see-what-a-session-cost) includes model, search, browser and proxy charges so far. The run alone excludes browser and proxy. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) by default, including cleanup. Free and zero data retention projects always use the 120-second idle timeout. Check the session cost again after the browser stops and charges settle.

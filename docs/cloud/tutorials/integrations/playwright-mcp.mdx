@@ -1,0 +1,102 @@
+---
+title: Playwright MCP with a stealth cloud browser
+sidebarTitle: Playwright MCP
+description: "Give Claude Code, Cursor or any MCP client a stealth cloud browser with one flag: point Playwright MCP or Chrome DevTools MCP at our CDP URL."
+icon: "drama"
+---
+
+import StealthLine from '/snippets/stealth-line.mdx';
+
+[Playwright MCP](https://github.com/microsoft/playwright-mcp) and [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp) start a local Chrome by default. On a server, in CI or from a fresh automated profile, sites see a datacenter IP and a bot fingerprint, and block it. Add one flag and the MCP server drives a Browser Use stealth cloud browser instead.
+
+<StealthLine />
+
+## One flag
+
+Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and use this URL as the browser endpoint:
+
+```
+wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us
+```
+
+The browser starts when the MCP server connects and stops when it disconnects. Optional query parameters: `proxyCountryCode` (`us`, `de`, `jp`...), `timeout` in minutes (up to 240), `profileId` to start with a saved [profile](/cloud/browser/sticky-identity). The key lives in the URL, so treat the URL as a secret.
+
+<CodeGroup>
+```bash Claude Code
+claude mcp add playwright -- npx @playwright/mcp@latest \
+  --cdp-endpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+
+claude mcp add chrome-devtools -- npx chrome-devtools-mcp@latest \
+  --wsEndpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+```
+```bash Codex
+codex mcp add playwright -- npx @playwright/mcp@latest \
+  --cdp-endpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+
+codex mcp add chrome-devtools -- npx chrome-devtools-mcp@latest \
+  --wsEndpoint "wss://connect.browser-use.com?apiKey=$BROWSER_USE_API_KEY&proxyCountryCode=us"
+```
+```json Cursor, Claude Desktop, VS Code
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest",
+        "--cdp-endpoint",
+        "wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us"
+      ]
+    },
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@latest",
+        "--wsEndpoint",
+        "wss://connect.browser-use.com?apiKey=<BROWSER_USE_API_KEY>&proxyCountryCode=us"
+      ]
+    }
+  }
+}
+```
+</CodeGroup>
+
+## Keep one browser across restarts
+
+To keep tabs and cookies across MCP restarts, or to use [settings](/cloud/browser/settings) the URL does not take, create the browser with the API and pass its `cdpUrl` (it already carries its token):
+
+```bash
+curl -sS https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"proxyCountryCode":"us","timeout":60}' | jq -r '.id, .cdpUrl'
+
+npx @playwright/mcp@latest --cdp-endpoint "<cdpUrl>"
+npx chrome-devtools-mcp@latest --browserUrl "<cdpUrl>"
+```
+
+This browser runs until its `timeout` or until you stop it:
+
+```bash
+curl -X PATCH "https://api.browser-use.com/api/v4/browsers/<id>" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}'
+```
+
+## Good to know
+
+- **Concurrency.** Each connection is one browser. At your [limit](/cloud/guides/concurrency), Playwright MCP reports HTTP 429 and chrome-devtools-mcp reports "Could not connect to Chrome".
+- **Viewport.** CDP resize and device emulation are ignored by default, because screen size is part of the fingerprint. See [window resizing](/cloud/browser/stealth).
+- **Watch it live.** A browser created with the API returns a `liveUrl`. See [Live view](/cloud/browser/live-preview).
+
+## Send feedback
+
+Feedback is optional. Coding agents must show the report to the user and get approval before sending it. No API key needed.
+
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nPage: /cloud/tutorials/integrations/playwright-mcp\nBuilt: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
+```
+
+`kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)

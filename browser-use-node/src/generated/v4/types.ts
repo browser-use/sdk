@@ -425,7 +425,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Workspaces
+         * @description List the workspaces of the project. A restricted credential gets only the workspaces that it reaches.
+         */
+        get: operations["list_workspaces_workspaces_get"];
         put?: never;
         /**
          * Create Workspace
@@ -806,6 +810,150 @@ export interface paths {
         patch: operations["update_browser_session_proxy_browsers__session_id__proxy_patch"];
         trace?: never;
     };
+    "/browsers/{session_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Browser Session File Upload
+         * @description Get a presigned form that uploads one file for the browser. The form expires after 120 seconds.
+         */
+        post: operations["create_browser_session_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Access Tokens
+         * @description List the live customer tokens of the browser. No answer holds a token value.
+         */
+        get: operations["list_browser_access_tokens"];
+        put?: never;
+        /**
+         * Create Browser Access Token
+         * @description Mint a token that connects to the browser over CDP. A restricted credential gets a ticket: it opens 1 WebSocket connection, and ttlSeconds is the time to connect.
+         */
+        post: operations["create_browser_access_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke All Browser Access Tokens
+         * @description End each customer token of the browser and close its connections.
+         */
+        post: operations["revoke_all_browser_access_tokens"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Browser Access Token
+         * @description End 1 customer token of the browser and close its connections.
+         */
+        delete: operations["revoke_browser_access_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{session_id}/access-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Access Events
+         * @description List the token and connection events of the browser, oldest first.
+         */
+        get: operations["list_browser_access_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Events
+         * @description List the audit events of the project in commit order, oldest first. A page can hold fewer events than the limit while hasMore is true, so read with nextCursor until hasMore is false. Only a restricted credential with the permission audit:read can call it.
+         */
+        get: operations["list_audit_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-events/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Audit Export
+         * @description Get a signed URL of the audit file of one past day. The URL expires after 300 seconds.
+         */
+        get: operations["get_audit_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/browsers/{session_id}/downloads": {
         parameters: {
             query?: never;
@@ -948,6 +1096,82 @@ export interface paths {
         patch: operations["update_network_policy_network_policies__policy_id__patch"];
         trace?: never;
     };
+    "/secure-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Secure Link
+         * @description **Public beta.** A Zero Data Retention project needs `browserId`, else it gets `403`.
+         *
+         *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.
+         *
+         *     Without `browserId`, give the ID in `secureTokens` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.
+         *
+         *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
+         */
+        post: operations["create_secure_token_secure_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secure-tokens/{secure_token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Secure Tokens
+         * @description **Public beta.**
+         *
+         *     Read the status of a secure link. After the person submits the values, the answer has a secure token for each secret. Read a secure link with the API key that created it.
+         *
+         *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
+         */
+        get: operations["get_secure_token_secure_tokens__secure_token_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/secure-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Secure Tokens
+         * @description **Public beta.** A Zero Data Retention project can use only inline values, and only when it kept **Secrets**.
+         *
+         *     Add secure tokens to a run while it runs. The answer has all secure tokens of the run, old and new. The agent gets a message with the new aliases and tokens after its current step.
+         *
+         *     The first secret of a running browser ends its open connections one time. Send one call at a time for each run.
+         *
+         *     See [Add secrets to a run while it runs](/cloud/guides/secure-tokens-reference#add-secrets-to-a-run-while-it-runs).
+         */
+        post: operations["add_run_secure_tokens_runs__run_id__secure_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -970,10 +1194,22 @@ export interface components {
             spent: number;
         };
         /**
+         * @description insufficient_credits: The project has insufficient credits.
+         *     profile_limit_reached: The project reached its profile limit.
+         *     api_key_monthly_spend_limit_reached: The API key reached its monthly spend limit.
+         *     payment_failed: The payment provider did not complete the request.
+         *     cost_limit_reached: The run reached its cost limit.
+         *     wallet_insufficient_balance: The AgentCard wallet has insufficient available balance.
+         * @enum {string}
+         */
+        PaymentRequiredReason: "insufficient_credits" | "profile_limit_reached" | "api_key_monthly_spend_limit_reached" | "payment_failed" | "cost_limit_reached" | "wallet_insufficient_balance";
+        /**
          * APIKeySpendLimitError
          * @description FastAPI wraps endpoint errors in a top-level ``detail`` field.
          */
         APIKeySpendLimitError: {
+            /** @enum {unknown} */
+            reason: components["schemas"]["PaymentRequiredReason"];
             /** Detail */
             detail: string | components["schemas"]["APIKeySpendLimitDetail"];
         };
@@ -1063,6 +1299,8 @@ export interface components {
          * @description View model for representing a browser session in list views.
          */
         BrowserSessionItemView: {
+            /** @description CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket. */
+            cdpBaseUrl?: string | null;
             /** @description Effective CAPTCHA solving setting. */
             solveCaptchas?: boolean;
             profileId?: string | null;
@@ -1146,6 +1384,17 @@ export interface components {
              * @default []
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
+            /**
+             * Secrets
+             * @deprecated
+             * @description Deprecated: use `secureTokens`, which has the same content.
+             */
+            secrets?: components["schemas"]["SecureToken"][];
+            /**
+             * Securetokens
+             * @description **Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
         };
         /**
          * BrowserSessionListResponse
@@ -1197,6 +1446,8 @@ export interface components {
          * @description View model for representing a browser session.
          */
         BrowserSessionView: {
+            /** @description CDP URL with no token. Only a restricted credential gets it, and it connects with a ticket. */
+            cdpBaseUrl?: string | null;
             /** @description Effective CAPTCHA solving setting. */
             solveCaptchas?: boolean;
             profileId?: string | null;
@@ -1286,6 +1537,17 @@ export interface components {
              * @default []
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
+            /**
+             * Secrets
+             * @deprecated
+             * @description Deprecated: use `secureTokens`, which has the same content.
+             */
+            secrets?: components["schemas"]["SecureToken"][];
+            /**
+             * Securetokens
+             * @description **Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
         };
         /**
          * ConnectionStatusResponse
@@ -1376,6 +1638,17 @@ export interface components {
              * @default []
              */
             extensionIds: string[];
+            /**
+             * Secretbindings
+             * @deprecated
+             * @description **Public beta.** Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).
+             */
+            secretBindings?: components["schemas"]["SecureTokenBinding"][];
+            /**
+             * Securetokens
+             * @description **Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             */
+            secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
         /**
          * CustomProxy
@@ -1509,12 +1782,14 @@ export interface components {
         };
         /**
          * InsufficientCreditsError
-         * @description Error response when there are insufficient credits
+         * @description Profile limit error: reason is profile_limit_reached.
          */
         InsufficientCreditsError: {
+            /** @enum {unknown} */
+            reason: components["schemas"]["PaymentRequiredReason"];
             /**
              * Detail
-             * @default Insufficient credits
+             * @default Profile limit reached. Delete unused profiles to create new ones.
              */
             detail: string;
         };
@@ -1830,7 +2105,7 @@ export interface components {
          */
         RunBrowserSettings: {
             /**
-             * @description Solve CAPTCHAs on new browsers except ultrafast/EU; some projects cannot use this field yet and return 422.
+             * @description Solve CAPTCHAs on new browsers except ultrafast; some projects cannot use this field yet and return 422.
              * @default true
              */
             solveCaptchas: boolean;
@@ -1947,7 +2222,8 @@ export interface components {
             attachedFileIds?: string[] | null;
             /**
              * Secretbindings
-             * @description Credentials this run may use without ever seeing them. The agent can ask the server to type a binding by alias on one of its allowed domains; it cannot read the value. Bindings are not persisted past the run.
+             * @deprecated
+             * @description Deprecated: for a secure token, use `secureTokens`. A normal secret of `secretBindings` enters the page as its real value, and a secure token does not. The field still works for the secrets that `secureTokens` cannot hold, such as a one-time code, a short password, or a 1Password field. See [Secrets](/cloud/guides/secrets).
              *
              *     Explicit secretBindings and fields from opVaultId share a limit of 20 bindings per run. Each credential field counts as one binding. A username, password, and one-time password from one item count as three bindings. The API rejects requests above this limit with HTTP 422.
              */
@@ -1971,6 +2247,11 @@ export interface components {
              * @description This budget limits model and search charges in USD. New API sessions default to $25. Use $25 as a starting budget unless the user specifies another amount. Follow-ups keep the current budget when you omit this field. An explicit value replaces the current budget. Account credits do not lower this budget.
              */
             maxCostUsd?: number | string | null;
+            /**
+             * Securetokens
+             * @description **Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             */
+            secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
         /** RunCreateResponse */
         RunCreateResponse: {
@@ -2012,6 +2293,11 @@ export interface components {
              * @description Titles of opVaultId items that hold a credential but no 1Password website, so deriving their domains left them with nowhere to be typed. The run still starts without them; add a website to the item or pass opVaultAllowedDomains.
              */
             skippedVaultItems?: string[];
+            /**
+             * Securetokens
+             * @description **Public beta.** The secure token of each secret in the request. No route returns a value.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
         };
         /**
          * RunCreateValidationError
@@ -2369,18 +2655,140 @@ export interface components {
              */
             detail: string;
         };
+        BrowserAccessTokenRequest: {
+            /** @description Printable ASCII. */
+            label?: string;
+            /** @description Life of the token in seconds. A restricted credential: 60 by default and at most 300. An unrestricted key: no end by default. */
+            ttlSeconds?: number;
+            /**
+             * @description Close the connections of the token at its end.
+             * @default false
+             */
+            closeConnectionsOnExpiry: boolean;
+            /**
+             * @description A restricted credential sends only browser:write.
+             * @default [
+             *       "browser:write"
+             *     ]
+             */
+            scopes: ("browser:read" | "browser:write")[];
+            /** @description Source addresses that can use the token. For a restricted credential, each item is inside the list of the credential. */
+            allowedCidrs?: string[];
+        };
+        BrowserAccessToken: {
+            id: string;
+            label: string | null;
+            kind: string;
+            scopes: ("browser:read" | "browser:write")[];
+            allowedCidrs: string[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt: string | null;
+            closeConnectionsOnExpiry: boolean;
+            lastUsedAt: string | null;
+        };
+        BrowserAccessTokenCreated: {
+            id: string;
+            label: string | null;
+            kind: string;
+            scopes: ("browser:read" | "browser:write")[];
+            allowedCidrs: string[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt: string | null;
+            closeConnectionsOnExpiry: boolean;
+            /** @description The token value. Only this answer holds it. */
+            token: string;
+            /** @description CDP URL with no token. Connect to its wss form with the header Authorization: Bearer and the token. */
+            cdpBaseUrl: string;
+            /** @description CDP URL with the token. A restricted credential does not get it. */
+            cdpUrl?: string;
+            /** @description Live view URL with the token. A restricted credential does not get it. */
+            liveUrl?: string | null;
+        };
+        BrowserAccessTokenList: {
+            items: components["schemas"]["BrowserAccessToken"][];
+        };
+        BrowserAccessTokenRevoked: {
+            /** @description Time by which each connection is closed, or null while the browser host did not confirm it. */
+            effectiveBy: string | null;
+        };
+        BrowserAccessEvent: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            browserId: string;
+            tokenId: string | null;
+            tokenKind: string | null;
+            tokenScopes: string[] | null;
+            actor: {
+                type: string;
+                id?: string | null;
+                label?: string | null;
+            } | null;
+            request: Record<string, never> | null;
+            connection: Record<string, never> | null;
+        };
+        BrowserAccessEventList: {
+            items: components["schemas"]["BrowserAccessEvent"][];
+            nextCursor: string | null;
+            hasMore: boolean;
+        };
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            credentialId: string | null;
+            credentialKind: string | null;
+            secretId: string | null;
+            actorUserId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            type: string;
+            sourceIp: string | null;
+            userAgent: string | null;
+            requestId: string | null;
+            operation: string | null;
+            resourceId: string | null;
+            status: number | null;
+            detail: {
+                [key: string]: unknown;
+            } | null;
+        };
+        AuditEventListResponse: {
+            items: components["schemas"]["AuditEvent"][];
+            nextCursor: string;
+            hasMore: boolean;
+        };
+        AuditExport: {
+            /** Format: date */
+            day: string;
+            url: string;
+            expiresInSeconds: number;
+            rowCount: number;
+            sha256: string;
+        };
         /**
          * SessionShareInfo
          * @description A session's public share-link state (share modal reads/writes this).
          */
         SessionShareInfo: {
             /**
+             * Format: date-time
+             * @description End of the link. A share has it when its create named ttlSeconds or when it has an owner credential.
+             */
+            expiresAt?: string;
+            /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Sharetoken */
-            shareToken: string;
+            shareToken?: string;
             /**
              * Sessionid
              * Format: uuid
@@ -2396,7 +2804,7 @@ export interface components {
              */
             createdAt: string;
             /** Shareurl */
-            shareUrl: string;
+            shareUrl?: string;
         };
         /** SessionShareUpdateRequest */
         SessionShareUpdateRequest: {
@@ -2766,6 +3174,211 @@ export interface components {
              * @default Network policy not found
              */
             detail: string;
+        };
+        /**
+         * SwapRule
+         * @description One place where the relay can replace a secure token with its value. See the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
+         */
+        SwapRule: {
+            /**
+             * Host
+             * @description An exact host such as `auth.example.com`, or `*.example.com` for all subdomains. Lower case, in punycode form for an international name, and not a public suffix such as `co.uk`.
+             */
+            host: string;
+            /**
+             * Path
+             * @description A path that starts with `/`. A trailing `/*` matches each path with that start. The relay swaps in the URL only for a rule with a path.
+             */
+            path?: string | null;
+        };
+        /**
+         * SecureToken
+         * @description The dummy token that stands for one secret. Type it in the browser, and the relay swaps it for the value in requests to the hosts of the rules.
+         */
+        SecureToken: {
+            /** Alias */
+            alias: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * SecureTokenField
+         * @description One input on the secure page. A field needs `allowedDomains` or `swapRules`.
+         */
+        SecureTokenField: {
+            /**
+             * Alias
+             * @description Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.
+             */
+            alias: string;
+            /**
+             * Category
+             * @description The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`.
+             * @enum {string}
+             */
+            category: "token" | "username" | "email";
+            /**
+             * Label
+             * @description The text next to the input on the secure page.
+             */
+            label: string;
+            /**
+             * Alloweddomains
+             * @description Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.
+             */
+            allowedDomains?: string[];
+            /**
+             * Swaprules
+             * @description Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps.
+             */
+            swapRules?: components["schemas"]["SwapRule"][] | null;
+            /**
+             * Ttl
+             * @description Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.
+             */
+            ttl?: number | null;
+        };
+        /** SecureTokenCreateRequest */
+        SecureTokenCreateRequest: {
+            /**
+             * Fields
+             * @description The secrets that the person types. Each alias is different.
+             */
+            fields: components["schemas"]["SecureTokenField"][];
+            /**
+             * Expiresin
+             * @description Life of the link in seconds.
+             */
+            expiresIn: number;
+            /**
+             * Browserid
+             * Format: uuid
+             * @description ID of a running standalone browser of the project. The submit then links the values to that browser. The API key also needs the scope to create browsers.
+             */
+            browserId?: string | null;
+        };
+        /** SecureTokenCreateResponse */
+        SecureTokenCreateResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Url
+             * @description The link to the secure page. Give it to the person who has the values. Only this answer has it.
+             */
+            url: string;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
+        /** SecureTokenView */
+        SecureTokenView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @description `pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. `failed`: Browser Use could not link the values to the browser of `browserId`.
+             * @enum {string}
+             */
+            status: "pending" | "submitted" | "used" | "expired" | "failed";
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Secrets
+             * @deprecated
+             * @description Deprecated: use `secureTokens`, which has the same content.
+             */
+            secrets?: components["schemas"]["SecureToken"][];
+            /**
+             * Securetokens
+             * @description The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.
+             */
+            secureTokens?: components["schemas"]["SecureToken"][];
+        };
+        /**
+         * SecureTokenBinding
+         * @description **Public beta.** One inline secret that the run or the browser holds as a secure token. A binding needs `allowedDomains` or `swapRules`, and its value has at most 4000 bytes, and at most 4096 bytes in its JSON form. See [Secure Tokens](/cloud/guides/secure-tokens).
+         */
+        SecureTokenBinding: {
+            /**
+             * Alias
+             * @description Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.
+             */
+            alias: string;
+            /**
+             * Category
+             * @description The form of the value and of its token.
+             * @enum {string}
+             */
+            category: "token" | "username" | "email";
+            source: components["schemas"]["InlineSecretSource"];
+            /**
+             * Alloweddomains
+             * @description Hostnames where the relay swaps. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.
+             */
+            allowedDomains?: string[];
+            /**
+             * Swaprules
+             * @description Where the relay can replace the token with the value. When present, only these rules decide where the relay swaps.
+             */
+            swapRules?: components["schemas"]["SwapRule"][] | null;
+            /**
+             * Ttl
+             * @description Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.
+             */
+            ttl?: number | null;
+        };
+        /** SecureLinkSource */
+        SecureLinkSource: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "secureLink";
+            /**
+             * Id
+             * Format: uuid
+             * @description The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`.
+             */
+            id: string;
+        };
+        /**
+         * SecureLinkBinding
+         * @description The secrets of one secure link. The alias, the category, and the rules of each secret come from the link.
+         */
+        SecureLinkBinding: {
+            source: components["schemas"]["SecureLinkSource"];
+        };
+        /** RunSecureTokensRequest */
+        RunSecureTokensRequest: {
+            /**
+             * Securetokens
+             * @description The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new.
+             */
+            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[];
+        };
+        /** RunSecureTokensResponse */
+        RunSecureTokensResponse: {
+            /**
+             * Securetokens
+             * @description The secure token of each secret of the run, old and new.
+             */
+            secureTokens: components["schemas"]["SecureToken"][];
         };
     };
     responses: never;
@@ -3893,7 +4506,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Life of the link in seconds. With no value, only a share with an owner credential ends, after 7 days. */
+                    ttlSeconds?: number;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3926,6 +4546,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_workspaces_workspaces_get: {
+        parameters: {
+            query?: {
+                pageSize?: number;
+                pageNumber?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WorkspaceInfo"][];
+                        totalItems: number;
+                        pageNumber: number;
+                        pageSize: number;
+                    };
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4667,7 +5322,10 @@ export interface operations {
     create_browser_session_browsers_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Only for a restricted credential: a repeat with the same key and the same body answers with the first browser. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4713,7 +5371,14 @@ export interface operations {
                     "application/json": components["schemas"]["ProfileNotFoundError"];
                 };
             };
-            /** @description Request validation failed */
+            /** @description create_in_progress: the first create with this Idempotency-Key still runs. credential_not_supported: this operation does not accept a restricted credential yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed, or the Idempotency-Key belongs to a create with another body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4730,6 +5395,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TooManyConcurrentActiveSessionsError"];
                 };
+            };
+            /** @description credential_policy_changed: the policy of the credential changed during this request. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4914,6 +5586,415 @@ export interface operations {
             };
             /** @description Browser proxy driver failed */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_browser_session_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fileName: string;
+                    /** @enum {string} */
+                    contentType: "image/jpg" | "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/svg+xml" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "text/plain" | "text/csv" | "text/markdown";
+                    sizeBytes: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        method: string;
+                        fields: {
+                            [key: string]: string;
+                        };
+                        fileName: string;
+                        expiresIn: number;
+                    };
+                };
+            };
+            /** @description Session is already stopped */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_browser_access_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenList"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_browser_access_token: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeat with the same key and the same body returns the same token. A restricted credential cannot send it. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BrowserAccessTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenCreated"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description browser_stopped: the browser is stopped. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description token_limit_reached: the browser has too many tokens. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_all_browser_access_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenRevoked"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_browser_access_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessTokenRevoked"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_browser_access_events: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserAccessEventList"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Browser session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token service is not available. Repeat the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_audit_events: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description nextCursor of the page before. A poll continues at the newest nextCursor, also after a page with no event. */
+                cursor?: string;
+                credentialId?: string;
+                /** @description Event types, such as api.request. An event of any of them matches. */
+                type?: string[];
+                /** @description Only events at or after this time match. */
+                from?: string;
+                /** @description Only events before this time match. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventListResponse"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The audit log is not available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_audit_export: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditExport"];
+                };
+            };
+            /** @description insufficient_scope: the credential has no permission for this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No audit file exists for this day */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The audit log or the audit archive is not available */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5327,6 +6408,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_secure_token_secure_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecureTokenCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecureTokenCreateResponse"];
+                };
+            };
+            /** @description The API key lacks the required scope, or the request has no `browserId` and the project has Zero Data Retention. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The API key is missing or wrong, or it belongs to the other deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The browser of `browserId` already has secrets or an open secure link. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body is larger than 128 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats the input. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string | components["schemas"]["ValidationError"][];
+                    };
+                };
+            };
+        };
+    };
+    get_secure_token_secure_tokens__secure_token_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secure_token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecureTokenView"];
+                };
+            };
+            /** @description The API key lacks the required scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Secure link not found, or the API key is missing, wrong, or of the other deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_run_secure_tokens_runs__run_id__secure_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunSecureTokensRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSecureTokensResponse"];
+                };
+            };
+            /** @description The API key lacks the required scope, or the project has Zero Data Retention and cannot use this secret. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Run not found, or the API key is missing, wrong, or of the other deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                    "text/plain": string;
+                };
+            };
+            /** @description The run ended, another call adds secrets to this run, or the browser of the run changed during the call. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body is larger than 128 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats a secret value. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string | components["schemas"]["ValidationError"][];
+                    };
+                };
+            };
+            /** @description The browser did not take the secrets. Send the call again. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Browser Use cannot add or encrypt secrets now. Send the call again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
                 };
             };
         };

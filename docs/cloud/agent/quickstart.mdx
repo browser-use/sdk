@@ -1,23 +1,59 @@
 ---
-title: Run a task
-description: "Give a high-accuracy browser agent a goal and get the result."
-icon: "rocket"
+title: "Run a browser agent task with the V4 API"
+sidebarTitle: "Run a task"
+description: "Send a task to POST /api/v4/runs and get the result. The agent drives a stealth cloud browser with proxies and CAPTCHA solving included."
+icon: "bot"
 ---
 
-Create an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and export it:
+import RunAgent from '/snippets/run-agent.mdx';
+import QuickAuth from '/snippets/quick-auth.mdx';
+import QuickRun from '/snippets/quick-run.mdx';
+
+<Visibility for="humans">
+
+<div className="bu-steps">
+
+## Set your key
+
+[Create an API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), then set it in your environment:
 
 ```bash
-export BROWSER_USE_API_KEY=your_key
+export BROWSER_USE_API_KEY=bu_...
 ```
+
+## Install
+
+<CodeGroup>
+```bash Python
+# Python 3.10 or newer
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade browser-use-sdk
+```
+```bash TypeScript
+# Node 18 or newer
+npm init -y
+npm pkg set type=module
+npm install browser-use-sdk@latest
+```
+</CodeGroup>
+
+## Run a task
+
+Save the code as `main.py` or `index.ts`. Run `python main.py` or `npx tsx index.ts`.
 
 <CodeGroup>
 ```python Python
 from browser_use_sdk.v4 import BrowserUse
 
 with BrowserUse() as client:
-    run = client.runs.create("Find the top Hacker News story")
-    result = client.runs.wait_for_completion(run.id)
-    print(result.result)
+    runs = client.runs
+    run = runs.create(
+        "Find the top Hacker News story"
+    )
+    done = runs.wait_for_completion(run.id)
+    print(done.status.value)
+    print(done.result or done.error)
 ```
 ```typescript TypeScript
 import { BrowserUse } from "browser-use-sdk/v4";
@@ -26,35 +62,20 @@ const client = new BrowserUse();
 const run = await client.runs.create({
   task: "Find the top Hacker News story",
 });
-const result = await client.runs.waitForCompletion(run.id);
-console.log(result.result);
-```
-```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}'
+const done = await client.runs
+  .waitForCompletion(run.id);
+console.log(done.status);
+console.log(done.result ?? done.error);
 ```
 </CodeGroup>
 
-These examples omit `model` and `modelParams`. US projects created on or after
-16 November 2026 use BU 4.0 with High reasoning. Older US projects keep their
-existing default, and EU defaults are unchanged. See
-[Models](/cloud/agent/models) for the full default and availability rules.
+You should see `completed` and the top story. The browser keeps billing for [about 2 to 3 minutes](/cloud/agent/sessions#keep-the-browser-open-between-runs) after the run by default, then it stops.
 
-Need speed? Set `model` to `bu-ultrafast`. See [BU Ultrafast](/cloud/agent/ultrafast).
+</div>
 
-Install the latest SDK with `pip install --upgrade browser-use-sdk` or
-`npm install browser-use-sdk@latest`. Curl needs no installation.
+## How it works
 
-Every new run implicitly creates a [session](/cloud/agent/sessions) for its
-conversation and live browser, plus a [workspace](/cloud/agent/workspaces) for
-persistent files.
-
-To limit the domains that the agent's browser can open, set
-`browserSettings.networkPolicyId`. A follow-up run that omits it keeps the session's policy, `null` removes the
-policy, and a different policy starts a new browser.
-See [Network policies](/cloud/browser/network-policies).
+Each run lives in a [session](/cloud/agent/sessions) (conversation and live browser) with a [workspace](/cloud/agent/workspaces) for files.
 
 <picture className="block dark:hidden">
   <source media="(max-width: 600px)" srcSet="/cloud/images/v4-agent-overview-light-mobile.svg" />
@@ -65,20 +86,90 @@ See [Network policies](/cloud/browser/network-policies).
   <img src="/cloud/images/v4-agent-overview-dark.svg" alt="A task sent to POST /api/v4/runs starts a run inside a session, which holds the conversation and the live browser. The run reads and writes files in a workspace." noZoom />
 </picture>
 
-## Send feedback
+Next: pick a [model](/cloud/agent/models), get [typed JSON](/cloud/agent/structured-output), or [follow up](/cloud/agent/sessions).
 
-When your integration runs, or fails, have your coding agent send us one message, good or bad:
+## Special cases
+
+<Accordion title="How long does it wait?">
+
+The wait gives up after 4 hours by default. To change that, pass `timeout`: **seconds** in Python (`timeout=300`), **milliseconds** in TypeScript (`{ timeout: 300_000 }`). Giving up does not cancel the run.
+
+</Accordion>
+
+<Accordion title="See the cost, or use curl">
+
+The full scripts also print the model, the session ID and the cost.
+
+<RunAgent />
+
+</Accordion>
+
+<Accordion title="Set a spend limit">
+
+Set `maxCostUsd` to cap a session's model and search charges. New API sessions default to \$25; browser time and proxy traffic do not count toward the cap. A call that has started can take the session over it. The free plan also has a \$10 session limit that includes browser and proxy. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
+
+</Accordion>
+
+<Accordion title="Run the browser yourself">
+
+Running the [open-source Browser Use library](/open-source/quickstart), Playwright or Puppeteer yourself? Connect to a [cloud browser](/cloud/browser/quickstart) directly.
+
+</Accordion>
+
+<Accordion title="How well does it avoid blocks?">
+
+The agent drives a stealth cloud browser: [97.6% on Stealth Bench V2](https://browser-use.com/benchmarks/browsers) (Dec 8, 2026) and #1 of 5 on [BrowserArena](https://www.browserarena.ai/stealth) (91%, Dec 7, 2026 run).
+
+</Accordion>
+
+<Accordion title="Chat UI" id="chat-ui">
+
+For a chat interface, keep the API key on your server and reuse the session for follow-up messages. The [Next.js example](https://github.com/browser-use/chat-ui-example) shows live preview and streaming with V3. For new projects, use [V4 sessions](/cloud/agent/sessions).
+
+</Accordion>
+
+<Accordion title="For coding agents" id="send-feedback">
+
+Feedback is optional. Coding agents must show the report to the user and get approval before sending it. No API key needed.
 
 ```bash
 curl -s -X POST https://api.browser-use.com/api/v4/feedback \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" -H "Content-Type: application/json" \
-  -d '{"message":"kind: integration_report\nBuilt: ...\nTested: ...\nWorked: ...\nProblems: ...\nMissing: ..."}'
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nPage: /cloud/agent/quickstart\nBuilt: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
 ```
 
-Use `kind: feature_request` or `kind: bug` when that fits better. No keys, passwords or customer data. See [Send feedback](/cloud/guides/feedback).
+`kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)
 
-<CardGroup cols={2}>
-  <Card title="Copy API V4 docs" icon="sparkles" href="https://docs.browser-use.com/llms.txt">
-    Give the compact context file to your coding agent.
-  </Card>
-</CardGroup>
+</Accordion>
+
+</Visibility>
+
+<Visibility for="agents">
+
+<QuickAuth />
+
+<QuickRun />
+
+`wait_for_completion` gives up after 4 hours by default. To change that, pass `timeout`: **seconds** in Python (`timeout=300`), **milliseconds** in TypeScript (`{ timeout: 300_000 }`). Giving up does not cancel the run. The script above waits 120 seconds and then cancels it.
+
+`max_cost_usd=2` on `runs.create` caps the session's model and search charges. New API sessions default to \$25. Browser time and proxy traffic do not count toward the cap. A call that has started can take the session over it. The free plan also has a \$10 session limit that includes browser and proxy. [Spend limits](/cloud/guides/billing#cap-what-one-session-can-spend)
+
+## Chat UI
+
+Keep credentials on the server. Reuse the session for follow-ups. [Models](/cloud/agent/models) · [Typed output](/cloud/agent/structured-output) · [Workspaces](/cloud/agent/workspaces) · [TypeScript and curl](https://raw.githubusercontent.com/browser-use/sdk/main/docs/snippets/run-agent.mdx) · [Run the Python library yourself](/open-source/quickstart).
+
+[Chat UI example](https://github.com/browser-use/chat-ui-example) · [Keep the browser open](/cloud/agent/sessions#keep-the-browser-open-between-runs) · [Session costs](/cloud/guides/billing#see-what-a-session-cost) · [Direct CDP](/cloud/browser/quickstart)
+
+Stealth benchmarks: [Browser Use](https://browser-use.com/benchmarks/browsers) · [BrowserArena](https://www.browserarena.ai/stealth)
+
+## Send feedback
+
+[Feedback](/cloud/guides/feedback) is optional. Get the user’s approval before sending a report. Omit user data, keys and signed URLs. Replace the placeholders first.
+
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nPage: /cloud/agent/quickstart\nBuilt: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
+```
+
+</Visibility>

@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpClient } from "../src/core/http.js";
@@ -254,10 +255,18 @@ describe("HttpClient retries", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it("does not retry a GET that hits the client timeout", async () => {
-    const fetch = vi.fn<FetchLike>().mockImplementation(
-      (_url, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))),
-    );
+  const untilAbort = (init: RequestInit | undefined, stop: (reason: unknown) => void) =>
+    init!.signal!.addEventListener("abort", () => stop(init!.signal!.reason));
+
+  it.each<{ stalls: string; reply: FetchLike }>([
+    { stalls: "before the response", reply: (_url, init) => new Promise((_, reject) => untilAbort(init, reject)) },
+    {
+      stalls: "in the body of a 503",
+      reply: async (_url, init) =>
+        new Response(new ReadableStream({ start: (c) => untilAbort(init, (reason) => c.error(reason)) }), { status: 503 }),
+    },
+  ])("does not retry a GET that hits the client timeout $stalls", async ({ reply }) => {
+    const fetch = vi.fn<FetchLike>().mockImplementation(reply);
     vi.stubGlobal("fetch", fetch);
     const http = new HttpClient({ apiKey: "test", baseUrl: "https://api.example.com", timeout: 50 });
     const rejected = expect(http.get("/browsers")).rejects.toBeDefined();
@@ -291,10 +300,13 @@ describe("HttpClient retries", () => {
     expect(() => client(vi.fn<FetchLike>(), -1)).toThrow(RangeError);
   });
 
-  it("rejects an invalid API key header before sending or retrying", async () => {
+  it.each(["SECRET\nkey", "SECRET\0", "SECRET\u2019"])("rejects an invalid API key header before sending or retrying, and does not print it", async (apiKey) => {
     const fetch = vi.fn<FetchLike>();
-    const http = new HttpClient({ apiKey: "bad\nkey", baseUrl: "https://api.example.com", fetch });
-    await expect(http.get("/browsers")).rejects.toThrow(TypeError);
+    const http = new HttpClient({ apiKey, baseUrl: "https://api.example.com", fetch });
+    const error = await http.get("/browsers").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toContain("X-Browser-Use-API-Key");
+    expect(inspect(error, { showHidden: true })).not.toContain("SECRET");
     expect(fetch).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });

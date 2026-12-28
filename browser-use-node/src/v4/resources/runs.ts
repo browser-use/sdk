@@ -10,17 +10,24 @@ type RunListResponse = components["schemas"]["RunListResponse"];
 type RunEventsResponse = components["schemas"]["RunEventsResponse"];
 type RunEvent = components["schemas"]["RunEvent"];
 type RunAttachmentsResponse = components["schemas"]["RunAttachmentsResponse"];
+type RunSecureTokensResponse = components["schemas"]["RunSecureTokensResponse"];
 
 /** Known V4 model ids; `RunCreateBody.model` also accepts ids added after this release. */
-export type RunModel = RunCreateRequest["model"];
+// The API schema no longer lists `deepseek-v4-flash-vision`, but the API still accepts it.
+export type RunModel = RunCreateRequest["model"] | "deepseek-v4-flash-vision";
 
 export type RunCreateBody = Pick<RunCreateRequest, "task"> &
-  Partial<Omit<RunCreateRequest, "task" | "model" | "browserSettings" | "stripeLinkConnectionId">> & {
+  Partial<Omit<RunCreateRequest, "task" | "model" | "browserSettings" | "judge" | "stripeLinkConnectionId" | "secureTokens">> & {
     // `string & {}` keeps autocomplete for known ids without rejecting new ones.
     model?: RunModel | (string & {});
-    // Generated types mark defaulted fields (proxyCountryCode) required; the server fills them.
+    // Generated types mark defaulted fields (proxyCountryCode, judge model) required; the server fills them.
     browserSettings?: Partial<RunCreateRequest["browserSettings"] & {}> | null;
+    judge?: Partial<RunCreateRequest["judge"] & {}> | null;
+    // The API still accepts the ID of a secure link as a plain string.
+    secureTokens?: (NonNullable<RunCreateRequest["secureTokens"]>[number] | string)[] | null;
   };
+
+export type RunSecureTokensBody = { secureTokens: NonNullable<RunCreateBody["secureTokens"]> };
 
 const INITIAL_VISIBILITY_GRACE_MS = 5_000;
 const MIN_VISIBILITY_RETRY_INTERVAL_MS = 50;
@@ -122,6 +129,11 @@ export class Runs {
   /** Cancel a run. Returns the updated run summary. */
   cancel(runId: string): Promise<RunSummary> {
     return this.http.requestIdempotent<RunSummary>("POST", `/runs/${runId}/cancel`);
+  }
+
+  /** Add secure tokens to a run while it runs. Returns all secure tokens of the run. */
+  addSecureTokens(runId: string, body: RunSecureTokensBody): Promise<RunSecureTokensResponse> {
+    return this.http.post<RunSecureTokensResponse>(`/runs/${runId}/secure-tokens`, body);
   }
 
   /** List files the agent attached to the run. */

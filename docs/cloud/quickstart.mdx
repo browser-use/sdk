@@ -1,176 +1,510 @@
 ---
-title: Quick start
-description: "Run a hosted agent or launch a cloud browser."
-icon: "rocket"
+title: Stealth browser infrastructure for AI agents
+sidebarTitle: Introduction
+description: "Browser Use runs Chrome in the cloud with residential proxies to reduce blocks and persistent profiles to reuse valid logins."
+icon: "house"
 ---
 
-<CardGroup cols={2}>
-  <Card title="Browser Use Agents" icon="bot" href="/cloud/agent/quickstart">
-    Give an agent a task and get the result.
-  </Card>
-  <Card title="Browser Infrastructure" icon="globe" href="/cloud/browser/quickstart">
-    Launch a cloud browser and connect to it from your code.
-  </Card>
-</CardGroup>
+import QuickAuth from '/snippets/quick-auth.mdx';
+import QuickPython from '/snippets/quick-python.mdx';
 
-Both Cloud paths use API V4. Choose whether Browser Use drives the browser or
-your Playwright or Browser Use code connects directly over CDP. For a local agent,
-use the [open-source library](/open-source/quickstart).
+<Visibility for="humans">
 
-<picture className="block dark:hidden">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-light-mobile.svg" />
-  <img src="/cloud/images/quickstart-two-paths-light.svg" alt="Your code sends a task to POST /api/v4/runs and the V4 agent drives a cloud browser and returns the result, or your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl." noZoom />
-</picture>
-<picture className="hidden dark:block">
-  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-two-paths-dark-mobile.svg" />
-  <img src="/cloud/images/quickstart-two-paths-dark.svg" alt="Your code sends a task to POST /api/v4/runs and the V4 agent drives a cloud browser and returns the result, or your code creates a browser with POST /api/v4/browsers and connects Playwright or Browser Use to its cdpUrl." noZoom />
-</picture>
+<div className="not-prose bu-window" aria-hidden="true">
+  <div className="bu-window-bar"><i /><i /><i /><span>example.com</span></div>
+  <div className="bu-window-stage">
+    <svg className="bu-walker" viewBox="0 0 15 19" shapeRendering="crispEdges">
+      <path className="bu-px-k" d="M0 0h2v1h-2zM0 1h1v1h-1zM2 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM0 7h1v1h-1zM8 7h1v1h-1zM0 8h1v1h-1zM2 8h2v1h-2zM6 8h2v1h-2zM9 8h1v1h-1zM0 9h1v1h-1zM2 9h2v1h-2zM6 9h2v1h-2zM10 9h1v1h-1zM0 10h1v1h-1zM2 10h2v1h-2zM6 10h2v1h-2zM11 10h1v1h-1zM0 11h1v1h-1zM12 11h1v1h-1zM0 12h1v1h-1zM4 12h2v1h-2zM13 12h1v1h-1zM0 13h1v1h-1zM9 13h6v1h-6zM0 14h1v1h-1zM9 14h1v1h-1zM0 15h10v1h-10z" />
+      <path className="bu-px-w" d="M1 1h1v1h-1zM1 2h2v1h-2zM1 3h3v1h-3zM1 4h4v1h-4zM1 5h5v1h-5zM1 6h6v1h-6zM1 7h7v1h-7zM1 8h1v1h-1zM4 8h2v1h-2zM8 8h1v1h-1zM1 9h1v1h-1zM4 9h2v1h-2zM8 9h2v1h-2zM1 10h1v1h-1zM4 10h2v1h-2zM8 10h3v1h-3zM1 11h11v1h-11zM3 12h1v1h-1zM6 12h1v1h-1zM9 12h4v1h-4zM1 13h8v1h-8zM1 14h8v1h-8z" />
+      <path className="bu-px-p" d="M1 12h2v1h-2zM7 12h2v1h-2z" />
+      <path className="bu-px-k bu-leg-a" d="M2 16h2v1h-2zM6 16h2v1h-2zM2 17h2v1h-2zM6 17h2v1h-2zM2 18h3v1h-3zM6 18h3v1h-3z" />
+      <path className="bu-px-k bu-leg-b" d="M1 16h2v1h-2zM7 16h2v1h-2zM1 17h2v1h-2zM7 17h2v1h-2zM1 18h3v1h-3zM7 18h3v1h-3z" />
+    </svg>
+  </div>
+</div>
 
-Get an [API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) and
-export it:
+<div className="not-prose bu-lead">Real Chrome in the cloud. Fewer blocks, and logins you can reuse.</div>
 
-```bash
-export BROWSER_USE_API_KEY=your_key
-```
+<div className="not-prose bu-doors">
+  <a className="bu-door bu-door-main" href="/cloud/browser/quickstart"><span className="bu-door-text"><strong>Open a browser</strong><span>Playwright, Puppeteer or Browser Use</span></span></a>
+  <a className="bu-door" href="/cloud/agent/quickstart"><span className="bu-door-text"><strong>Run an agent</strong><span>Send a task, get the result</span></span></a>
+  <a className="bu-door" href="/open-source/quickstart"><span className="bu-door-text"><strong>Use the Python library</strong><span>Free and open source</span></span></a>
+</div>
 
-## Check your key (no install)
+<span id="launch-browser-guide" /><span id="1-set-up" /><span id="implementation" /><span id="use-browser-infrastructure" />
 
-This one request starts a cloud browser that stops itself after 5 minutes. Open
-the `liveUrl` it returns to watch it.
-
-```bash
-curl -sS https://api.browser-use.com/api/v4/browsers \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"timeout": 5}'
-```
-
-To stop it early, put the returned `id` in place of `BROWSER_ID`:
-
-```bash
-curl -sS -X PATCH https://api.browser-use.com/api/v4/browsers/BROWSER_ID \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"stop"}'
-```
-
-A `401` means the key is wrong or not exported in this shell.
-
-## Install the SDK
-
-Use Python 3.10 or newer for the Python SDK. Skip installation if you use curl.
+## It's a few lines {#launch-a-browser}
 
 <CodeGroup>
-```bash Python
-pip install --upgrade browser-use-sdk playwright
+```python Browser Use · Python
+# pip install browser-use==1.0.12
+from browser_use import Agent, Browser
+
+agent = Agent(
+    "Read the title of example.com",
+    browser=Browser(
+        cloud_timeout=5,  # minutes
+        live_view=False,
+    ),
+)
+print(agent.run_sync().final_result())
 ```
-```bash TypeScript
-npm install browser-use-sdk@latest playwright-core
-```
-</CodeGroup>
-
-## Run Browser Use Agents
-
-<CodeGroup>
-```python Python
-from browser_use_sdk.v4 import BrowserUse
-
-with BrowserUse() as client:
-    run = client.runs.create("Find the top Hacker News story")
-    result = client.runs.wait_for_completion(run.id)
-    print(result.result)
-```
-```typescript TypeScript
-import { BrowserUse } from "browser-use-sdk/v4";
-
-const client = new BrowserUse();
-const run = await client.runs.create({
-  task: "Find the top Hacker News story",
-});
-const result = await client.runs.waitForCompletion(run.id);
-console.log(result.result);
-```
-```bash curl
-curl https://api.browser-use.com/api/v4/runs \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"task":"Find the top Hacker News story"}'
-```
-</CodeGroup>
-
-These examples omit `model` and `modelParams`. US projects created on or after
-16 November 2026 use BU 4.0 with High reasoning. Older US projects keep their
-existing default, and EU defaults are unchanged. See
-[Models](/cloud/agent/models) for the full default and availability rules.
-
-## Use Browser Infrastructure
-
-These examples connect to the managed browser's existing context and stop it
-in `finally`, including when connecting or navigating fails.
-
-<CodeGroup>
-```python Python
+```python Playwright · Python
+# pip install browser-use-sdk==3.15.0 playwright==1.66.0
 from browser_use_sdk.v4 import BrowserUse
 from playwright.sync_api import sync_playwright
 
 with BrowserUse() as client:
-    session = client.browsers.create(proxy_country_code="us")
+    session = client.browsers.create(timeout=5)  # minutes, then it stops itself
     try:
-        if not session.cdp_url:
-            raise RuntimeError("The browser did not return a CDP URL")
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(session.cdp_url)
-            context = browser.contexts[0]
-            page = context.pages[0] if context.pages else context.new_page()
+            try:
+                browser = p.chromium.connect_over_cdp(session.cdp_url)
+            except Exception:  # the original error can print the private CDP URL
+                raise SystemExit("CDP connection failed") from None
+            page = browser.contexts[0].new_page()
             page.goto("https://example.com")
             print(page.title())
     finally:
-        client.browsers.stop(session.id)
+        print(client.browsers.stop(session.id).status.value)  # stopped
 ```
-```typescript TypeScript
+```typescript Playwright · TypeScript
+// npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
 import { BrowserUse } from "browser-use-sdk/v4";
 import { chromium } from "playwright-core";
 
-const client = new BrowserUse();
-const session = await client.browsers.create({ proxyCountryCode: "us" });
-try {
-  if (!session.cdpUrl) throw new Error("The browser did not return a CDP URL");
-  const browser = await chromium.connectOverCDP(session.cdpUrl);
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 5 }); // minutes, then it stops itself
   try {
-    const context = browser.contexts()[0];
-    const page = context.pages()[0] ?? await context.newPage();
+    const browser = await chromium.connectOverCDP(session.cdpUrl!).catch(() => {
+      throw new Error("CDP connection failed"); // the original error can print the private CDP URL
+    });
+    const page = await browser.contexts()[0].newPage();
+    await page.goto("https://example.com");
+    console.log(await page.title());
+    await browser.close();
+  } finally {
+    console.log((await client.browsers.stop(session.id)).status); // stopped
+  }
+}
+
+main();
+```
+```typescript Puppeteer · TypeScript
+// npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
+import { BrowserUse } from "browser-use-sdk/v4";
+import puppeteer from "puppeteer-core";
+
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 5 }); // minutes, then it stops itself
+  try {
+    const url = session.cdpUrl!;
+    const target = url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url };
+    const browser = await puppeteer.connect(target).catch(() => {
+      throw new Error("CDP connection failed"); // the original error can print the private CDP URL
+    });
+    const page = await browser.newPage();
+    await page.goto("https://example.com");
+    console.log(await page.title());
+    await browser.disconnect();
+  } finally {
+    console.log((await client.browsers.stop(session.id)).status); // stopped
+  }
+}
+
+main();
+```
+</CodeGroup>
+
+[Create a full-access key](https://cloud.browser-use.com/settings?tab=api-keys&new=1), set it as `BROWSER_USE_API_KEY` and install the packages named in the first line. [See every step](#install-the-sdk).
+
+Closing the connection alone does not stop a browser that you created. It keeps running and billing continues. These scripts stop it for you. The model in the Browser Use script is billed separately.
+
+## How it works {#how-stealth-browsers-work}
+
+<ol className="not-prose bu-how">
+  <li><strong>Your code</strong><span>starts a browser and controls it</span></li>
+  <li><strong>Chrome in our cloud</strong><span>keeps logins and fingerprint when you reuse a profile</span></li>
+  <li><strong>A residential proxy</strong><span>in the country you pick</span></li>
+  <li><strong>The website</strong><span>sees the proxy IP, not your server</span></li>
+</ol>
+
+## Good to know
+
+<Accordion title="Which key do I need?">
+
+Set `BROWSER_USE_API_KEY` to a [full-access API key](https://cloud.browser-use.com/settings?tab=api-keys&new=1) in your environment. Keep the key and CDP URL out of code, logs and chat.
+
+</Accordion>
+
+<Accordion title="What does it cost?">
+
+A browser costs \$0.06 per hour on current plans, billed per minute. Residential proxy traffic is \$5/GB. [Model and browser usage are billed separately](/cloud/guides/billing). The Browser Use script uses a model. Playwright and Puppeteer need no model. [See all prices](/cloud/guides/billing).
+
+</Accordion>
+
+<Accordion title="When does it stop?">
+
+When your code stops it, or at its time limit. The short Browser Use script stops its browser when the run ends. The other scripts stop it in `finally` and print `stopped`. There is no idle timeout. If the script exits early or says that the stop is not confirmed, stop the session in the [dashboard](https://cloud.browser-use.com). Closing the CDP connection alone leaves the browser running and billing continues.
+
+</Accordion>
+
+<Accordion title="Which library should I pick?">
+
+The [open-source Browser Use library](/open-source/quickstart) runs the agent in your Python process. Chrome runs in the cloud. The default model uses the same key. For a scripted browser without a model, choose Playwright or Puppeteer.
+
+</Accordion>
+
+<Accordion title="How does it stay logged in?">
+
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-session-light-mobile-v2.svg" />
+  <img src="/cloud/images/quickstart-session-light-v2.svg" alt="Your code uses Browser Use, Playwright or Puppeteer to control hosted Chrome over CDP. Chrome reaches the website through a residential proxy. Reusing a profile preserves cookies and the browser fingerprint across sessions." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/quickstart-session-dark-mobile-v2.svg" />
+  <img src="/cloud/images/quickstart-session-dark-v2.svg" alt="Your code uses Browser Use, Playwright or Puppeteer to control hosted Chrome over CDP. Chrome reaches the website through a residential proxy. Reusing a profile preserves cookies and the browser fingerprint across sessions." noZoom />
+</picture>
+
+A browser fingerprint is the combination of details a site sees, like screen size and browser version. A [profile](/cloud/browser/sticky-identity) keeps it consistent between sessions. The [proxy](/cloud/browser/proxies) sets the IP address separately.
+
+</Accordion>
+
+<Accordion title="Install step by step, with scripts that confirm the stop" id="install-the-sdk">
+
+Pick the same tab in both steps. Install in an empty directory. You can skip the local Chrome download.
+
+<CodeGroup>
+```bash Browser Use · Python
+# Python 3.11+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install browser-use==1.0.12
+```
+```bash Playwright · Python
+# Python 3.10+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
+```
+```bash Playwright · TypeScript
+# Node.js 20+
+npm init -y
+npm install browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
+```
+```bash Puppeteer · TypeScript
+# Node.js 22.12+
+npm init -y
+npm install browser-use-sdk@3.15.0 puppeteer-core@26.2.0 tsx@4.23.15
+```
+</CodeGroup>
+
+<span id="2-run-the-script" />
+
+Save the script as `main.py` or `index.ts`. Browser Use starts a cloud browser and stops it when the run ends. The other scripts use the Cloud SDK to start and stop Chrome. Each library connects over the Chrome DevTools Protocol (CDP).
+
+<CodeGroup>
+```python Browser Use · Python
+from browser_use import Agent, Browser
+
+browser = Browser(cloud_timeout=10, live_view=False)
+agent = Agent("Open https://example.com and return only the page title.", browser=browser)
+result = agent.run_sync()
+if not result.is_done() or result.is_successful() is False:
+    raise RuntimeError("The agent could not read the page")
+print(result.final_result())
+```
+```python Playwright · Python
+import asyncio
+import re
+
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+
+async def main():
+    async with AsyncBrowserUse() as client:
+        session = await client.browsers.create(timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url), 60)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+            print(status)
+
+asyncio.run(main())
+```
+```typescript Playwright · TypeScript
+import { BrowserUse } from "browser-use-sdk/v4";
+import { chromium } from "playwright-core";
+
+async function readTitle(cdpUrl: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
+  try {
+    const page = await browser.contexts()[0].newPage();
     await page.goto("https://example.com");
     console.log(await page.title());
   } finally {
     await browser.close();
   }
-} finally {
-  await client.browsers.stop(session.id);
 }
+
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    await Promise.race([
+      readTitle(session.cdpUrl),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    } else console.log(status);
+  }
+}
+
+main();
+```
+```typescript Puppeteer · TypeScript
+import { inspect } from "node:util";
+import { BrowserUse } from "browser-use-sdk/v4";
+import puppeteer from "puppeteer-core";
+
+async function main() {
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    const url = session.cdpUrl;
+    const browser = await Promise.race([
+      puppeteer.connect(url.startsWith("http") ? { browserURL: url } : { browserWSEndpoint: url }),
+      // Puppeteer has no connection timeout of its own.
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout 30000ms")), 30_000).unref()),
+    ]).catch((error) => {
+      // The full error can contain the private CDP URL. Show only a known reason.
+      const reason = inspect(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|HTTP (?:Unauthorized|Forbidden|Not Found|Bad Gateway|Service Unavailable)|response: \d{3}/);
+      throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+    });
+    try {
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      await page.goto("https://example.com");
+      console.log(await page.title());
+    } finally {
+      await browser.disconnect();
+    }
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+main();
 ```
 </CodeGroup>
 
-<Warning>
-  Disconnecting CDP does not stop the managed browser. Use
-  `client.browsers.stop(session.id)` as above, or call
-  `PATCH /api/v4/browsers/{id}` with `{"action":"stop"}`.
-</Warning>
+Run `python main.py` or `npx tsx index.ts`. You should see `Example Domain`. The Playwright scripts then print `stopped`.
 
-For curl and additional connection options, follow the
-[Browser Infrastructure quickstart](/cloud/browser/quickstart#launch-and-connect).
+<span id="cleanup-and-errors" />
 
-## Send feedback
+If the script exits early or says that the stop is not confirmed, stop the session in the [dashboard](https://cloud.browser-use.com).
 
-When your integration runs, or fails, have your coding agent send us one message, good or bad:
+</Accordion>
 
-```bash
-curl -s -X POST https://api.browser-use.com/api/v4/feedback \
-  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" -H "Content-Type: application/json" \
-  -d '{"message":"kind: integration_report\nBuilt: ...\nTested: ...\nWorked: ...\nProblems: ...\nMissing: ..."}'
+<Accordion title="Run with a coding agent">
+
+**Coding agents** can use [this quickstart as Markdown](https://docs.browser-use.com/cloud/quickstart.md) or find other guides in [llms.txt](https://docs.browser-use.com/llms.txt).
+
+Run one block in an empty directory with Bash or Zsh, then skip the manual steps. All three read the title of `https://example.com` and stop the browser. The Playwright scripts also save or overwrite `page.png`.
+
+<CodeGroup>
+```bash Browser Use · Python
+# Python 3.11+
+(
+set -eu
+: "${BROWSER_USE_API_KEY:?Set BROWSER_USE_API_KEY}"
+python3 -m venv .venv
+.venv/bin/python -m pip install browser-use==1.0.12
+.venv/bin/python - <<'PY'
+from browser_use import Agent, Browser
+
+browser = Browser(cloud_timeout=10, live_view=False)
+agent = Agent("Open https://example.com and return only the page title.", browser=browser)
+result = agent.run_sync()
+if not result.is_done() or result.is_successful() is False:
+    raise RuntimeError("The agent could not read the page")
+print(result.final_result())
+PY
+)
+```
+```bash Playwright · Python
+# Python 3.10+
+(
+set -eu
+: "${BROWSER_USE_API_KEY:?Set BROWSER_USE_API_KEY}"
+python3 -m venv .venv
+.venv/bin/python -m pip install browser-use-sdk==3.15.0 playwright==1.66.0
+cat > main.py <<'PY'
+import asyncio
+import re
+import sys
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url, url):
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception as error:
+            # The full error can contain the private CDP URL. Show only a known reason.
+            reason = re.search(r"ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)", str(error))
+            raise RuntimeError(f"CDP connection failed: {reason[0] if reason else 'unknown reason'}") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto(url)
+        print(await page.title())
+        await page.screenshot(path="page.png")
+
+async def main():
+    url = sys.argv[1]
+    async with AsyncBrowserUse() as client:
+        session = await client.browsers.create(timeout=10)
+        try:
+            if not session.cdp_url:
+                raise RuntimeError("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            await asyncio.wait_for(read_title(session.cdp_url, url), 60)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+            print(status)
+
+asyncio.run(main())
+PY
+.venv/bin/python main.py https://example.com
+)
+```
+```bash Playwright · TypeScript
+# Node.js 20+
+(
+set -eu
+: "${BROWSER_USE_API_KEY:?Set BROWSER_USE_API_KEY}"
+npm init -y
+npm install --save-exact browser-use-sdk@3.15.0 playwright-core@1.66.0 tsx@4.23.15
+cat > index.ts <<'TS'
+import { BrowserUse } from "browser-use-sdk/v4";
+import { chromium } from "playwright-core";
+
+async function readTitle(cdpUrl: string, url: string) {
+  const browser = await chromium.connectOverCDP(cdpUrl).catch((error) => {
+    // The full error can contain the private CDP URL. Show only a known reason.
+    const reason = String(error).match(/ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|Timeout \d+ms|status \d{3}|(?<=\s)[45]\d{2}(?=\s)/);
+    throw new Error(`CDP connection failed: ${reason?.[0] ?? "unknown reason"}`);
+  });
+  try {
+    const page = await browser.contexts()[0].newPage();
+    await page.goto(url);
+    console.log(await page.title());
+    await page.screenshot({ path: "page.png" });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function main() {
+  const url = process.argv[2];
+  if (!url) throw new Error("Expected a URL");
+  const client = new BrowserUse();
+  const session = await client.browsers.create({ timeout: 10 });
+  try {
+    if (!session.cdpUrl) throw new Error("Missing CDP URL");
+    await Promise.race([
+      readTitle(session.cdpUrl, url),
+      // newPage and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out after 60 seconds")), 60_000).unref()),
+    ]);
+  } finally {
+    const status = await client.browsers.stop(session.id).then((browser) => browser.status).catch(() => "unknown");
+    if (status !== "stopped") {
+      console.error(`Stop not confirmed for browser ${session.id} (status: ${status}). Stop it at https://cloud.browser-use.com`);
+      process.exitCode = 1;
+    } else console.log(status);
+  }
+}
+
+main();
+TS
+npx tsx index.ts https://example.com
+)
+```
+</CodeGroup>
+
+Expect `Example Domain` from Browser Use. For Playwright, check for exit code 0, a new `page.png` and these final lines.
+
+```text
+Example Domain
+stopped
 ```
 
-Use `kind: feature_request` or `kind: bug` when that fits better. No keys, passwords or customer data. See [Send feedback](/cloud/guides/feedback).
+</Accordion>
 
-<Card title="Copy for an LLM" icon="sparkles" href="https://docs.browser-use.com/llms.txt">
-  Give your coding agent the compact API V4 context.
-</Card>
+<span id="related-guides" /><span id="run-browser-use-agents" />
+
+## Next steps
+
+- [Connect to an existing browser](/cloud/browser/quickstart#launch-and-connect) with Browser Use, Playwright or Puppeteer.
+- [Explore the Python library](https://github.com/browser-use/browser-use) or [configure the browser](/open-source/browsers).
+- [Use a restricted key](/cloud/guides/restricted-api-keys#connect-to-a-browser) with a one-use connection ticket.
+- [Run a hosted agent](/cloud/agent/quickstart) with a task in plain English.
+
+</Visibility>
+
+<Visibility for="agents">
+
+<QuickAuth />
+
+## Launch a browser
+
+<QuickPython />
+
+## Next steps
+
+For [manual CDP with Playwright or Puppeteer](/cloud/browser/quickstart#launch-and-connect) or the [hosted Agent API](/cloud/agent/quickstart), pick the matching guide. See [browser settings](/cloud/browser/settings), [profiles and fingerprints](/cloud/browser/sticky-identity), [proxies](/cloud/browser/proxies) and [billing](/cloud/guides/billing).
+
+[Python library](/open-source/quickstart) · [Source](https://github.com/browser-use/browser-use) · [Browser options](/open-source/browsers) · [Browser guide](/cloud/browser/quickstart) · [Restricted keys](/cloud/guides/restricted-api-keys#connect-to-a-browser) · [Dashboard](https://cloud.browser-use.com) · [Index](https://docs.browser-use.com/llms.txt)
+
+</Visibility>

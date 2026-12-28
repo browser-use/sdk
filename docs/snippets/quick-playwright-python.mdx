@@ -1,0 +1,53 @@
+### Existing Python Playwright project
+
+Python 3.10+. Keep your environment, Playwright version and `main.py`. From the project folder, add only the SDK. Skip `uv venv` and `playwright install`.
+
+```bash
+uv pip install --python .venv/bin/python browser-use-sdk==3.15.0
+```
+
+Without uv, run `.venv/bin/python -m pip install browser-use-sdk==3.15.0`. If uv manages the project with a `uv.lock`, run `uv add browser-use-sdk==3.15.0`.
+
+Save this as `hosted_check.py` and run `.venv/bin/python hosted_check.py`. For an EU key, change `base_url` to `https://api.eu.browser-use.com/api/v4`.
+
+```python
+import asyncio
+
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def read_title(cdp_url):
+    async with async_playwright() as p:
+        try:
+            # Replaces p.chromium.launch()
+            browser = await p.chromium.connect_over_cdp(cdp_url)
+        except Exception:
+            # Playwright's own error prints the private CDP URL.
+            raise RuntimeError("Could not connect to the hosted browser") from None
+        page = await browser.contexts[0].new_page()
+        await page.goto("https://example.com")
+        return await page.title()
+
+async def main():
+    async with AsyncBrowserUse(base_url="https://api.browser-use.com/api/v4") as client:
+        session = await client.browsers.create(timeout=5)
+        try:
+            if not session.cdp_url:
+                raise SystemExit("Missing CDP URL")
+            # new_page and title have no timeout. Without this one, a frozen Chrome would never reach the stop.
+            title = await asyncio.wait_for(read_title(session.cdp_url), 60)
+            if title != "Example Domain":
+                raise SystemExit("Unexpected page title")
+            print(title)
+        finally:
+            try:
+                status = (await client.browsers.stop(session.id)).status.value
+            except Exception:
+                status = "unknown"
+            if status != "stopped":
+                raise RuntimeError(f"Stop not confirmed for browser {session.id} (status: {status}). Stop it at https://cloud.browser-use.com")
+
+asyncio.run(main())
+```
+
+This check uses the async API because a stuck sync call cannot be timed out. In your own script, replace `launch()` the same way and keep the stop in `finally`. A sync script uses `BrowserUse` and `sync_playwright` instead. It has no deadline, so if Chrome freezes, the browser runs until its own `timeout`. Closing Playwright does not stop the browser.

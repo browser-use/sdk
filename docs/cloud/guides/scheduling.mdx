@@ -1,0 +1,51 @@
+---
+title: "Schedule a browser agent task"
+sidebarTitle: "Schedule tasks"
+description: "Run a Browser Use agent every day, every weekday or once later. Ask the V4 agent in the dashboard, or start runs from cron, GitHub Actions or n8n."
+icon: "calendar-clock"
+---
+
+## In the dashboard
+
+Tell the V4 agent at [cloud.browser-use.com](https://cloud.browser-use.com) what to do and when. It sets up the timing:
+
+```text
+Every weekday at 9:00 Berlin time, open example.com/prices and tell me what changed.
+```
+
+Your schedules are on the [Scheduled](https://cloud.browser-use.com/scheduled-jobs) page. Pause and resume them there. To delete one, ask the agent in its chat. Each run continues the same chat, so the agent keeps its files and what it learned.
+
+- The agent saves a repeating time in UTC, so a local time moves by one hour when the clocks change.
+- A project can have 50 active schedules.
+- All runs of a schedule share one chat, and they can share its [spend cap](/cloud/guides/billing#cap-what-one-session-can-spend). Raise the cap or start a new chat when it is used up.
+- If you stop the chat's last run, the schedule waits until you send a message there.
+- Not available in the [EU region](/cloud/eu-deployment).
+- With [zero data retention](/cloud/zero-data-retention) schedules do not run.
+
+## From your code
+
+Let your own scheduler call `POST /api/v4/runs`. In the EU, use an EU key and `https://api.eu.browser-use.com`. With zero data retention, save the result [within 15 minutes](/cloud/zero-data-retention).
+
+Save as `run-task.sh` and run `chmod +x run-task.sh`:
+
+```bash
+#!/bin/sh
+curl --fail-with-body -sS https://api.browser-use.com/api/v4/runs \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"task": "Open https://example.com and return the page title", "maxCostUsd": 2}'
+```
+
+Then start it on weekdays at 9:00:
+
+- **cron:** `0 9 * * 1-5 . /path/to/key.env && /path/to/run-task.sh`. The file `key.env` holds `export BROWSER_USE_API_KEY=...`. Run `chmod 600 key.env`, so only you can read it. Cron uses the time zone of the machine.
+- **GitHub Actions:** a workflow with the `schedule` trigger and `cron: "0 9 * * 1-5"` that runs the script, with the key as a repository secret. The time is UTC.
+- **n8n:** a Schedule Trigger node before the [Browser Use node](/cloud/tutorials/integrations/n8n).
+
+The call returns at once with the run's `id`. Poll `GET /api/v4/runs/{id}/status` until it is `completed`, `failed` or `cancelled`, then read `GET /api/v4/runs/{id}`. Use `result` only when the status is `completed`; otherwise read `error`. V4 runs send no webhooks.
+
+`maxCostUsd` caps the [model and search charges](/cloud/guides/billing#cap-what-one-session-can-spend). To stay logged in between runs, pass a [profile](/cloud/browser/sticky-identity) as `browserSettings.profileId`. Full zero data retention refuses profiles.
+
+## Schedules API
+
+`/api/v4/schedules` is not generally available. It is switched on per project and answers `404` for all others.

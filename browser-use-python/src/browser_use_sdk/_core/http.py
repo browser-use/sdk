@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 import asyncio
 import random
+import re
 import ssl
 from datetime import date, time as dt_time
 from enum import Enum
@@ -12,7 +13,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel
 
-from .errors import APIKeySpendLimitError, BrowserUseError
+from .errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
 
 _RETRY_GET_STATUSES = {502, 503, 504}
 _DEFAULT_MAX_RETRIES = 3
@@ -40,10 +41,13 @@ def _clean_json(data: Any) -> Any:
     return data
 
 
-def _should_retry(method: str, status_code: int) -> bool:
-    return status_code == 429 or (
-        method.upper() == "GET" and status_code in _RETRY_GET_STATUSES
-    )
+def _should_retry(method: str, response: httpx.Response) -> bool:
+    if response.status_code == 429:
+        return True
+    if method.upper() != "GET" or response.status_code not in _RETRY_GET_STATUSES:
+        return False
+    # The refusal of a restricted credential is permanent, so a retry only delays the error.
+    return b'"credential_not_supported"' not in response.content
 
 
 # GET only: a write may have reached the server. Read timeouts are excluded so a hang fails after one timeout.
@@ -114,11 +118,23 @@ def _raise_for_status(response: httpx.Response) -> None:
             cap=fields.get("cap"),
             spent=fields.get("spent"),
         )
+    code = body.get("code") if isinstance(body, dict) else None
+    if code == "credential_not_supported":
+        raise CredentialNotSupportedError(response.status_code, message, detail, retry_after)
     raise BrowserUseError(response.status_code, message, detail, retry_after)
 
 
 _MAX_RETRY_AFTER = 10.0
 _SPEND_LIMIT_CODE = "api_key_monthly_spend_limit_reached"
+
+
+def _check_api_key(api_key: str) -> None:
+    """Refuse a key that httpx cannot send, because the error of httpx prints the key."""
+    if not api_key.isascii() or api_key != api_key.strip(" \t") or re.search(r"[\0\n\v\f\r]", api_key):
+        raise ValueError(
+            "The API key has a character that is not allowed in an HTTP header, such as a newline or a space at its end. "
+            "Check the api_key argument or BROWSER_USE_API_KEY."
+        )
 
 
 class SyncHttpClient:
@@ -130,13 +146,17 @@ class SyncHttpClient:
         api_key: str,
         timeout: float = 30.0,
         max_retries: int = _DEFAULT_MAX_RETRIES,
+        *,
+        auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
+        _check_api_key(api_key)
         self._max_retries = max_retries
         self._client = httpx.Client(
             base_url=base_url,
-            headers={"X-Browser-Use-API-Key": api_key},
+            headers=None if auth else {"X-Browser-Use-API-Key": api_key},
+            auth=auth,
             timeout=timeout,
         )
 
@@ -163,7 +183,7 @@ class SyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     time.sleep(delay)
@@ -194,7 +214,7 @@ class AsyncHttpClient:
     """Asynchronous HTTP client with retry and error handling.
 
     Pass ``x402_client`` to authenticate via the x402 payment protocol instead
-    of an API key. When ``x402_client`` is set, an ``x402HttpxClient`` is used
+    of an API key. When ``x402_client`` is set, a client that can pay is used
     as the underlying transport. ``api_key`` is optional in that mode — if
     non-empty, it triggers top-up behavior (backend credits the API key's
     project instead of one auto-created from the wallet).
@@ -208,21 +228,29 @@ class AsyncHttpClient:
         max_retries: int = _DEFAULT_MAX_RETRIES,
         *,
         x402_client: Any = None,
+        x402_private_key: str | None = None,
+        auth: httpx.Auth | None = None,
     ) -> None:
         if max_retries < 0:
             raise ValueError("max_retries must be >= 0")
+        _check_api_key(api_key)
         self._max_retries = max_retries
         # x402 pays per request, so a replayed GET could pay twice.
         self._retry_transport = x402_client is None
         if x402_client is not None:
             from .x402 import x402_async_httpx_client
             self._client = x402_async_httpx_client(
-                x402_client, base_url=base_url, timeout=timeout, api_key=api_key
+                x402_client,
+                base_url=base_url,
+                timeout=timeout,
+                api_key=api_key,
+                private_key=x402_private_key,
             )
         else:
             self._client = httpx.AsyncClient(
                 base_url=base_url,
-                headers={"X-Browser-Use-API-Key": api_key},
+                headers=None if auth else {"X-Browser-Use-API-Key": api_key},
+                auth=auth,
                 timeout=timeout,
             )
 
@@ -249,7 +277,7 @@ class AsyncHttpClient:
                     continue
                 raise
 
-            if _should_retry(method, response.status_code) and attempt < self._max_retries:
+            if _should_retry(method, response) and attempt < self._max_retries:
                 delay = _retry_delay(response, attempt)
                 if delay is not None:
                     await asyncio.sleep(delay)

@@ -2,11 +2,13 @@ import asyncio
 import copy
 import json
 import pickle
+import traceback
 from collections.abc import Callable
 from datetime import date, datetime, time as dt_time, timezone
 from unittest.mock import patch
 from uuid import UUID
 
+import h11
 import httpx
 import pytest
 
@@ -14,11 +16,12 @@ from browser_use_sdk import (
     APIKeySpendLimitError,
     BrowserSessionStatus,
     BrowserUseError,
+    CredentialNotSupportedError,
     ProxyCountryCode,
     SessionSettings,
     SkillCategory,
 )
-from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient, _clean_params
+from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient, _check_api_key, _clean_params
 from browser_use_sdk.v2.resources.browsers import Browsers
 from browser_use_sdk.v2.resources.skills import AsyncSkills
 from browser_use_sdk.v4.resources.runs import Runs
@@ -196,6 +199,33 @@ def test_request_forwards_headers_alongside_authentication() -> None:
     assert requested_headers["X-Browser-Use-API-Key"] == "test"
 
 
+@pytest.mark.parametrize("client", [SyncHttpClient, AsyncHttpClient])
+@pytest.mark.parametrize("key", ["SECRET\n", "SECRET\r\n", "SECRET ", " SECRET", "SEC\nRET", "SECRET\0", "SECRET\u2019"])
+def test_an_invalid_api_key_is_refused_and_not_printed(
+    client: type[SyncHttpClient] | type[AsyncHttpClient], key: str
+) -> None:
+    with pytest.raises(ValueError, match="API key has a character that is not allowed") as raised:
+        client("https://api.example.com", key)
+    printed = repr(raised.value) + "".join(traceback.format_exception(raised.type, raised.value, raised.tb))
+    assert "SEC" not in printed
+
+
+def test_the_api_key_check_refuses_only_what_the_http_library_refuses() -> None:
+    for code in range(128):
+        for key in (f"{chr(code)}ab", f"a{chr(code)}b", f"ab{chr(code)}"):
+            errors = []
+            for send in (
+                lambda: h11.Request(method="GET", target="/", headers=[("Host", "a"), ("X-Key", key)]),
+                lambda: _check_api_key(key),
+            ):
+                try:
+                    send()
+                    errors.append(False)
+                except (h11.LocalProtocolError, ValueError):
+                    errors.append(True)
+            assert errors[0] == errors[1], repr(key)
+
+
 def _mock_client(handler: Callable[[httpx.Request], httpx.Response]) -> SyncHttpClient:
     client = SyncHttpClient("https://api.example.com", "test")
     client._client.close()
@@ -209,6 +239,28 @@ def test_purge_accepts_202_with_empty_body() -> None:
     client = _mock_client(lambda _: httpx.Response(202, headers={"Retry-After": "60"}))
 
     assert Sessions(client).purge("session-id") is None
+
+
+@pytest.mark.parametrize("status", [503, 403, 409], ids=["Go surface", "Python surface", "v4 surface"])
+def test_refused_restricted_credential_raises_typed_error(status: int) -> None:
+    reply = {"detail": "This API surface does not support a restricted credential.", "code": "credential_not_supported"}
+    requests: list[httpx.Request] = []
+    client = _mock_client(lambda request: requests.append(request) or httpx.Response(status, json=reply))
+
+    with pytest.raises(CredentialNotSupportedError) as raised:
+        client.request("GET", "/tasks")
+
+    assert len(requests) == 1, "the refusal is permanent, so the client must not retry it"
+    assert raised.value.status_code == status
+    assert raised.value.code == "credential_not_supported"
+    assert raised.value.recovery["cause"] == "credential_not_supported"
+    assert raised.value.recovery["fix"] == (
+        "Use a v4 operation that accepts your credential. "
+        "If the operation and project policy allow an ordinary API key, use one for the same project and region."
+    )
+    assert "Call API v4, or use an unrestricted API key" in raised.value.message
+    assert reply["detail"] in raised.value.message
+    assert pickle.loads(pickle.dumps(raised.value)).message == raised.value.message
 
 
 def test_spend_limit_402_raises_typed_error() -> None:

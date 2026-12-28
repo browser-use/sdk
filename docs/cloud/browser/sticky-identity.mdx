@@ -1,0 +1,153 @@
+---
+title: "Browser profiles: stay logged in, same fingerprint"
+sidebarTitle: "Profiles"
+description: "Save logins in a browser profile and reuse them across cloud browsers. Same profile, same fingerprint and exit IP. Sync local logins in one command."
+icon: "fingerprint"
+---
+
+A profile is a saved browser identity. Log in once, then start every later
+browser with the same `profileId`: it opens already logged in, and the site
+sees the same device each time.
+
+<picture className="block dark:hidden">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-profile-light-mobile.svg" />
+  <img src="/cloud/images/browser-profile-light.svg" alt="All three browsers start with the same profileId. Browser 1 logs in and saves its state to the profile. Browsers 2 and 3 load that state and begin logged in." noZoom />
+</picture>
+<picture className="hidden dark:block">
+  <source media="(max-width: 600px)" srcSet="/cloud/images/browser-profile-dark-mobile.svg" />
+  <img src="/cloud/images/browser-profile-dark.svg" alt="All three browsers start with the same profileId. Browser 1 logs in and saves its state to the profile. Browsers 2 and 3 load that state and begin logged in." noZoom />
+</picture>
+
+## Ways to log in
+
+| Way | Use it when |
+| --- | --- |
+| [Profile](#use-a-profile) | You log in once and reuse the session |
+| [Profile sync](#sync-local-logins) | You are already logged in on your own Chrome (some sites ask again) |
+| [Human takeover](#two-factor-logins) | A person must enter a code or approve |
+| [Secrets](/cloud/guides/secrets) | An agent run needs a password that must not be in the prompt |
+| [1Password](/cloud/guides/1password) | Logins and one-time codes are in a vault |
+| [Secure tokens](/cloud/guides/secure-tokens) (public beta) | The value must stay out of the browser too |
+
+## What a profile saves
+
+| Data | Saved |
+| --- | --- |
+| Cookies, including partitioned (CHIPS) cookies | Yes |
+| localStorage | Yes |
+| Fingerprint | Yes |
+| Exit IP | Tied to the profile, best effort |
+| IndexedDB, sessionStorage, HTTP cache, saved passwords | No |
+
+## Use a profile
+
+Create one in the [dashboard](https://cloud.browser-use.com/settings?tab=profiles)
+or with `POST /api/v4/profiles`, then pass its ID. Use one profile per end user.
+
+<CodeGroup>
+```python Python
+profile = client.profiles.create(name="alice")
+session = client.browsers.create(profile_id=str(profile.id))
+```
+```typescript TypeScript
+const profile = await client.profiles.create({ name: "alice" });
+const session = await client.browsers.create({ profileId: profile.id });
+```
+```bash curl
+curl https://api.browser-use.com/api/v4/browsers \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"profileId":"YOUR_PROFILE_ID"}'
+```
+</CodeGroup>
+
+Use the browser's existing context (`browser.contexts[0]`). A new context does
+not get the profile's cookies. For an [agent run](/cloud/agent/quickstart), pass
+`browserSettings.profileId` instead.
+
+### Start an agent with a saved login
+
+Use a profile from the same project. With a V4 client and the profile ID, start a new session:
+
+<CodeGroup>
+```python Python
+run = client.runs.create(
+    "Check whether the account page shows me as signed in. Do not change anything.",
+    browser_settings={"profileId": str(profile.id)},
+)
+```
+```typescript TypeScript
+const run = await client.runs.create({
+  task: "Check whether the account page shows me as signed in. Do not change anything.",
+  browserSettings: { profileId: profile.id },
+});
+```
+</CodeGroup>
+
+Include the URL of your own account page in the task. To verify persistence, finish signing in, stop the first browser, wait up to 30 seconds in the EU for the profile to save, then open the same site in a new browser with the same profile. An expired session still requires a fresh login.
+
+## Same fingerprint and exit IP
+
+The first browser on a new profile picks a realistic fingerprint (user agent,
+`navigator` hardware, screen, GPU and WebGL, media devices) and saves it. Every
+later browser loads it. You cannot read or set it.
+
+Browsers on the same profile and the same managed `proxyCountryCode` share one residential
+proxy session, so they usually get the same exit IP, also when they run in
+parallel. Timezone and language follow the exit IP and country.
+
+The fingerprint changes only when Chromium gets a new major version or no
+browser has saved the profile yet. The IP changes when you change the country,
+change a running browser's proxy, or the residential IP goes offline. Do not
+use it for allowlisting.
+
+## Sync local logins
+
+Copy logins from your own Chrome into a profile:
+
+```bash
+export BROWSER_USE_API_KEY=your_key
+curl -fsSL https://browser-use.com/profile.sh | sh
+```
+
+Pick the accounts to sync, then use the returned profile ID. Re-sync when a
+site's login expires or asks you to verify again. Running browsers keep their old state, so start a new one.
+
+## Two-factor logins
+
+- **Profile.** Log in once (synced or by hand), and later browsers skip 2FA
+  while the site's cookies are valid.
+- **Human takeover.** Open the browser's `liveUrl`, let a person enter the code,
+  then continue. For agent runs, see [Human in the loop](/cloud/agent/sessions#human-in-the-loop).
+
+Before handing control to a person, set [keepAlive](/cloud/agent/sessions#keep-the-browser-open-between-runs) on the run to allow enough time. Free and zero data retention projects always use 120 seconds.
+
+For a fresh challenge, have the agent stop at the login page. Open the private live view yourself, complete the site's prompt, then send a follow-up using the **same** `sessionId` before the browser expires. If it expired, start a new browser and verify the account again. [Python and TypeScript handoff](/cloud/agent/sessions#human-in-the-loop).
+
+Never put passwords or TOTP secrets in a prompt. Use [Secrets](/cloud/guides/secrets).
+
+## Limits
+
+- **Parallel browsers.** In the US, cookie and localStorage changes reach the
+  profile and its other running browsers within about a second. Do not log in
+  or out in several at once.
+- **New profile.** Run and stop one browser before starting several in
+  parallel, so they share one fingerprint.
+- **EU.** Profiles save when the browser stops, up to about 30 seconds later.
+  Log in with one browser, stop it, wait, then start the others.
+- **IndexedDB logins.** Sites that keep their token only in IndexedDB may not
+  stay logged in.
+- **Delete.** `DELETE /api/v4/profiles/{id}` returns `409` while a browser
+  uses the profile. Deleting does not sign out the site account.
+
+## Send feedback
+
+Feedback is optional. Coding agents must show the report to the user and get approval before sending it. No API key needed.
+
+```bash
+curl -s -X POST https://api.browser-use.com/api/v4/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"message":"kind: integration_report\nPage: /cloud/browser/sticky-identity\nBuilt: ...\nWorked: ...\nProblems: ...\nMissing: ...\nCompared: ..."}'
+```
+
+`kind` is `integration_report`, `feature_request` or `bug`. No user data or keys. [More](/cloud/guides/feedback)

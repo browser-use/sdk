@@ -18,9 +18,16 @@ from browser_use_sdk._core.http import AsyncHttpClient, SyncHttpClient
 from browser_use_sdk.v4 import (
     InlineSecretSource,
     OnePasswordSecretSource,
+    QueuedMessage,
+    QueueMessageRequest,
     RunBrowserSettings,
     RunJudgeSettings,
+    RunModel,
     SecretBinding,
+    SecureLinkBinding,
+    SecureLinkSource,
+    SecureTokenBinding,
+    SecureTokenCategory,
 )
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
 from browser_use_sdk.v4.resources.extensions import AsyncExtensions, Extensions
@@ -590,6 +597,65 @@ def test_runs_create_serializes_onepassword_binding() -> None:
     }
 
 
+@pytest.mark.parametrize("resource", ["runs", "browsers", "async runs", "async browsers"])
+def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> None:
+    token = [{"alias": "password", "token": "dummy"}]
+    answer = _active_browser() if resource.endswith("browsers") else {
+        "id": RUN_ID, "status": "queued", "model": "bu-fast", "sessionId": SESSION_ID,
+        "workspaceId": WORKSPACE_ID, "eventsUrl": f"https://api.browser-use.com/api/v4/runs/{RUN_ID}/events"}
+    http = (FakeAsyncHttp if resource.startswith("async") else FakeSyncHttp)([{**answer, "secureTokens": token}])
+    inline = {"alias": "password", "category": "token", "allowedDomains": ["example.com"],
+              "source": {"type": "inline", "value": "not-masked"}}
+    link = {"source": {"type": "secureLink", "id": SESSION_ID}}
+    items: list[Any] = [
+        SecureTokenBinding(
+            alias="password", category=SecureTokenCategory.token, allowedDomains=["example.com"],
+            source=InlineSecretSource(type="inline", value=SecretStr("not-masked"))),
+        SecureLinkBinding(source=SecureLinkSource(type="secureLink", id=UUID(SESSION_ID))),
+        link,
+        SESSION_ID,
+    ]
+
+    if resource == "runs":
+        created: Any = Runs(http).create("t", secure_tokens=items)  # type: ignore[arg-type]
+    elif resource == "browsers":
+        created = Browsers(http).create(secure_tokens=items)  # type: ignore[arg-type]
+    elif resource == "async runs":
+        created = asyncio.run(AsyncRuns(http).create("t", secure_tokens=items))  # type: ignore[arg-type]
+    else:
+        created = asyncio.run(AsyncBrowsers(http).create(secure_tokens=items))  # type: ignore[arg-type]
+
+    assert http.calls[0][2]["secureTokens"] == [inline, link, link, SESSION_ID]
+    assert [item.model_dump() for item in created.secure_tokens] == token
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_add_secure_tokens_sends_the_real_value_to_the_run(is_async: bool) -> None:
+    answer = {"secureTokens": [{"alias": "password", "token": "dummy"}]}
+    http = (FakeAsyncHttp if is_async else FakeSyncHttp)([answer])
+    item = SecureTokenBinding(
+        alias="password", category=SecureTokenCategory.token, allowedDomains=["example.com"],
+        source=InlineSecretSource(type="inline", value=SecretStr("not-masked")))
+
+    if is_async:
+        added = asyncio.run(AsyncRuns(http).add_secure_tokens(RUN_ID, [item]))  # type: ignore[arg-type]
+    else:
+        added = Runs(http).add_secure_tokens(RUN_ID, [item])  # type: ignore[arg-type]
+
+    assert http.calls[0][:2] == ("POST", f"/runs/{RUN_ID}/secure-tokens")
+    assert http.calls[0][2] == {"secureTokens": [{
+        "alias": "password", "category": "token", "allowedDomains": ["example.com"],
+        "source": {"type": "inline", "value": "not-masked"}}]}
+    assert added.model_dump(by_alias=True) == answer
+
+
+def test_create_refuses_one_string_as_secure_tokens() -> None:
+    http = FakeSyncHttp([])
+    with pytest.raises(TypeError, match="takes a list"):
+        Runs(http).create("t", secure_tokens=SESSION_ID)  # type: ignore[arg-type]
+    assert not http.calls
+
+
 def test_runs_list_cursor_pagination() -> None:
     http = FakeSyncHttp(
         [
@@ -663,6 +729,20 @@ def test_sessions_send_message() -> None:
     assert body == {"text": "also check the careers page", "interrupt": True}
     assert http.headers[0] == {"X-V4-Queue-Deduplicate": "exact-text-v1"}
     assert msg.status.value == "pending"
+
+
+def test_names_of_3_12_1_still_work() -> None:
+    message = QueueMessageRequest(text="hi", interrupt=True)
+    assert (message.text, message.interrupt, message.attached_file_ids) == ("hi", True, None)
+    assert QueueMessageRequest(confirmInputId=7).confirm_input_id == 7
+    message.text = "changed"
+    assert message.model_dump(by_alias=True, exclude_none=True) == {"text": "changed", "interrupt": True}
+    for refused in ({}, {"confirmInputId": 7, "text": "hi"}):
+        with pytest.raises(ValueError):
+            QueueMessageRequest(**refused)
+    assert RunModel.deepseek_v4_flash_vision.value == "deepseek-v4-flash-vision"
+    saved = {key: value for key, value in _queued_message().items() if key != "needsConfirmation"}
+    assert QueuedMessage.model_validate(saved).needs_confirmation is False
 
 
 def test_sessions_queue_list() -> None:
