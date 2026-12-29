@@ -630,7 +630,8 @@ def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> Non
 
 
 @pytest.mark.parametrize("is_async", [False, True])
-def test_add_secure_tokens_sends_the_real_value_to_the_run(is_async: bool) -> None:
+@pytest.mark.parametrize("owner", ["runs", "browsers"])
+def test_add_secure_tokens_sends_the_real_value(is_async: bool, owner: str) -> None:
     answer = {"secureTokens": [{"alias": "password", "token": "dummy"}]}
     http = (FakeAsyncHttp if is_async else FakeSyncHttp)([answer])
     item = SecureTokenBinding(
@@ -638,11 +639,13 @@ def test_add_secure_tokens_sends_the_real_value_to_the_run(is_async: bool) -> No
         source=InlineSecretSource(type="inline", value=SecretStr("not-masked")))
 
     if is_async:
-        added = asyncio.run(AsyncRuns(http).add_secure_tokens(RUN_ID, [item]))  # type: ignore[arg-type]
+        resource: Any = AsyncRuns(http) if owner == "runs" else AsyncBrowsers(http)  # type: ignore[arg-type]
+        added = asyncio.run(resource.add_secure_tokens(RUN_ID, [item]))
     else:
-        added = Runs(http).add_secure_tokens(RUN_ID, [item])  # type: ignore[arg-type]
+        resource = Runs(http) if owner == "runs" else Browsers(http)  # type: ignore[arg-type]
+        added = resource.add_secure_tokens(RUN_ID, [item])
 
-    assert http.calls[0][:2] == ("POST", f"/runs/{RUN_ID}/secure-tokens")
+    assert http.calls[0][:2] == ("POST", f"/{owner}/{RUN_ID}/secure-tokens")
     assert http.calls[0][2] == {"secureTokens": [{
         "alias": "password", "category": "token", "allowedDomains": ["example.com"],
         "source": {"type": "inline", "value": "not-masked"}}]}

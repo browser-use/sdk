@@ -72,7 +72,7 @@ The answer holds the token, never the value: `"secureTokens": [{"alias": "passwo
 
 ## Three ways to give a secret
 
-A run and a browser take all secure tokens in one field, `secureTokens`. Its list can hold inline values and secure links together. A secure link with `browserId` needs no field: it gives its secrets to a running browser. A run can also get [more secrets while it runs](/cloud/guides/secure-tokens-reference#add-secrets-to-a-run-while-it-runs).
+A run and a browser take all secure tokens in one field, `secureTokens`. Its list can hold inline values and secure links together. A secure link with `browserId` needs no field: it gives its secrets to a running browser. A [run](/cloud/guides/secure-tokens-reference#add-secrets-to-a-run-while-it-runs) and a [standalone browser](/cloud/guides/secure-tokens-reference#add-secrets-to-a-browser-while-it-runs) can also get more secrets while they run.
 
 | Flow | The value comes from | Use it when |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ In a `token` value, these become `-` in the token: `"`, `\`, `<`, `>`, `&`, `'`,
 Only these see a value:
 
 - the person who types it on the secure page (or your code, inline);
-- Browser Use Cloud, which checks it and then keeps it only encrypted or sealed for the relay (for a secure link with `browserId`, sealed at once with no other copy);
+- Browser Use Cloud, which checks it and then keeps it only encrypted, until the browser or the run ends (the value of a secure link without `browserId` waits encrypted until a run or a browser takes it, or until the link expires);
 - the relay, in memory while the browser lives, logging no value, token or body;
 - your rule hosts, in the requests a rule allows;
 - your [custom proxy](/cloud/guides/secure-tokens-reference#a-proxy-that-decrypts-https), only when it decrypts HTTPS and the relay trusts its CA.
@@ -110,13 +110,13 @@ The Browser Use proxy carries sealed values it cannot open. No API route returns
 
 ## Zero Data Retention
 
-For a browser, Browser Use stores no credential that it can read. A secure token keeps a sealed copy until the browser stops. A project with [Zero Data Retention](/cloud/zero-data-retention) can use:
+Browser Use keeps each credential only encrypted, and only while the browser or the run lives. Then it deletes the credential. A project with [Zero Data Retention](/cloud/zero-data-retention) can use:
 
 | Flow | With Zero Data Retention |
 | --- | --- |
-| Standalone browser with inline values | Yes |
+| Standalone browser with inline values, at its create or while it runs | Yes |
 | Secure link with `browserId`, for a running browser | Yes |
-| Agent run with inline values | Only when the project kept **Secrets**. The run also keeps an encrypted copy until it ends, as for a normal secret. |
+| Agent run with inline values | Only when the project kept **Secrets**. |
 | Secure link without `browserId` | No, the API answers `403` |
 
 ## Next steps

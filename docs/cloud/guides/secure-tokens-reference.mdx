@@ -21,6 +21,7 @@ Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention
 - [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens`, and returns the tokens in the same field.
 - [`POST /api/v4/runs/{run_id}/secure-tokens`](/cloud/api-v4/runs/add-secure-tokens): adds secure tokens to a run while it runs, and returns all tokens of the run.
 - [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
+- [`POST /api/v4/browsers/{browser_id}/secure-tokens`](/cloud/api-v4/browsers/add-secure-tokens): adds secure tokens to a standalone browser while it runs, and returns all tokens of the browser.
 - [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secureTokens` while the browser holds the secrets.
 
 Each route links to its page in the API reference, which has the full schema.
@@ -86,12 +87,14 @@ With `browserId`:
 
 - The browser must be a running standalone browser of your project. Else the
   create gets `422`.
-- The browser must have no secrets and no other open secure link. Else the create
-  gets `409`.
+- The browser can already have secrets, and the submit adds the new ones. It must
+  have no other open secure link. Else the create gets `409`.
 - The first secret of a browser ends its open connections one time, when you
   create the secure link. A page sees this as a change of the network: an open
   WebSocket closes, and a download that is not complete stops. New requests work
-  as before. A browser that got secrets at its create keeps its connections.
+  as before. A browser that got secrets at its create keeps its connections. Each
+  later secure link ends only the open connections to the hosts of all secrets of
+  the browser, old and new, at the submit.
 
 ## Read a secure link
 
@@ -218,7 +221,8 @@ The response is `200` with all secure tokens of the run, old and new:
 
 - The call takes about 5 to 10 seconds, and longer when the browser is slow. The
   SDKs stop after 30 seconds by default, but the API continues. When a repeated call then
-  gets `422` for the same alias, the run already has the secret. After the answer, the browser of the run
+  gets `422` for the same alias, the run already has a secret with that alias. It comes from
+  the first call, unless another call added it. After the answer, the browser of the run
   can use the new tokens. When the run has no browser yet, its next browser gets
   the secrets.
 - The agent gets a message with the new aliases and tokens after its current
@@ -227,12 +231,67 @@ The response is `200` with all secure tokens of the run, old and new:
 - The first secret of a running browser ends its open connections one time: an
   open WebSocket closes, and a download that is not complete stops. New requests
   work as before. Each later call ends only the open connections to the hosts of
-  the secrets, so an open request to such a host can fail one time.
+  all secrets, old and new, so an open request to such a host can fail one time.
 - The [limits](#limits) count old and new secrets together, and each alias is
   different. A `ttl` starts at the call.
 - Send one call at a time for each run. When a call fails, Browser Use gives
   the browser the earlier secrets again. In a rare case this also fails, and the
   earlier tokens then stop working in that browser.
+
+## Add secrets to a browser while it runs
+
+`POST /api/v4/browsers/{browser_id}/secure-tokens` gives more secrets to a running
+standalone browser. You can send it many times. `secureTokens` takes the same items
+as the create of a browser.
+
+```bash curl
+curl "https://api.browser-use.com/api/v4/browsers/$BROWSER_ID/secure-tokens" \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "secureTokens": [
+      {
+        "alias": "password",
+        "category": "token",
+        "allowedDomains": ["app.example.com"],
+        "source": {"type": "inline", "value": "SuperSecretPassword!"}
+      }
+    ]
+  }'
+```
+
+The response is `200` with all secure tokens of the browser, old and new:
+
+```json
+{
+  "secureTokens": [
+    {"alias": "username", "token": "zurfea26cz56"},
+    {"alias": "password", "token": "UgzlcJunbvcEpwqfjzh!"}
+  ]
+}
+```
+
+- The call takes about 5 to 10 seconds, and longer when the browser is slow. The
+  SDKs stop after 30 seconds by default, but the API continues. When a repeated call
+  then gets `422` for the same alias, the browser already has a secret with that alias. It
+  comes from the first call, unless another call added it. After the answer, the
+  browser can use the new tokens. The earlier tokens stay the same.
+- The first secret of a running browser ends its open connections one time: an
+  open WebSocket closes, and a download that is not complete stops. New requests
+  work as before. Each later call ends only the open connections to the hosts of
+  all secrets, old and new, so an open request to such a host can fail one time.
+- The [limits](#limits) count old and new secrets together, and each alias is
+  different. A `ttl` starts at the call.
+- Send one call at a time for each browser. When a call fails, Browser Use gives
+  the browser the earlier secrets again. In a rare case this also fails, and the
+  earlier tokens then stop working in that browser.
+- To add the earlier secrets again, Browser Use keeps the values encrypted until
+  the browser stops, and then deletes them. After a timeout or a crash, the delete
+  can take a few minutes.
+- A Zero Data Retention project can use only inline values in this call. It can also
+  create a secure link with `browserId`.
+- The browser of a run takes its secrets through
+  [the run](#add-secrets-to-a-run-while-it-runs).
 
 ## Swap rules
 
@@ -442,7 +501,7 @@ when the proxy may hold the values.
 | Different rule hosts in one run or browser | 32 |
 | Size of all values of one run or browser | 12232 bytes of JSON, with their tokens and rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
 | Open connections to rule hosts in one browser | 256. More connections fail. |
-| Request body of `POST /api/v4/secure-tokens` and `POST /api/v4/runs/{run_id}/secure-tokens` | 128 KiB |
+| Request body of `POST /api/v4/secure-tokens`, `POST /api/v4/runs/{run_id}/secure-tokens`, and `POST /api/v4/browsers/{browser_id}/secure-tokens` | 128 KiB |
 | New secure links in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
@@ -463,7 +522,7 @@ Other limits of the beta:
 
 ## Errors
 
-- **`404` on `/api/v4/secure-tokens` or `/api/v4/runs/{run_id}/secure-tokens`**
+- **`404` on `/api/v4/secure-tokens`, `/api/v4/runs/{run_id}/secure-tokens`, or `/api/v4/browsers/{browser_id}/secure-tokens`**
 
   The API key is missing or wrong, or it belongs to the other deployment. An [EU key](/cloud/eu-deployment) works only on `https://api.eu.browser-use.com`.
 - **`404` `Secure link not found`**
@@ -477,10 +536,25 @@ Other limits of the beta:
   The project has Zero Data Retention and did not keep **Secrets**, so a run takes no inline value. Use a standalone browser, or a project that kept **Secrets**.
 - **`413` `Request body too large`**
 
-  The body of `POST /api/v4/secure-tokens` or `POST /api/v4/runs/{run_id}/secure-tokens` is above 128 KiB. Use fewer or shorter rules.
-- **`409` `the browser already has secrets or an open secure link`**
+  The body of a call that takes secrets or creates a secure link is above 128 KiB. Use fewer or shorter rules.
+- **`409` `the browser already has an open secure link`**
 
-  A secure link with `browserId` names a browser that has secrets or a pending secure link. Start a new browser, or wait for the open secure link.
+  A secure link with `browserId` names a browser that has a pending secure link. Wait for the open secure link.
+- **`404` `Session not found`**
+
+  The ID is not a browser of your project, or the API key cannot use the browser. Check the ID and the API key.
+- **`409` `secure tokens need a running standalone browser; …`**
+
+  The browser stopped, or it belongs to a run. Start a new browser, or add the secrets to the run.
+- **`409` `another call adds secure tokens to this browser`**
+
+  Wait for the other call to end. Then send the call again.
+- **`409` `this browser cannot get more secure tokens; create a new browser with all of them`**
+
+  The browser got its secrets before this feature was available, or Browser Use has no copy of them. Create a new browser with all secrets.
+- **`502` `the browser did not take the new secure tokens`**
+
+  Browser Use tries to give the browser the earlier secrets again, and in a rare case this also fails. Send the call again. If it fails again, create a new browser with all secrets. A browser with `customProxy.ignoreCertErrors` cannot take secrets.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
   The browser stopped, belongs to another project, belongs to a run, or uses a custom proxy with `ignoreCertErrors`. Start a new standalone browser.
@@ -507,13 +581,13 @@ Other limits of the beta:
   Wait for the other call to end. Then send the call again, when the run did not end.
 - **`422` `the run already has a secret with the alias …`**
 
-  A call for a running run cannot replace a secret. Use a different alias.
+  A call for a running run cannot replace a secret. Use a different alias. A running browser gives the same error with `the browser`.
 - **`422` `a run can have at most 20 secrets`** or **`the secrets of a run can name at most 32 token hosts`**
 
-  The old and the new secrets of the run are above a [limit](#limits) together. Add fewer secrets, or use fewer hosts.
+  The old and the new secrets of the run are above a [limit](#limits) together. Add fewer secrets, or use fewer hosts. A running browser gives the same errors with `a browser`.
 - **`422` `secureTokens must have at least 1 item`**
 
-  The list of a call for a running run is empty. Send at least 1 secret.
+  The list of a call for a running run or browser is empty. Send at least 1 secret.
 - **`422` `secureTokens cannot be used with externalBrowser or customProxy.ignoreCertErrors`**
 
   The running run has one of these settings, so it takes no secure token. Start a new run without it.
@@ -582,7 +656,7 @@ Other limits of the beta:
   Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
 - **`503` `secure tokens are not available now`**
 
-  Browser Use cannot add secrets to a running run now. Send the request again.
+  Browser Use cannot add secrets to a running run or browser now. Send the request again.
 - **`503` `secret encryption is unavailable`**
 
   Browser Use could not encrypt or decrypt a value. Send the request again.
@@ -655,7 +729,7 @@ error of Chrome, as without a token. The site gets no request.
 An API key with chosen [permissions](/cloud/guides/permissions)
 needs `secrets:create` to create a secure link (with `browserId`, also
 `browsers:create`), `secrets:read` to read one, and `runs:create` to add secrets to a
-run while it runs. A key from before the permission list needs these scopes:
+run while it runs, and `browsers:create` to add secrets to a browser while it runs. A key from before the permission list needs these scopes:
 
 | Call | Scope |
 | --- | --- |
@@ -663,3 +737,4 @@ run while it runs. A key from before the permission list needs these scopes:
 | Create a secure link with `browserId` | `v4:runs:create` and `v4:browsers:create` |
 | Read a secure link | `v4:runs:read` |
 | Add secrets to a run while it runs | `v4:runs:create` |
+| Add secrets to a browser while it runs | `v4:browsers:create` |

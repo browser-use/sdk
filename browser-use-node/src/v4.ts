@@ -24,6 +24,7 @@ export type {
   BrowserListParams,
   BrowserLiveLink,
   BrowserLiveLinkBody,
+  BrowserSecureTokensBody,
   BrowserUploadUrl,
   BrowserUploadUrlBody,
   CreateBrowserBody,
@@ -89,6 +90,8 @@ export type RunCreateResponse = S["RunCreateResponse"];
 export type RunSummary = S["RunSummary"];
 export type RunSecureTokensRequest = S["RunSecureTokensRequest"];
 export type RunSecureTokensResponse = S["RunSecureTokensResponse"];
+export type BrowserSecureTokensRequest = S["BrowserSecureTokensRequest"];
+export type BrowserSecureTokensResponse = S["BrowserSecureTokensResponse"];
 export type RunStatusResponse = S["RunStatusResponse"];
 export type RunListResponse = S["RunListResponse"];
 export type RunEvent = S["RunEvent"];

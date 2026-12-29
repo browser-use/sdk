@@ -9,6 +9,7 @@ export type UpdateBrowserProxyBody = Omit<BrowserProxyUpdateRequest, "customProx
   customProxy?: Omit<CustomProxy, "ignoreCertErrors"> & { ignoreCertErrors?: boolean };
 } & Record<string, unknown>;
 type BrowserProxyView = components["schemas"]["BrowserProxyView"];
+type BrowserSecureTokensResponse = components["schemas"]["BrowserSecureTokensResponse"];
 type BrowserSessionView = components["schemas"]["BrowserSessionView"];
 type BrowserSessionItemView = components["schemas"]["BrowserSessionItemView"];
 type BrowserSessionListResponse = components["schemas"]["BrowserSessionListResponse"];
@@ -29,6 +30,8 @@ export type CreateBrowserBody = Partial<Omit<CreateBrowserSessionRequest, "secur
   // The API still accepts the ID of a secure link as a plain string.
   secureTokens?: (NonNullable<CreateBrowserSessionRequest["secureTokens"]>[number] | string)[] | null;
 };
+
+export type BrowserSecureTokensBody = { secureTokens: NonNullable<CreateBrowserBody["secureTokens"]> };
 
 export interface CreateBrowserOptions {
   /** Key that makes a repeat of the create return the first browser, for a restricted credential; the default is a new UUID. */
@@ -157,6 +160,11 @@ export class Browsers {
   /** Mint a short-lived link to the live view of the browser. */
   liveLink(sessionId: string, body: BrowserLiveLinkBody = {}): Promise<BrowserLiveLink> {
     return this.http.post<BrowserLiveLink>(`/browsers/${sessionId}/live-links`, body);
+  }
+
+  /** Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser. */
+  addSecureTokens(sessionId: string, body: BrowserSecureTokensBody): Promise<BrowserSecureTokensResponse> {
+    return this.http.post<BrowserSecureTokensResponse>(`/browsers/${sessionId}/secure-tokens`, body);
   }
 
   /** Stop a browser session and refund its unused time. */

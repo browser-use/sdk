@@ -1172,6 +1172,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/browsers/{browser_id}/secure-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Secure Tokens
+         * @description **Public beta.** A Zero Data Retention project can use only inline values here. It can also create a secure link with `browserId`.
+         *
+         *     Add secure tokens to a standalone browser while it runs, many times. The answer has all secure tokens of the browser, old and new.
+         *
+         *     The first secret of a running browser ends its open connections one time. Send one call at a time for each browser.
+         *
+         *     See [Add secrets to a browser while it runs](/cloud/guides/secure-tokens-reference#add-secrets-to-a-browser-while-it-runs).
+         */
+        post: operations["add_browser_secure_tokens_browsers__browser_id__secure_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3377,6 +3403,22 @@ export interface components {
             /**
              * Securetokens
              * @description The secure token of each secret of the run, old and new.
+             */
+            secureTokens: components["schemas"]["SecureToken"][];
+        };
+        /** BrowserSecureTokensRequest */
+        BrowserSecureTokensRequest: {
+            /**
+             * Securetokens
+             * @description The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a browser. The browser has at most 20 secrets, old and new.
+             */
+            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[];
+        };
+        /** BrowserSecureTokensResponse */
+        BrowserSecureTokensResponse: {
+            /**
+             * Securetokens
+             * @description The secure token of each secret of the browser, old and new.
              */
             secureTokens: components["schemas"]["SecureToken"][];
         };
@@ -6453,7 +6495,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The browser of `browserId` already has secrets or an open secure link. */
+            /** @description The browser of `browserId` already has an open secure link, another call adds secrets to it, or it cannot take more secrets. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6591,6 +6633,117 @@ export interface operations {
                 };
             };
             /** @description The run ended, another call adds secrets to this run, or the browser of the run changed during the call. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request body is larger than 128 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Invalid request: `detail` is a list for schema errors, and a string otherwise. No error repeats a secret value. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string | components["schemas"]["ValidationError"][];
+                    };
+                };
+            };
+            /** @description The browser did not take the secrets. Send the call again. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Browser Use cannot add or encrypt secrets now. Send the call again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    add_browser_secure_tokens_browsers__browser_id__secure_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                browser_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserSecureTokensRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSecureTokensResponse"];
+                };
+            };
+            /** @description The API key lacks the permission `browsers:create`, or the project has Zero Data Retention and the call names a secure link. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Browser not found, or the API key is missing, wrong, or of the other deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                    "text/plain": string;
+                };
+            };
+            /** @description The browser stopped or belongs to a run, another call adds secrets to this browser, or the browser cannot get more secrets. */
             409: {
                 headers: {
                     [name: string]: unknown;
