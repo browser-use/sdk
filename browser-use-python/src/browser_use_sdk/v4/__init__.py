@@ -21,6 +21,8 @@ from ..generated.v4.models import (
     BrowserExtensionView,
     BrowserProxyUpdateRequest,
     BrowserProxyView,
+    BrowserSecureTokensRequest,
+    BrowserSecureTokensResponse,
     CaBundle,
     CaBundleUrl,
     Category as SecureTokenCategory,
@@ -144,6 +146,8 @@ __all__ = [
     # Browser models
     "BrowserProxyUpdateRequest",
     "BrowserProxyView",
+    "BrowserSecureTokensRequest",
+    "BrowserSecureTokensResponse",
     "BrowserProxyMode",
     "CaBundle",
     "CaBundleUrl",

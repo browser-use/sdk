@@ -16,6 +16,7 @@ from ...generated.v4.models import (
     BrowserAccessTokenRevoked,
     BrowserDownloadListResponse,
     BrowserProxyView,
+    BrowserSecureTokensResponse,
     BrowserSessionItemView,
     BrowserSessionListResponse,
     BrowserSessionView,
@@ -285,6 +286,21 @@ class Browsers:
             self._http.request("POST", f"/browsers/{session_id}/live-links", json=body)
         )
 
+    def add_secure_tokens(
+        self,
+        session_id: str | UUID,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+        **extra: Any,
+    ) -> BrowserSecureTokensResponse:
+        """Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser."""
+        return BrowserSecureTokensResponse.model_validate(
+            self._http.request(
+                "POST",
+                f"/browsers/{session_id}/secure-tokens",
+                json={"secureTokens": _secure_tokens_body(secure_tokens), **extra},
+            )
+        )
+
     def stop(self, session_id: str | UUID) -> BrowserSessionView:
         """Stop a browser session and refund its unused time."""
         return BrowserSessionView.model_validate(
@@ -495,6 +511,21 @@ class AsyncBrowsers:
         body = _build_live_link_body(ttl_seconds, mode, extra)
         return BrowserLiveLink.model_validate(
             await self._http.request("POST", f"/browsers/{session_id}/live-links", json=body)
+        )
+
+    async def add_secure_tokens(
+        self,
+        session_id: str | UUID,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+        **extra: Any,
+    ) -> BrowserSecureTokensResponse:
+        """Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser."""
+        return BrowserSecureTokensResponse.model_validate(
+            await self._http.request(
+                "POST",
+                f"/browsers/{session_id}/secure-tokens",
+                json={"secureTokens": _secure_tokens_body(secure_tokens), **extra},
+            )
         )
 
     async def stop(self, session_id: str | UUID) -> BrowserSessionView:
