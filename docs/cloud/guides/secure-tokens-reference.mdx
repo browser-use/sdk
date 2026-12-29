@@ -16,8 +16,8 @@ Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention
 
 ## Routes
 
-- [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
-- [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
+- [`POST /api/v4/secure-links`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
+- [`GET /api/v4/secure-links/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
 - [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens`, and returns the tokens in the same field.
 - [`POST /api/v4/runs/{run_id}/secure-tokens`](/cloud/api-v4/runs/add-secure-tokens): adds secure tokens to a run while it runs, and returns all tokens of the run.
 - [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
@@ -31,7 +31,7 @@ All routes take the header `X-Browser-Use-API-Key`. No route returns a value.
 ## Create a secure link
 
 ```bash curl
-curl https://api.browser-use.com/api/v4/secure-tokens \
+curl https://api.browser-use.com/api/v4/secure-links \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -101,7 +101,7 @@ With `browserId`:
 Set `REQUEST_ID` to the `id` of the create answer.
 
 ```bash curl
-curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
+curl "https://api.browser-use.com/api/v4/secure-links/$REQUEST_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
@@ -497,12 +497,12 @@ when the proxy may hold the values.
 | Different rule hosts in one run or browser | 32 |
 | Size of all values of one run or browser | 12232 bytes of JSON, with their tokens and rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
 | Open connections to rule hosts in one browser | 256. More connections fail. |
-| Request body of `POST /api/v4/secure-tokens`, `POST /api/v4/runs/{run_id}/secure-tokens`, and `POST /api/v4/browsers/{browser_id}/secure-tokens` | 128 KiB |
+| Request body of `POST /api/v4/secure-links`, `POST /api/v4/runs/{run_id}/secure-tokens`, and `POST /api/v4/browsers/{browser_id}/secure-tokens` | 128 KiB |
 | New secure links in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
 | Life of the secrets in a browser | Until the browser stops, at most 4 hours. Earlier with a [proxy CA](#a-proxy-that-decrypts-https) that ends before. |
-| Loads and submits of one link on the secure page | About 10 in a minute, and about 30 from one IP address for all links. More get `429`. This limit does not count `GET /api/v4/secure-tokens/{id}`. |
+| Loads and submits of one link on the secure page | About 10 in a minute, and about 30 from one IP address for all links. More get `429`. This limit does not count `GET /api/v4/secure-links/{id}`. |
 
 Other limits of the beta:
 
@@ -518,7 +518,7 @@ Other limits of the beta:
 
 ## Errors
 
-- **`404` on `/api/v4/secure-tokens`, `/api/v4/runs/{run_id}/secure-tokens`, or `/api/v4/browsers/{browser_id}/secure-tokens`**
+- **`404` on `/api/v4/secure-links`, `/api/v4/runs/{run_id}/secure-tokens`, or `/api/v4/browsers/{browser_id}/secure-tokens`**
 
   The API key is missing or wrong, or it belongs to the other deployment. An [EU key](/cloud/eu-deployment) works only on `https://api.eu.browser-use.com`.
 - **`404` `Secure link not found`**

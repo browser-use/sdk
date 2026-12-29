@@ -26,10 +26,7 @@ export type BrowserAccessEventList = Omit<components["schemas"]["BrowserAccessEv
   items: BrowserAccessEvent[];
 };
 type CreateBrowserSessionRequest = components["schemas"]["CreateBrowserSessionRequest"];
-export type CreateBrowserBody = Partial<Omit<CreateBrowserSessionRequest, "secureTokens">> & {
-  // The API still accepts the ID of a secure link as a plain string.
-  secureTokens?: (NonNullable<CreateBrowserSessionRequest["secureTokens"]>[number] | string)[] | null;
-};
+export type CreateBrowserBody = Partial<CreateBrowserSessionRequest>;
 
 export type BrowserSecureTokensBody = { secureTokens: NonNullable<CreateBrowserBody["secureTokens"]> };
 

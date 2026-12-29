@@ -1782,7 +1782,7 @@ class SecureLinkSource(BaseModel):
     type: Literal['secureLink'] = Field(..., title='Type')
     id: UUID = Field(
         ...,
-        description='The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`.',
+        description='The `id` of a submitted secure link of `POST /secure-links` without `browserId`.',
         title='Id',
     )
 

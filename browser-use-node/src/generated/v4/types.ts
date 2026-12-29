@@ -1096,7 +1096,7 @@ export interface paths {
         patch: operations["update_network_policy_network_policies__policy_id__patch"];
         trace?: never;
     };
-    "/secure-tokens": {
+    "/secure-links": {
         parameters: {
             query?: never;
             header?: never;
@@ -1109,20 +1109,20 @@ export interface paths {
          * Create Secure Link
          * @description **Public beta.** A Zero Data Retention project needs `browserId`, else it gets `403`.
          *
-         *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.
+         *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-links/{secure_link_id}` returns a secure token for each secret, and no route returns a value.
          *
          *     Without `browserId`, give the ID in `secureTokens` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.
          *
          *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
          */
-        post: operations["create_secure_token_secure_tokens_post"];
+        post: operations["create_secure_link_secure_links_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/secure-tokens/{secure_token_id}": {
+    "/secure-links/{secure_link_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1137,7 +1137,7 @@ export interface paths {
          *
          *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
          */
-        get: operations["get_secure_token_secure_tokens__secure_token_id__get"];
+        get: operations["get_secure_link_secure_links__secure_link_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3355,7 +3355,7 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`.
+             * @description The `id` of a submitted secure link of `POST /secure-links` without `browserId`.
              */
             id: string;
         };
@@ -6430,7 +6430,7 @@ export interface operations {
             };
         };
     };
-    create_secure_token_secure_tokens_post: {
+    create_secure_link_secure_links_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6509,12 +6509,12 @@ export interface operations {
             };
         };
     };
-    get_secure_token_secure_tokens__secure_token_id__get: {
+    get_secure_link_secure_links__secure_link_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                secure_token_id: string;
+                secure_link_id: string;
             };
             cookie?: never;
         };
