@@ -6495,7 +6495,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The browser of `browserId` already has secrets or an open secure link. */
+            /** @description The browser of `browserId` already has an open secure link, another call adds secrets to it, or it cannot take more secrets. */
             409: {
                 headers: {
                     [name: string]: unknown;

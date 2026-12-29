@@ -3177,8 +3177,8 @@ have no other open secure link. Else the create gets `409`.
 create the secure link. A page sees this as a change of the network: an open
 WebSocket closes, and a download that is not complete stops. New requests work
 as before. A browser that got secrets at its create keeps its connections. Each
-later secure link ends only the open connections to the hosts of its secrets,
-at the submit.
+later secure link ends only the open connections to the hosts of all secrets of
+the browser, old and new, at the submit.
 
 ## Read a secure link
 
@@ -3314,7 +3314,7 @@ new run.
 - The first secret of a running browser ends its open connections one time: an
 open WebSocket closes, and a download that is not complete stops. New requests
 work as before. Each later call ends only the open connections to the hosts of
-the secrets, so an open request to such a host can fail one time.
+all secrets, old and new, so an open request to such a host can fail one time.
 - The [limits](#limits) count old and new secrets together, and each alias is
 different. A `ttl` starts at the call.
 - Send one call at a time for each run. When a call fails, Browser Use gives
@@ -3354,12 +3354,14 @@ The response is `200` with all secure tokens of the browser, old and new:
 }
 ```
 
-- The call takes about 5 to 10 seconds. After the answer, the browser can use the
-new tokens. The earlier tokens stay the same.
+- The call takes about 5 to 10 seconds, and longer when the browser is slow. The
+SDKs stop after 30 seconds by default, but the API continues. When a repeated call
+then gets `422` for the same alias, the browser already has the secret. After the
+answer, the browser can use the new tokens. The earlier tokens stay the same.
 - The first secret of a running browser ends its open connections one time: an
 open WebSocket closes, and a download that is not complete stops. New requests
 work as before. Each later call ends only the open connections to the hosts of
-the secrets, so an open request to such a host can fail one time.
+all secrets, old and new, so an open request to such a host can fail one time.
 - The [limits](#limits) count old and new secrets together, and each alias is
 different. A `ttl` starts at the call.
 - Send one call at a time for each browser. When a call fails, Browser Use gives
@@ -3632,7 +3634,7 @@ Wait for the other call to end. Then send the call again.
 The browser got its secrets before this feature was available, or Browser Use has no copy of them. Create a new browser with all secrets.
 - **`502` `the browser did not take the new secure tokens`**
 
-The earlier secrets stay, unless the browser stopped or its proxy changed. Send the call again. If the call fails again, create a new browser with all secrets.
+Browser Use tries to give the browser the earlier secrets again, and in a rare case this also fails. Send the call again. If it fails again, create a new browser with all secrets. A browser with `customProxy.ignoreCertErrors` cannot take secrets.
 - **`422` `browserId must name a running standalone browser of this project that uses the proxy of Browser Use`**
 
 The browser stopped, belongs to another project, belongs to a run, or uses a custom proxy with `ignoreCertErrors`. Start a new standalone browser.
@@ -3662,10 +3664,10 @@ Wait for the other call to end. Then send the call again, when the run did not e
 A call for a running run cannot replace a secret. Use a different alias. A running browser gives the same error with `the browser`.
 - **`422` `a run can have at most 20 secrets`** or **`the secrets of a run can name at most 32 token hosts`**
 
-The old and the new secrets of the run are above a [limit](#limits) together. Add fewer secrets, or use fewer hosts.
+The old and the new secrets of the run are above a [limit](#limits) together. Add fewer secrets, or use fewer hosts. A running browser gives the same errors with `a browser`.
 - **`422` `secureTokens must have at least 1 item`**
 
-The list of a call for a running run is empty. Send at least 1 secret.
+The list of a call for a running run or browser is empty. Send at least 1 secret.
 - **`422` `secureTokens cannot be used with externalBrowser or customProxy.ignoreCertErrors`**
 
 The running run has one of these settings, so it takes no secure token. Start a new run without it.
@@ -3734,7 +3736,7 @@ The value has 13 to 19 digits and a valid check digit. Cards are not open yet.
 Browser Use could not give the secrets to the new browser, and it stopped that browser. Send the request again. A secure link with the status `submitted` still works.
 - **`503` `secure tokens are not available now`**
 
-Browser Use cannot add secrets to a running run now. Send the request again.
+Browser Use cannot add secrets to a running run or browser now. Send the request again.
 - **`503` `secret encryption is unavailable`**
 
 Browser Use could not encrypt or decrypt a value. Send the request again.
