@@ -6718,7 +6718,7 @@ export interface operations {
                     "application/json": components["schemas"]["BrowserSecureTokensResponse"];
                 };
             };
-            /** @description The API key lacks the required scope, or the project has Zero Data Retention and the call names a secure link. */
+            /** @description The API key lacks the permission `browsers:create`, or the project has Zero Data Retention and the call names a secure link. */
             403: {
                 headers: {
                     [name: string]: unknown;
