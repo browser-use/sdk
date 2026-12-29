@@ -1729,11 +1729,6 @@ class SecureTokenView(BaseModel):
         title='Status',
     )
     expires_at: AwareDatetime = Field(..., alias='expiresAt', title='Expiresat')
-    secrets: List[SecureToken] | None = Field(
-        None,
-        description='Deprecated: use `secureTokens`, which has the same content.',
-        title='Secrets',
-    )
     secure_tokens: List[SecureToken] | None = Field(
         None,
         alias='secureTokens',
@@ -1937,11 +1932,6 @@ class BrowserSessionItemView(BaseModel):
         description='Extensions installed in the browser, in the order of `extensionIds`.',
         title='Extensions',
     )
-    secrets: List[SecureToken] | None = Field(
-        None,
-        description='Deprecated: use `secureTokens`, which has the same content.',
-        title='Secrets',
-    )
     secure_tokens: List[SecureToken] | None = Field(
         None,
         alias='secureTokens',
@@ -2068,11 +2058,6 @@ class BrowserSessionView(BaseModel):
         description='Extensions installed in the browser, in the order of `extensionIds`.',
         title='Extensions',
     )
-    secrets: List[SecureToken] | None = Field(
-        None,
-        description='Deprecated: use `secureTokens`, which has the same content.',
-        title='Secrets',
-    )
     secure_tokens: List[SecureToken] | None = Field(
         None,
         alias='secureTokens',
@@ -2159,17 +2144,10 @@ class CreateBrowserSessionRequest(BaseModel):
         max_length=3,
         title='Extension IDs',
     )
-    secret_bindings: List[SecureTokenBinding] | None = Field(
-        None,
-        alias='secretBindings',
-        description='**Public beta.** Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).',
-        max_length=20,
-        title='Secretbindings',
-    )
     secure_tokens: List[SecureTokenBinding | SecureLinkBinding] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        description='**Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. See [Secure Tokens](/cloud/guides/secure-tokens).',
         max_length=20,
         title='Securetokens',
     )
@@ -2339,7 +2317,7 @@ class RunCreateRequest(BaseModel):
     secure_tokens: List[SecureTokenBinding | SecureLinkBinding] | None = Field(
         None,
         alias='secureTokens',
-        description='**Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).',
+        description='**Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. See [Secure Tokens](/cloud/guides/secure-tokens).',
         max_length=20,
         title='Securetokens',
     )

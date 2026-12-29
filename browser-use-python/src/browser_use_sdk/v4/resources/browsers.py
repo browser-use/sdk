@@ -108,7 +108,7 @@ def _build_create_body(
     custom_proxy: CustomProxy | None = None,
     enable_recording: bool | None = None,
     extension_ids: list[str] | None = None,
-    secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
+    secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
     if metadata is not None and len(metadata) > 10:
@@ -194,7 +194,7 @@ class Browsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
         idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
@@ -289,7 +289,7 @@ class Browsers:
     def add_secure_tokens(
         self,
         session_id: str | UUID,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
         **extra: Any,
     ) -> BrowserSecureTokensResponse:
         """Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser."""
@@ -421,7 +421,7 @@ class AsyncBrowsers:
         custom_proxy: CustomProxy | None = None,
         enable_recording: bool | None = None,
         extension_ids: list[str] | None = None,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str] | None = None,
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]] | None = None,
         idempotency_key: str | None = None,
         **extra: Any,
     ) -> BrowserSessionItemView:
@@ -516,7 +516,7 @@ class AsyncBrowsers:
     async def add_secure_tokens(
         self,
         session_id: str | UUID,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any] | str],
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
         **extra: Any,
     ) -> BrowserSecureTokensResponse:
         """Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser."""

@@ -1411,12 +1411,6 @@ export interface components {
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
             /**
-             * Secrets
-             * @deprecated
-             * @description Deprecated: use `secureTokens`, which has the same content.
-             */
-            secrets?: components["schemas"]["SecureToken"][];
-            /**
              * Securetokens
              * @description **Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
              */
@@ -1564,12 +1558,6 @@ export interface components {
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
             /**
-             * Secrets
-             * @deprecated
-             * @description Deprecated: use `secureTokens`, which has the same content.
-             */
-            secrets?: components["schemas"]["SecureToken"][];
-            /**
              * Securetokens
              * @description **Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
              */
@@ -1665,14 +1653,8 @@ export interface components {
              */
             extensionIds: string[];
             /**
-             * Secretbindings
-             * @deprecated
-             * @description **Public beta.** Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).
-             */
-            secretBindings?: components["schemas"]["SecureTokenBinding"][];
-            /**
              * Securetokens
-             * @description **Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
@@ -2275,7 +2257,7 @@ export interface components {
             maxCostUsd?: number | string | null;
             /**
              * Securetokens
-             * @description **Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
@@ -3324,12 +3306,6 @@ export interface components {
              * Format: date-time
              */
             expiresAt: string;
-            /**
-             * Secrets
-             * @deprecated
-             * @description Deprecated: use `secureTokens`, which has the same content.
-             */
-            secrets?: components["schemas"]["SecureToken"][];
             /**
              * Securetokens
              * @description The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.

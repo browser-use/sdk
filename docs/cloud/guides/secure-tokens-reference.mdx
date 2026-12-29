@@ -182,10 +182,6 @@ The answer of both creates has the token of each secret in `secureTokens`:
 - The secrets of a run end with the run. The secrets of a browser end when
   the browser stops.
 - A schedule takes no secure token.
-- Requests of the older form still work, but they are deprecated: a plain ID
-  string of a secure link in `secureTokens`, and `secretBindings` with a
-  `category`. Each answer also has the older field `secrets`, with the same
-  content as `secureTokens`. The create of a run has only `secureTokens`.
 
 ## Add secrets to a run while it runs
 
@@ -594,12 +590,18 @@ Other limits of the beta:
 - **`502` `the browser of the run did not take the secure tokens; the earlier secrets of the run stay`**
 
   Send the call again. A secure link with the status `submitted` still works.
-- **`422` `a binding with category needs an inline source`**
+- **`422` `a secure token needs an inline source`**
 
   An item has a 1Password source. Use an inline source. In the US, a [normal secret](/cloud/guides/secrets#normal-secrets) also works.
 - **`422` `ttl needs category`** or **`swapRules needs category`**
 
-  A normal secret in `secretBindings` has one of these fields. Move the secret to `secureTokens` with a `category`.
+  An item of `secureTokens` has one of these fields and no `category`. Add a `category`.
+- **`422` `secretBindings takes no secure tokens`**
+
+  Send each secure token in `secureTokens`. Only a run takes a [normal secret](/cloud/guides/secrets#normal-secrets) in `secretBindings`, without `category`, `ttl`, and `swapRules`.
+- **`422` `secureTokens takes no plain text`**
+
+  Send each secure link as `{"source": {"type": "secureLink", "id": "YOUR_SECURE_LINK_ID"}}`.
 - **`422` `secureTokens must have different aliases and different secure links`**
 
   Two items have the same alias, or the same secure link. When a field of a secure link has the alias of another secret, the text is `an alias of a secure link is also the alias of another binding`. When a normal secret has the alias, the text is `an alias of secureTokens is also an alias of secretBindings`.
@@ -618,10 +620,10 @@ Other limits of the beta:
 - **`422` `swap rule path must be a plain path that can end with /*`**
 
   A rule path is not valid. See [swap rules](#swap-rules).
-- **`422` `secret bindings with category can name at most 32 token hosts`**
+- **`422` `secure tokens can name at most 32 token hosts`**
 
   The secrets of one run, browser, or secure link name too many hosts. A host and its `*.` form count as one. Use fewer hosts.
-- **`422` `the relay session of the secret bindings with category is above 12232 bytes of JSON`**
+- **`422` `the relay session of the secure tokens is above 12232 bytes of JSON`**
 
   The values, tokens, and rules are too large together. Use fewer secrets, shorter values, or fewer rules.
 - **`429` `A project can create at most 200 secure links in 1 hour.`** or **`A project can create at most 1000 secure links in 24 hours.`**
