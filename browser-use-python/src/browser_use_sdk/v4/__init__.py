@@ -1,7 +1,7 @@
 from .client import AsyncBrowserUse, BrowserUse
 from .._core.oauth import OAuthClientCredentials
 from .resources.audit_events import AuditEvent, AuditEventListResponse, AuditExport
-from .resources.browsers import BrowserConnection, BrowserLiveLink, BrowserUploadUrl
+from .resources.browsers import BrowserConnection, BrowserLiveLink
 from .resources.sessions import QueueMessageRequest
 from .resources.workspaces import WorkspaceListResponse
 from .._core.errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
@@ -112,7 +112,6 @@ __all__ = [
     "OAuthClientCredentials",
     "BrowserConnection",
     "BrowserLiveLink",
-    "BrowserUploadUrl",
     "AuditEvent",
     "AuditEventListResponse",
     "AuditExport",

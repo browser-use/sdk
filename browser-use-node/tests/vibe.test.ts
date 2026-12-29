@@ -164,7 +164,6 @@ function v4EndpointToSdkMethod(
   if (method === "get" && path === "/browsers/{session_id}") return { resource: "browsers", method: "get" };
   if (method === "patch" && path === "/browsers/{session_id}") return { resource: "browsers", method: "stop" };
   if (method === "get" && path === "/browsers/{session_id}/downloads") return { resource: "browsers", method: "downloads" };
-  if (method === "post" && path === "/browsers/{session_id}/files") return { resource: "browsers", method: "uploadUrl" };
   if (method === "post" && path === "/browsers/{session_id}/access-tokens") return { resource: "browsers", method: "connect" };
   if (method === "get" && path === "/browsers/{session_id}/access-tokens") return { resource: "browsers", method: "accessTokens" };
   if (method === "delete" && path === "/browsers/{session_id}/access-tokens/{token_id}") return { resource: "browsers", method: "revokeAccessToken" };

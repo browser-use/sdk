@@ -152,18 +152,6 @@ it.each([
     body: '{"ttlSeconds":3600}',
   },
   {
-    name: "browsers.uploadUrl posts the file facts and extra fields",
-    call: (http: HttpClient) => new Browsers(http).uploadUrl(SESSION_ID, {
-      fileName: "report.pdf",
-      contentType: "application/pdf",
-      sizeBytes: 1024,
-      future: true,
-    }),
-    method: "POST",
-    url: `/browsers/${SESSION_ID}/files`,
-    body: '{"fileName":"report.pdf","contentType":"application/pdf","sizeBytes":1024,"future":true}',
-  },
-  {
     name: "auditEvents.list repeats the type filter and passes the other filters",
     call: (http: HttpClient) => new AuditEvents(http).list({
       limit: 2,

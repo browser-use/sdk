@@ -88,21 +88,6 @@ def test_create_connect_with_a_ticket_and_stop(env: dict[str, Any], client: Brow
     assert stopped.status.value == "stopped"
 
 
-def test_upload_form_accepts_the_file(client: BrowserUse) -> None:
-    content = b"hello"
-    browser = client.browsers.create()
-    try:
-        form = client.browsers.upload_url(
-            browser.id, file_name="hello.txt", content_type="text/plain", size_bytes=len(content)
-        )
-        assert form.file_name.endswith("_hello.txt"), f"got {form.file_name}, expected a name that ends in _hello.txt"
-
-        upload = httpx.request(form.method, form.url, data=form.fields, files={"file": ("hello.txt", content)})
-        assert upload.is_success, f"the form refused the file with {upload.status_code}: {upload.text}"
-    finally:
-        client.browsers.stop(browser.id)
-
-
 def test_audit_log_refuses_a_key_with_no_restriction(client: BrowserUse, kind: str) -> None:
     if kind in RESTRICTED:
         pytest.skip("a restricted credential can read the audit log")

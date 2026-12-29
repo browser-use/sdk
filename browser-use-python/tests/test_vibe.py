@@ -129,7 +129,6 @@ _V4_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("get", "/browsers/{session_id}"): ("browsers", "get"),
     ("patch", "/browsers/{session_id}"): ("browsers", "stop"),
     ("get", "/browsers/{session_id}/downloads"): ("browsers", "downloads"),
-    ("post", "/browsers/{session_id}/files"): ("browsers", "upload_url"),
     ("post", "/browsers/{session_id}/access-tokens"): ("browsers", "connect"),
     ("get", "/browsers/{session_id}/access-tokens"): ("browsers", "access_tokens"),
     ("delete", "/browsers/{session_id}/access-tokens/{token_id}"): ("browsers", "revoke_access_token"),
