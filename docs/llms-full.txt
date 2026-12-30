@@ -2442,7 +2442,7 @@ The `category` sets the checks on the value and the form of the token. A token k
 | `username` | User names | 12 random characters from `a-z` and `0-9` | `jane` to `tvtlrsoa1c1v` |
 | `email` | Email addresses used as a login | 10 random characters from `a-z` and `0-9`, then `@` and the value's domain in lower case | `jane.doe@example.com` to `i61nk1fhqn@example.com` |
 
-In a `token` value, these become `-` in the token: `"`, `\`, `<`, `>`, `&`, `'`, `%`, `+`, `=`, `;`, `,`, `/`, `?`, `#`, a space, and each byte outside ASCII. Value checks: [reference](/cloud/guides/secure-tokens-reference#value-rules). Card categories are not open yet.
+In a `token` value, these become `-` in the token: `"`, `\`, `<`, `>`, `&`, `'`, `%`, `+`, `=`, `;`, `,`, `/`, `?`, `#`, a space, a line break (CR or LF), and each byte outside ASCII. Value checks: [reference](/cloud/guides/secure-tokens-reference#value-rules). Card categories are not open yet.
 
 ## Security model
 
@@ -3492,8 +3492,8 @@ page. A value that fails gets `422`, and the answer never repeats the value.
 
 All categories:
 
-- At most 4000 bytes of UTF-8 text, without a line break or another control
-character.
+- At most 4000 bytes of UTF-8 text, without a control character. Only the
+category `token` can hold line breaks.
 - At most 4096 bytes as the JSON text `{"v": "<value>"}`, which leaves 4087
 bytes for the value. In this count, a quote or a backslash is 2 bytes, a
 character outside ASCII is 6 bytes, and a character above U+FFFF, such as
@@ -3506,6 +3506,11 @@ characters.
 - The value needs enough letters and digits for a token that nobody can
 guess: for example 8 letters, or 11 digits, or a mix.
 - At most 16 bytes in a row that are no ASCII letter and no ASCII digit.
+- The value can hold line breaks (CR and LF), such as a PEM key. A line break
+only at the start or the end gets `422`, because no HTTP header can hold it.
+The token has a `-` for each line break.
+- On the secure page, a paste or a drop of more than 1 line into a `token`
+field turns it into a larger hidden field that keeps the line breaks.
 
 `email`:
 
@@ -3720,9 +3725,12 @@ The category is not open, such as `card.number`. Use one of the three categories
 - **`422` `secret value needs more letters or digits for a token`**
 
 A `token` value is too short. Use the category `username` for a short user name. A short password cannot be a secure token.
-- **`422` `secret value must be at most 4000 bytes of UTF-8 text without control characters`**
+- **`422` `secret value must be at most 4000 bytes of UTF-8 text without control characters, where the category token can hold line breaks`**
 
-The value is too long, or it has a line break or another control character.
+The value is too long, or it has a control character. Only a `token` value can hold a line break.
+- **`422` `secret value has a line break only at its start or end, so remove it`**
+
+A `token` value has a line break at its start or end, often from a file read in a shell. Remove it.
 - **`422` `secret value is too large: … bytes once encoded for encryption, limit is 4096`**
 
 The value is too long in its JSON form. See [value rules](#value-rules).
