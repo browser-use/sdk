@@ -22,6 +22,7 @@ Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention
 - [`POST /api/v4/runs/{run_id}/secure-tokens`](/cloud/api-v4/runs/add-secure-tokens): adds secure tokens to a run while it runs, and returns all tokens of the run.
 - [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
 - [`POST /api/v4/browsers/{browser_id}/secure-tokens`](/cloud/api-v4/browsers/add-secure-tokens): adds secure tokens to a standalone browser while it runs, and returns all tokens of the browser.
+- [Secure files](/cloud/guides/secure-files): the routes that upload a private file and return its dummy.
 - [`GET /api/v4/browsers/{id}`](/cloud/api-v4/browsers/get-browser-session): returns `secureTokens` while the browser holds the secrets.
 
 Each route links to its page in the API reference, which has the full schema.
@@ -77,7 +78,7 @@ Each field:
 | Field | Required | Description |
 | --- | --- | --- |
 | `alias` | Yes | The name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit. |
-| `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). |
+| `category` | Yes | `"token"`, `"username"`, or `"email"`. See [categories](/cloud/guides/secure-tokens#categories-and-token-forms). A link with `browserId` can also have a [`"file"`](/cloud/guides/secure-files#let-a-person-send-the-file). |
 | `label` | Yes | The text next to the input on the secure page. The page shows it in quotation marks after `The sender wrote:`, without unusual characters. It has 1 to 100 characters without a control character or an invisible format character. |
 | `allowedDomains` | One of the two | 1 to 20 hostnames. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form. |
 | `swapRules` | One of the two | 1 to 20 [swap rules](#swap-rules). When present, only these rules decide where the relay swaps. |
@@ -379,6 +380,9 @@ The column "With `path`" applies when the request path matches the rule.
   `email` token, a token in a `%XX` form, and a `token` secret whose token
   has the form of a user name token or an email token: only 12 characters
   from `a-z` and `0-9`, or only 10 such characters before an `@`.
+- In JSON text inside a JSON string, or inside a field of a form, the relay
+  writes the value without the inner JSON form. The site then gets invalid JSON
+  for a value with a quote, a backslash, or a line break.
 - A streamed body without a `Content-Length` gets its swaps at each size.
 - The relay can also refuse a token in a smaller body, when one browser sends
   several large bodies at the same time or the relay is under high load.

@@ -24,10 +24,12 @@ from browser_use_sdk.v4 import (
     RunJudgeSettings,
     RunModel,
     SecretBinding,
+    SecureFileBinding,
     SecureLinkBinding,
     SecureLinkSource,
     SecureTokenBinding,
     SecureTokenCategory,
+    UploadSource,
 )
 from browser_use_sdk.v4.resources.browsers import AsyncBrowsers, Browsers
 from browser_use_sdk.v4.resources.extensions import AsyncExtensions, Extensions
@@ -636,18 +638,23 @@ def test_add_secure_tokens_sends_the_real_value(is_async: bool, owner: str) -> N
     item = SecureTokenBinding(
         alias="password", category=SecureTokenCategory.token, allowedDomains=["example.com"],
         source=InlineSecretSource(type="inline", value=SecretStr("not-masked")))
+    file = SecureFileBinding(
+        alias="statement", category="file", allowedDomains=["example.com"],
+        source=UploadSource(type="upload", id=UUID(SESSION_ID)))
 
     if is_async:
         resource: Any = AsyncRuns(http) if owner == "runs" else AsyncBrowsers(http)  # type: ignore[arg-type]
-        added = asyncio.run(resource.add_secure_tokens(RUN_ID, [item]))
+        added = asyncio.run(resource.add_secure_tokens(RUN_ID, [item, file]))
     else:
         resource = Runs(http) if owner == "runs" else Browsers(http)  # type: ignore[arg-type]
-        added = resource.add_secure_tokens(RUN_ID, [item])
+        added = resource.add_secure_tokens(RUN_ID, [item, file])
 
     assert http.calls[0][:2] == ("POST", f"/{owner}/{RUN_ID}/secure-tokens")
     assert http.calls[0][2] == {"secureTokens": [{
         "alias": "password", "category": "token", "allowedDomains": ["example.com"],
-        "source": {"type": "inline", "value": "not-masked"}}]}
+        "source": {"type": "inline", "value": "not-masked"}}, {
+        "alias": "statement", "category": "file", "allowedDomains": ["example.com"],
+        "source": {"type": "upload", "id": SESSION_ID}}]}
     assert added.model_dump(by_alias=True) == answer
 
 
