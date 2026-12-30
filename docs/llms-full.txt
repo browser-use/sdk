@@ -3252,7 +3252,7 @@ The page sends only the ending of the file name, not the name. A secure link wit
 | --- | --- |
 | A normal form (`multipart/form-data`) | Works |
 | The file as the request body, such as a `PUT` to a presigned URL | Works |
-| Upload in parts, with `Content-Range` or the tus protocol | Works |
+| Upload in parts, with `Content-Range` or the tus protocol | Works. The relay can refuse a part smaller than 2 KB. |
 | The file as base64 text in JSON | Works |
 | A signed checksum of the body, such as from the AWS S3 library, or a `Content-MD5` or `Digest` header | The relay refuses it. The checksum is of the dummy, so the site cannot accept the real file. |
 | A page that changes the file first, such as a photo that it makes smaller or crops | Cannot work. The site gets the changed dummy, or the relay refuses the upload. |
@@ -3266,7 +3266,7 @@ A refused upload [fails in the browser](/cloud/guides/secure-tokens-reference#a-
 
 ## The dummy file
 
-The dummy is a valid empty document for PDF, PNG, JPEG, DOCX, XLSX, PPTX, and other ZIP files. Each other type, and a very small file, gets a dummy that no program can open. A site that checks the content of such a file in the browser can refuse it.
+The dummy is a valid empty document for PDF, PNG, JPEG, DOCX, XLSX, PPTX, and other ZIP files. Each other type, and a very small file, gets a dummy of plain text, which is not a valid file of its type. A page that checks the content of the file can refuse it.
 
 The dummy shows the size of the real file. The agent also gets the type.
 
@@ -3282,6 +3282,7 @@ The dummy shows the size of the real file. The agent also gets the type.
 | Secrets and files of one browser or run | 20 |
 | Time of one upload to Browser Use | 5 minutes |
 | New secure links and files in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
+| Fields with the category `file` in one secure link | 5 |
 | Files that one secure link can send, with each replaced file | 10 |
 
 With [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention), a file works in a standalone browser and through a secure link with `browserId`. A run takes a file only when the project kept **Secrets**.

@@ -1641,7 +1641,7 @@ class SecureTokenField(BaseModel):
     )
     category: Category = Field(
         ...,
-        description='The form of the value and of its token: a `token` such as a password or an API key, a `username`, an `email`, or a `file`. A `file` needs `browserId`.',
+        description='The form of the value and of its token: a `token` such as a password or an API key, a `username`, an `email`, or a `file`. A `file` needs `browserId`, and one link can have 5 `file` fields.',
         title='Category',
     )
     label: str = Field(
