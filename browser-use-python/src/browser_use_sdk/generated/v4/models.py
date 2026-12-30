@@ -1861,7 +1861,7 @@ class SecureFile(BaseModel):
     expires_at: AwareDatetime = Field(
         ...,
         alias='expiresAt',
-        description='Add the file with a secure token before this time. After it, Browser Use deletes the key of a file that nobody added, and nobody can open the file.',
+        description='Add the file with a secure token before this time. A file that nobody added does not work after it.',
         title='Expiresat',
     )
 

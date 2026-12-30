@@ -46,7 +46,7 @@ try:
     # 1. Send the real file. The body is the file itself.
     with open(FILE, "rb") as real:
         file = api.post(
-            f"{path}/secure-files", params={"name": FILE}, content=real.read()
+            f"{path}/secure-files", params={"name": "file.pdf"}, content=real.read()
         ).raise_for_status().json()
 
     # 2. Name the hosts and paths that can get it.
@@ -108,7 +108,7 @@ try {
   // 1. Send the real file. The body is the file itself.
   const uploaded = await api(
     "POST",
-    `${path}/secure-files?name=${encodeURIComponent(FILE)}`,
+    `${path}/secure-files?name=file.pdf`,
     await readFile(FILE),
     "application/octet-stream",
   );
@@ -148,6 +148,7 @@ try {
 
 The page shows `File Uploaded!`. The site got the real file, and the page held only the dummy.
 
+- Do not put the real file name in `name`, because access logs keep the URL. Browser Use reads only its ending, such as `.pdf`.
 - The upload answer is `201` with `id`, `size`, and `expiresAt`. Add the file in 10 minutes, one time, to the same browser.
 - The answer of `POST /browsers/{id}/secure-tokens` does not list a file, because a file has no token.
 - Do not change, compress, or convert the dummy. The relay finds the place of each part in its content.
@@ -194,14 +195,14 @@ The dummy shows the size of the real file. The agent also gets the type.
 ## Storage and limits
 
 - Browser Use keeps the file encrypted with its own key. Only the relay reads it, for an upload that your rules allow.
-- Browser Use deletes the file about 1 minute after the browser stops or the run ends. After a timeout or a crash, the delete can take a few minutes. For a file that nobody adds in 10 minutes, Browser Use deletes the key first, so nobody can open it.
+- Browser Use deletes the file about 1 minute after the browser stops or the run ends. After a timeout or a crash, the delete can take a few minutes. A file that nobody adds in 10 minutes does not work any more. Browser Use then deletes its key in at most 15 minutes, so nobody can open it.
 
 | Limit | Value |
 | --- | --- |
 | Size of one file | 96 bytes to 50 MB |
 | Files of one browser or run together | 100 MB |
 | Secrets and files of one browser or run | 20 |
-| Reads of stored files by the relay for one browser or run | 2000, each of at most 512 KB. Then it refuses more uploads. |
+| Reads of stored files by the relay | 2000, each of at most 512 KB. Then it refuses more uploads. A call that adds a secure token starts a new count. |
 | Time of one upload to Browser Use | 5 minutes |
 | New secure links and files in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Fields with the category `file` in one secure link | 5 |

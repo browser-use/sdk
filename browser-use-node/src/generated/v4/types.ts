@@ -3533,7 +3533,7 @@ export interface components {
             /**
              * Expiresat
              * Format: date-time
-             * @description Add the file with a secure token before this time. After it, Browser Use deletes the key of a file that nobody added, and nobody can open the file.
+             * @description Add the file with a secure token before this time. A file that nobody added does not work after it.
              */
             expiresAt: string;
         };
@@ -6937,7 +6937,7 @@ export interface operations {
     upload_browser_secure_file_browsers__browser_id__secure_files_post: {
         parameters: {
             query: {
-                /** @description The name of the file. Its ending selects the form of the dummy for an Office file. */
+                /** @description A name with the ending of the file, such as `file.docx`. The ending selects the form of the dummy for an Office file. Do not send the real name, because access logs keep the URL. */
                 name: string;
             };
             header?: never;
@@ -7062,7 +7062,7 @@ export interface operations {
     upload_run_secure_file_runs__run_id__secure_files_post: {
         parameters: {
             query: {
-                /** @description The name of the file. Its ending selects the form of the dummy for an Office file. */
+                /** @description A name with the ending of the file, such as `file.docx`. The ending selects the form of the dummy for an Office file. Do not send the real name, because access logs keep the URL. */
                 name: string;
             };
             header?: never;
