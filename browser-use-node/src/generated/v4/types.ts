@@ -1096,7 +1096,7 @@ export interface paths {
         patch: operations["update_network_policy_network_policies__policy_id__patch"];
         trace?: never;
     };
-    "/secure-tokens": {
+    "/secure-links": {
         parameters: {
             query?: never;
             header?: never;
@@ -1109,20 +1109,20 @@ export interface paths {
          * Create Secure Link
          * @description **Public beta.** A Zero Data Retention project needs `browserId`, else it gets `403`.
          *
-         *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-tokens/{secure_token_id}` returns a secure token for each secret, and no route returns a value.
+         *     Create a secure link for one or more secrets. A person opens `url` and types the values on the secure page. Then `GET /secure-links/{secure_link_id}` returns a secure token for each secret, and no route returns a value.
          *
          *     Without `browserId`, give the ID in `secureTokens` of `POST /runs` or `POST /browsers` after the submit. With `browserId`, the submit links the values to that running browser.
          *
          *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
          */
-        post: operations["create_secure_token_secure_tokens_post"];
+        post: operations["create_secure_link_secure_links_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/secure-tokens/{secure_token_id}": {
+    "/secure-links/{secure_link_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1137,7 +1137,7 @@ export interface paths {
          *
          *     See [Secure Tokens](/cloud/guides/secure-tokens) and the [Secure Tokens reference](/cloud/guides/secure-tokens-reference).
          */
-        get: operations["get_secure_token_secure_tokens__secure_token_id__get"];
+        get: operations["get_secure_link_secure_links__secure_link_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1411,12 +1411,6 @@ export interface components {
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
             /**
-             * Secrets
-             * @deprecated
-             * @description Deprecated: use `secureTokens`, which has the same content.
-             */
-            secrets?: components["schemas"]["SecureToken"][];
-            /**
              * Securetokens
              * @description **Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
              */
@@ -1564,12 +1558,6 @@ export interface components {
              */
             extensions: components["schemas"]["BrowserExtensionView"][];
             /**
-             * Secrets
-             * @deprecated
-             * @description Deprecated: use `secureTokens`, which has the same content.
-             */
-            secrets?: components["schemas"]["SecureToken"][];
-            /**
              * Securetokens
              * @description **Public beta.** The secure token of each secret. Only the answers of `POST /browsers` and `GET /browsers/{session_id}` have it, while the browser runs and holds secrets, and only for the API key that owns the browser. No route returns a value.
              */
@@ -1665,14 +1653,8 @@ export interface components {
              */
             extensionIds: string[];
             /**
-             * Secretbindings
-             * @deprecated
-             * @description **Public beta.** Deprecated: use `secureTokens`, which takes the same items. See [Secure Tokens](/cloud/guides/secure-tokens).
-             */
-            secretBindings?: components["schemas"]["SecureTokenBinding"][];
-            /**
              * Securetokens
-             * @description **Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Secrets that the browser gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The browser has at most 20 secrets, with the fields of its secure links. The answer gives the token of each inline value and each field in `secureTokens`. A Zero Data Retention project can use only inline values. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
@@ -2275,7 +2257,7 @@ export interface components {
             maxCostUsd?: number | string | null;
             /**
              * Securetokens
-             * @description **Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. A plain ID string of a secure link also works, but it is deprecated. See [Secure Tokens](/cloud/guides/secure-tokens).
+             * @description **Public beta.** Secrets that the run gets as secure tokens: inline values, and submitted secure links without `browserId`. A secure link works one time. The run has at most 20 secrets, with the fields of its secure links. Not available with `externalBrowser`. A Zero Data Retention project can use only inline values, and only when it kept **Secrets**. See [Secure Tokens](/cloud/guides/secure-tokens).
              */
             secureTokens?: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[] | null;
         };
@@ -3325,12 +3307,6 @@ export interface components {
              */
             expiresAt: string;
             /**
-             * Secrets
-             * @deprecated
-             * @description Deprecated: use `secureTokens`, which has the same content.
-             */
-            secrets?: components["schemas"]["SecureToken"][];
-            /**
              * Securetokens
              * @description The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.
              */
@@ -3379,7 +3355,7 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description The `id` of a submitted secure link of `POST /secure-tokens` without `browserId`.
+             * @description The `id` of a submitted secure link of `POST /secure-links` without `browserId`.
              */
             id: string;
         };
@@ -6454,7 +6430,7 @@ export interface operations {
             };
         };
     };
-    create_secure_token_secure_tokens_post: {
+    create_secure_link_secure_links_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6533,12 +6509,12 @@ export interface operations {
             };
         };
     };
-    get_secure_token_secure_tokens__secure_token_id__get: {
+    get_secure_link_secure_links__secure_link_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                secure_token_id: string;
+                secure_link_id: string;
             };
             cookie?: never;
         };

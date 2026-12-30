@@ -42,7 +42,7 @@ into the page.
     [custom proxy](/cloud/guides/secure-tokens-reference#custom-proxy) also works.
   </Step>
   <Step title="Create a secure link">
-    `POST /api/v4/secure-tokens` with `browserId` and one field for each
+    `POST /api/v4/secure-links` with `browserId` and one field for each
     secret. The answer holds the link for the person.
   </Step>
   <Step title="The person fills the link">
@@ -51,7 +51,7 @@ into the page.
     The heading of the page is `Someone asks you for private data`. A warning says that a customer of Browser Use made the link, and that Browser Use did not check who the customer is. So tell the person first that you send a link from `secure.browser-use.com`, or from `secure.eu.browser-use.com` in the EU.
   </Step>
   <Step title="Read the tokens">
-    `GET /api/v4/secure-tokens/{id}` returns the status `used` and the
+    `GET /api/v4/secure-links/{id}` returns the status `used` and the
     tokens.
   </Step>
   <Step title="Type the tokens">
@@ -84,7 +84,7 @@ browser = api.post("/browsers", json={"timeout": 15}).raise_for_status().json()
 try:
     # 2. Ask for the login. The request holds no value.
     request = api.post(
-        "/secure-tokens",
+        "/secure-links",
         json={
             "browserId": browser["id"],
             "expiresIn": 900,
@@ -110,7 +110,7 @@ try:
 
     # 4. Wait until Browser Use linked the values to the browser.
     while True:
-        status_path = f"/secure-tokens/{request['id']}"
+        status_path = f"/secure-links/{request['id']}"
         state = api.get(status_path).raise_for_status().json()
         if state["status"] not in ("pending", "submitted"):
             break
@@ -157,7 +157,7 @@ const browser = await api("POST", "/browsers", { timeout: 15 });
 
 try {
   // 2. Ask for the login. The request holds no value.
-  const request = await api("POST", "/secure-tokens", {
+  const request = await api("POST", "/secure-links", {
     browserId: browser.id,
     expiresIn: 900,
     fields: [
@@ -180,10 +180,10 @@ try {
   console.log("Open this link and type the login:", request.url);
 
   // 4. Wait until Browser Use linked the values to the browser.
-  let state = await api("GET", `/secure-tokens/${request.id}`);
+  let state = await api("GET", `/secure-links/${request.id}`);
   while (state.status === "pending" || state.status === "submitted") {
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    state = await api("GET", `/secure-tokens/${request.id}`);
+    state = await api("GET", `/secure-links/${request.id}`);
   }
   if (state.status !== "used") {
     throw new Error(`The request ended as ${state.status}`);
@@ -266,7 +266,7 @@ first = run(
 
 # 2. Ask for the login. Browser Use keeps the values for one run.
 request = api.post(
-    "/secure-tokens",
+    "/secure-links",
     json={
         "expiresIn": 900,
         "fields": [
@@ -289,7 +289,7 @@ print("Open this link and type the login:", request["url"], flush=True)
 
 # 3. Wait until the person sent the values.
 while True:
-    state = api.get(f"/secure-tokens/{request['id']}").raise_for_status().json()
+    state = api.get(f"/secure-links/{request['id']}").raise_for_status().json()
     if state["status"] != "pending":
         break
     time.sleep(2)
@@ -347,7 +347,7 @@ const first = await run({
 });
 
 // 2. Ask for the login. Browser Use keeps the values for one run.
-const request = await api("POST", "/secure-tokens", {
+const request = await api("POST", "/secure-links", {
   expiresIn: 900,
   fields: [
     {
@@ -367,10 +367,10 @@ const request = await api("POST", "/secure-tokens", {
 console.log("Open this link and type the login:", request.url);
 
 // 3. Wait until the person sent the values.
-let state = await api("GET", `/secure-tokens/${request.id}`);
+let state = await api("GET", `/secure-links/${request.id}`);
 while (state.status === "pending") {
   await sleep(2000);
-  state = await api("GET", `/secure-tokens/${request.id}`);
+  state = await api("GET", `/secure-links/${request.id}`);
 }
 if (state.status !== "submitted") {
   throw new Error(`The request ended as ${state.status}`);

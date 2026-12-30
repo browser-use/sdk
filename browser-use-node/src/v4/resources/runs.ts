@@ -17,14 +17,12 @@ type RunSecureTokensResponse = components["schemas"]["RunSecureTokensResponse"];
 export type RunModel = RunCreateRequest["model"] | "deepseek-v4-flash-vision";
 
 export type RunCreateBody = Pick<RunCreateRequest, "task"> &
-  Partial<Omit<RunCreateRequest, "task" | "model" | "browserSettings" | "judge" | "stripeLinkConnectionId" | "secureTokens">> & {
+  Partial<Omit<RunCreateRequest, "task" | "model" | "browserSettings" | "judge" | "stripeLinkConnectionId">> & {
     // `string & {}` keeps autocomplete for known ids without rejecting new ones.
     model?: RunModel | (string & {});
     // Generated types mark defaulted fields (proxyCountryCode, judge model) required; the server fills them.
     browserSettings?: Partial<RunCreateRequest["browserSettings"] & {}> | null;
     judge?: Partial<RunCreateRequest["judge"] & {}> | null;
-    // The API still accepts the ID of a secure link as a plain string.
-    secureTokens?: (NonNullable<RunCreateRequest["secureTokens"]>[number] | string)[] | null;
   };
 
 export type RunSecureTokensBody = { secureTokens: NonNullable<RunCreateBody["secureTokens"]> };

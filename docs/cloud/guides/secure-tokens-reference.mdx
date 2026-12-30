@@ -16,8 +16,8 @@ Zero Data Retention has [limits](/cloud/guides/secure-tokens#zero-data-retention
 
 ## Routes
 
-- [`POST /api/v4/secure-tokens`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
-- [`GET /api/v4/secure-tokens/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
+- [`POST /api/v4/secure-links`](/cloud/api-v4/secure-tokens/create-secure-link): create a secure link for one or more secrets.
+- [`GET /api/v4/secure-links/{id}`](/cloud/api-v4/secure-tokens/get-secure-tokens): read the status and the tokens of a secure link.
 - [`POST /api/v4/runs`](/cloud/api-v4/runs/create-run): accepts `secureTokens`, and returns the tokens in the same field.
 - [`POST /api/v4/runs/{run_id}/secure-tokens`](/cloud/api-v4/runs/add-secure-tokens): adds secure tokens to a run while it runs, and returns all tokens of the run.
 - [`POST /api/v4/browsers`](/cloud/api-v4/browsers/create-browser-session): accepts `secureTokens`, and returns the tokens in the same field.
@@ -31,7 +31,7 @@ All routes take the header `X-Browser-Use-API-Key`. No route returns a value.
 ## Create a secure link
 
 ```bash curl
-curl https://api.browser-use.com/api/v4/secure-tokens \
+curl https://api.browser-use.com/api/v4/secure-links \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -101,7 +101,7 @@ With `browserId`:
 Set `REQUEST_ID` to the `id` of the create answer.
 
 ```bash curl
-curl "https://api.browser-use.com/api/v4/secure-tokens/$REQUEST_ID" \
+curl "https://api.browser-use.com/api/v4/secure-links/$REQUEST_ID" \
   -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
 ```
 
@@ -182,10 +182,6 @@ The answer of both creates has the token of each secret in `secureTokens`:
 - The secrets of a run end with the run. The secrets of a browser end when
   the browser stops.
 - A schedule takes no secure token.
-- Requests of the older form still work, but they are deprecated: a plain ID
-  string of a secure link in `secureTokens`, and `secretBindings` with a
-  `category`. Each answer also has the older field `secrets`, with the same
-  content as `secureTokens`. The create of a run has only `secureTokens`.
 
 ## Add secrets to a run while it runs
 
@@ -501,12 +497,12 @@ when the proxy may hold the values.
 | Different rule hosts in one run or browser | 32 |
 | Size of all values of one run or browser | 12232 bytes of JSON, with their tokens and rules. For example 10 secrets of 460 bytes, or 1 secret of 4000 bytes. |
 | Open connections to rule hosts in one browser | 256. More connections fail. |
-| Request body of `POST /api/v4/secure-tokens`, `POST /api/v4/runs/{run_id}/secure-tokens`, and `POST /api/v4/browsers/{browser_id}/secure-tokens` | 128 KiB |
+| Request body of `POST /api/v4/secure-links`, `POST /api/v4/runs/{run_id}/secure-tokens`, and `POST /api/v4/browsers/{browser_id}/secure-tokens` | 128 KiB |
 | New secure links in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Life of a link (`expiresIn`) | 60 seconds to 24 hours |
 | Life of a token (`ttl`) | 60 seconds to 4 hours |
 | Life of the secrets in a browser | Until the browser stops, at most 4 hours. Earlier with a [proxy CA](#a-proxy-that-decrypts-https) that ends before. |
-| Loads and submits of one link on the secure page | About 10 in a minute, and about 30 from one IP address for all links. More get `429`. This limit does not count `GET /api/v4/secure-tokens/{id}`. |
+| Loads and submits of one link on the secure page | About 10 in a minute, and about 30 from one IP address for all links. More get `429`. This limit does not count `GET /api/v4/secure-links/{id}`. |
 
 Other limits of the beta:
 
@@ -522,7 +518,7 @@ Other limits of the beta:
 
 ## Errors
 
-- **`404` on `/api/v4/secure-tokens`, `/api/v4/runs/{run_id}/secure-tokens`, or `/api/v4/browsers/{browser_id}/secure-tokens`**
+- **`404` on `/api/v4/secure-links`, `/api/v4/runs/{run_id}/secure-tokens`, or `/api/v4/browsers/{browser_id}/secure-tokens`**
 
   The API key is missing or wrong, or it belongs to the other deployment. An [EU key](/cloud/eu-deployment) works only on `https://api.eu.browser-use.com`.
 - **`404` `Secure link not found`**
@@ -594,12 +590,18 @@ Other limits of the beta:
 - **`502` `the browser of the run did not take the secure tokens; the earlier secrets of the run stay`**
 
   Send the call again. A secure link with the status `submitted` still works.
-- **`422` `a binding with category needs an inline source`**
+- **`422` `a secure token needs an inline source`**
 
   An item has a 1Password source. Use an inline source. In the US, a [normal secret](/cloud/guides/secrets#normal-secrets) also works.
 - **`422` `ttl needs category`** or **`swapRules needs category`**
 
-  A normal secret in `secretBindings` has one of these fields. Move the secret to `secureTokens` with a `category`.
+  An item of `secureTokens` has one of these fields and no `category`. Add a `category`.
+- **`422` `secretBindings takes no secure tokens`**
+
+  Send each secure token in `secureTokens`. Only a run takes a [normal secret](/cloud/guides/secrets#normal-secrets) in `secretBindings`, without `category`, `ttl`, and `swapRules`.
+- **`422` `secureTokens takes no plain text`**
+
+  Send each secure link as `{"source": {"type": "secureLink", "id": "YOUR_SECURE_LINK_ID"}}`.
 - **`422` `secureTokens must have different aliases and different secure links`**
 
   Two items have the same alias, or the same secure link. When a field of a secure link has the alias of another secret, the text is `an alias of a secure link is also the alias of another binding`. When a normal secret has the alias, the text is `an alias of secureTokens is also an alias of secretBindings`.
@@ -618,10 +620,10 @@ Other limits of the beta:
 - **`422` `swap rule path must be a plain path that can end with /*`**
 
   A rule path is not valid. See [swap rules](#swap-rules).
-- **`422` `secret bindings with category can name at most 32 token hosts`**
+- **`422` `secure tokens can name at most 32 token hosts`**
 
   The secrets of one run, browser, or secure link name too many hosts. A host and its `*.` form count as one. Use fewer hosts.
-- **`422` `the relay session of the secret bindings with category is above 12232 bytes of JSON`**
+- **`422` `the relay session of the secure tokens is above 12232 bytes of JSON`**
 
   The values, tokens, and rules are too large together. Use fewer secrets, shorter values, or fewer rules.
 - **`429` `A project can create at most 200 secure links in 1 hour.`** or **`A project can create at most 1000 secure links in 24 hours.`**

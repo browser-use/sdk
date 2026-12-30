@@ -613,7 +613,6 @@ def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> Non
             source=InlineSecretSource(type="inline", value=SecretStr("not-masked"))),
         SecureLinkBinding(source=SecureLinkSource(type="secureLink", id=UUID(SESSION_ID))),
         link,
-        SESSION_ID,
     ]
 
     if resource == "runs":
@@ -625,7 +624,7 @@ def test_create_sends_secure_tokens_and_reads_their_tokens(resource: str) -> Non
     else:
         created = asyncio.run(AsyncBrowsers(http).create(secure_tokens=items))  # type: ignore[arg-type]
 
-    assert http.calls[0][2]["secureTokens"] == [inline, link, link, SESSION_ID]
+    assert http.calls[0][2]["secureTokens"] == [inline, link, link]
     assert [item.model_dump() for item in created.secure_tokens] == token
 
 
