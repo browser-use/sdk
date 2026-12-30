@@ -22,6 +22,7 @@ from ...generated.v4.models import (
     BrowserSessionView,
     CustomProxy,
     Mode2 as BrowserProxyMode,
+    SecureFileBinding,
     SecureLinkBinding,
     SecureTokenBinding,
 )
@@ -289,7 +290,7 @@ class Browsers:
     def add_secure_tokens(
         self,
         session_id: str | UUID,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | SecureFileBinding | dict[str, Any]],
         **extra: Any,
     ) -> BrowserSecureTokensResponse:
         """Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser."""
@@ -516,7 +517,7 @@ class AsyncBrowsers:
     async def add_secure_tokens(
         self,
         session_id: str | UUID,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | SecureFileBinding | dict[str, Any]],
         **extra: Any,
     ) -> BrowserSecureTokensResponse:
         """Add secure tokens to a standalone browser while it runs. Returns all secure tokens of the browser."""

@@ -25,7 +25,7 @@ export type RunCreateBody = Pick<RunCreateRequest, "task"> &
     judge?: Partial<RunCreateRequest["judge"] & {}> | null;
   };
 
-export type RunSecureTokensBody = { secureTokens: NonNullable<RunCreateBody["secureTokens"]> };
+export type RunSecureTokensBody = components["schemas"]["RunSecureTokensRequest"];
 
 const INITIAL_VISIBILITY_GRACE_MS = 5_000;
 const MIN_VISIBILITY_RETRY_INTERVAL_MS = 50;

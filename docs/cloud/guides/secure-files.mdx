@@ -1,0 +1,220 @@
+---
+title: Secure files
+sidebarTitle: Files
+description: "Upload a private file to a website while the agent, the page, and the browser hold only a dummy file."
+icon: "file-lock"
+---
+
+<Warning>
+A file has less protection than a password. Most websites show an uploaded file
+again, as a preview or a download. The agent, your code, and the page can then
+read the real file there. Use a secure file to keep the content out of the
+browser before the upload, not to hide it from an account that shows it.
+</Warning>
+
+<Note>
+Secure files are a public beta. They use the same relay as
+[Secure Tokens](/cloud/guides/secure-tokens). On the
+[EU deployment](/cloud/eu-deployment#secure-tokens), use `api.eu.browser-use.com` and an EU key.
+</Note>
+
+You send the real file to Browser Use Cloud, and you get a **dummy file** with the same size. The page or the agent uploads the dummy. The relay writes the real bytes into the upload request, only for the hosts that you allow, and only in an HTTPS request to port 443.
+
+## Upload a file from a standalone browser
+
+The example uploads a file to a public test site, which sends its form to `/upload`. Install the packages with `pip install httpx playwright` or `npm install playwright`.
+
+<CodeGroup>
+```python Python
+import os
+
+import httpx
+from playwright.sync_api import sync_playwright
+
+SITE = "the-internet.herokuapp.com"
+FILE = "statement.pdf"
+api = httpx.Client(
+    base_url="https://api.browser-use.com/api/v4",
+    headers={"X-Browser-Use-API-Key": os.environ["BROWSER_USE_API_KEY"]},
+    timeout=300,
+)
+
+browser = api.post("/browsers", json={"timeout": 15}).raise_for_status().json()
+path = f"/browsers/{browser['id']}"
+
+try:
+    # 1. Send the real file. The body is the file itself.
+    with open(FILE, "rb") as real:
+        file = api.post(
+            f"{path}/secure-files", params={"name": "file.pdf"}, content=real.read()
+        ).raise_for_status().json()
+
+    # 2. Name the hosts and paths that can get it.
+    api.post(
+        f"{path}/secure-tokens",
+        json={
+            "secureTokens": [
+                {
+                    "alias": "statement",
+                    "category": "file",
+                    "source": {"type": "upload", "id": file["id"]},
+                    "swapRules": [{"host": SITE, "path": "/upload"}],
+                }
+            ]
+        },
+    ).raise_for_status()
+
+    # 3. Get the dummy, and give it to the page.
+    dummy = api.get(f"{path}/secure-files/{file['id']}").raise_for_status().content
+    with sync_playwright() as p:
+        page = p.chromium.connect_over_cdp(browser["cdpUrl"]).contexts[0].pages[0]
+        page.goto(f"https://{SITE}/upload")
+        page.set_input_files(
+            "#file-upload",
+            {"name": FILE, "mimeType": "application/pdf", "buffer": dummy},
+        )
+        page.click("#file-submit")
+        print(page.inner_text("h3"))
+finally:
+    api.patch(path, json={"action": "stop"})
+```
+```typescript TypeScript
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const SITE = "the-internet.herokuapp.com";
+const FILE = "statement.pdf";
+
+async function api(method: string, path: string, body?: BodyInit, type = "application/json") {
+  const response = await fetch(`https://api.browser-use.com/api/v4${path}`, {
+    method,
+    headers: {
+      "X-Browser-Use-API-Key": process.env.BROWSER_USE_API_KEY!,
+      "Content-Type": type,
+    },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+  }
+  return response;
+}
+
+const created = await api("POST", "/browsers", JSON.stringify({ timeout: 15 }));
+const browser = await created.json();
+const path = `/browsers/${browser.id}`;
+
+try {
+  // 1. Send the real file. The body is the file itself.
+  const uploaded = await api(
+    "POST",
+    `${path}/secure-files?name=file.pdf`,
+    await readFile(FILE),
+    "application/octet-stream",
+  );
+  const file = await uploaded.json();
+
+  // 2. Name the hosts and paths that can get it.
+  await api("POST", `${path}/secure-tokens`, JSON.stringify({
+    secureTokens: [
+      {
+        alias: "statement",
+        category: "file",
+        source: { type: "upload", id: file.id },
+        swapRules: [{ host: SITE, path: "/upload" }],
+      },
+    ],
+  }));
+
+  // 3. Get the dummy, and give it to the page.
+  const answer = await api("GET", `${path}/secure-files/${file.id}`);
+  const dummy = Buffer.from(await answer.arrayBuffer());
+  const cdp = await chromium.connectOverCDP(browser.cdpUrl);
+  const page = cdp.contexts()[0].pages()[0];
+  await page.goto(`https://${SITE}/upload`);
+  await page.setInputFiles("#file-upload", {
+    name: FILE,
+    mimeType: "application/pdf",
+    buffer: dummy,
+  });
+  await page.click("#file-submit");
+  console.log(await page.innerText("h3"));
+  await cdp.close();
+} finally {
+  await api("PATCH", path, JSON.stringify({ action: "stop" }));
+}
+```
+</CodeGroup>
+
+The page shows `File Uploaded!`. The site got the real file, and the page held only the dummy.
+
+- Do not put the real file name in `name`, because access logs keep the URL. Browser Use reads only its ending, such as `.pdf`.
+- The upload answer is `201` with `id`, `size`, and `expiresAt`. Add the file in 10 minutes, one time, to the same browser.
+- The answer of `POST /browsers/{id}/secure-tokens` does not list a file, because a file has no token.
+- Do not change, compress, or convert the dummy. The relay finds the place of each part in its content.
+
+## Give a file to an agent run
+
+1. Start the run, and send the file to [`POST /api/v4/runs/{run_id}/secure-files`](/cloud/api-v4/runs/upload-secure-file) with the same body and `name`.
+2. Add it with [`POST /api/v4/runs/{run_id}/secure-tokens`](/cloud/api-v4/runs/add-secure-tokens), with the same item as above.
+3. The agent gets a message after its current step. It saves the dummy in its workspace and uploads it as each other file.
+
+The create of a run or a browser takes no file. Write in the task that the file comes later, so that the agent waits for it.
+
+## Let a person send the file
+
+A [secure link](/cloud/guides/secure-tokens-reference#create-a-secure-link) with `browserId` can have a field with the category `file`. The person selects the file on the secure page, so your code never holds it. When the status is `used`, `secureTokens` has the `fileId` of that field. Get the dummy with that ID.
+
+The page sends only the ending of the file name, not the name. A secure link without `browserId` takes no file.
+
+## Uploads that work and do not work
+
+| Upload | Result |
+| --- | --- |
+| A normal form (`multipart/form-data`) | Works |
+| The file as the request body, such as a `PUT` to a presigned URL | Works |
+| Upload in parts, with `Content-Range` or the tus protocol | Works. The relay can refuse a part smaller than 2 KB. |
+| The file as base64 text in JSON | Works |
+| A signed checksum of the body, such as from the AWS S3 library, or a header such as `Content-MD5`, `Digest`, `x-goog-hash`, or `Upload-Checksum` | The relay refuses it. The checksum is of the dummy, so the site cannot accept the real file. |
+| The file in an `application/x-www-form-urlencoded` form, or as plain text in JSON | The relay refuses it. |
+| A page that changes the file first, such as a photo that it makes smaller or crops | Cannot work. The site gets the changed dummy, or the relay refuses the upload. |
+| A page that compresses or encrypts the file | Cannot work. The site gets the dummy. |
+| An upload through a WebSocket | Cannot work. The site gets the dummy. |
+| A page that reads the file, such as a form that fills itself from a PDF | The page reads an empty document. |
+
+A refused upload [fails in the browser](/cloud/guides/secure-tokens-reference#a-request-that-the-relay-refuses). In no case does a host outside your rules get the real file.
+
+**Rules.** Give the exact `path` of the upload when you can. Without a `path`, a page of the host can send the file to each path of that host. When the site sends files to a storage host, name that host and not the site. Name one bucket, not a wildcard.
+
+## The dummy file
+
+The dummy is a valid empty document for PDF, PNG, JPEG, DOCX, XLSX, PPTX, and other ZIP files. Each other type, and a very small file, gets a dummy of plain filler text. For a type other than text, this is not a valid file. A page that checks the content of the file can refuse it.
+
+The dummy shows the size of the real file. The agent also gets the type.
+
+## Storage and limits
+
+- Browser Use keeps the file encrypted with its own key. Only the relay reads it, for an upload that your rules allow.
+- Browser Use deletes the file about 1 minute after the browser stops or the run ends. After a timeout or a crash, the delete can take a few minutes. A file that nobody adds in 10 minutes does not work any more. Browser Use then deletes its key in at most 15 minutes, so nobody can open it.
+
+| Limit | Value |
+| --- | --- |
+| Size of one file | 96 bytes to 50 MB |
+| Files of one browser or run together | 100 MB |
+| Secrets and files of one browser or run | 20 |
+| Reads of stored files by the relay | 2000, each of at most 512 KB. Then it refuses more uploads. A call that adds a secure token starts a new count. |
+| Time of one upload to Browser Use | 5 minutes |
+| New secure links and files in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
+| Fields with the category `file` in one secure link | 5 |
+| Files that one secure link can send, with each replaced file | 10 |
+
+With [Zero Data Retention](/cloud/guides/secure-tokens#zero-data-retention), a file works in a standalone browser and through a secure link with `browserId`. A run takes a file only when the project kept **Secrets**.
+
+## Errors
+
+- **`400` `the file does not have its declared size`**: the body and `Content-Length` are different.
+- **`409`**: the browser stopped, or the run ended.
+- **`411`**: the request has no `Content-Length` header. Do not send the file as a stream without a size.
+- **`422` `a file must have 96 bytes to 50 MB`**: the file is too small or too large.
+- **`422` `an upload must name a file of this browser or run that is less than 10 minutes old and not used`**: send the file again.
+- **`422` `a file needs the source upload`**: `inline` takes no file.

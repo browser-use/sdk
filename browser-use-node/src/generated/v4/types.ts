@@ -1198,6 +1198,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/browsers/{browser_id}/secure-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Secure File
+         * @description **Public beta.**
+         *
+         *     Upload one private file for a running standalone browser. The body is the file itself, with 96 bytes to 50 MB, and the request needs a `Content-Length` header. One browser can have 100 MB of files.
+         *
+         *     Then add the file with `POST /browsers/{browser_id}/secure-tokens`, the category `file`, and the source `upload`, in 10 minutes.
+         *
+         *     See [Secure files](/cloud/guides/secure-files).
+         */
+        post: operations["upload_browser_secure_file_browsers__browser_id__secure_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/secure-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Secure File
+         * @description **Public beta.** A Zero Data Retention project needs kept **Secrets** for a file in a run.
+         *
+         *     Upload one private file for a running agent run. The body is the file itself, with 96 bytes to 50 MB, and the request needs a `Content-Length` header. One run can have 100 MB of files.
+         *
+         *     Then add the file with `POST /runs/{run_id}/secure-tokens`, the category `file`, and the source `upload`, in 10 minutes.
+         *
+         *     See [Secure files](/cloud/guides/secure-files).
+         */
+        post: operations["upload_run_secure_file_runs__run_id__secure_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browsers/{browser_id}/secure-files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dummy File
+         * @description **Public beta.** Get the dummy of a file of a running standalone browser. The dummy has the size of the real file and none of its content. Give it to the page in place of the real file, and do not change it.
+         *
+         *     See [Secure files](/cloud/guides/secure-files).
+         */
+        get: operations["get_secure_file_browsers__browser_id__secure_files__file_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3221,10 +3295,10 @@ export interface components {
             alias: string;
             /**
              * Category
-             * @description The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`.
+             * @description The form of the value and of its token: a `token` such as a password or an API key, a `username`, an `email`, or a `file`. A `file` needs `browserId`, and one link can have 5 `file` fields.
              * @enum {string}
              */
-            category: "token" | "username" | "email";
+            category: "token" | "username" | "email" | "file";
             /**
              * Label
              * @description The text next to the input on the secure page.
@@ -3308,9 +3382,9 @@ export interface components {
             expiresAt: string;
             /**
              * Securetokens
-             * @description The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.
+             * @description The secure token of each field, or the file ID of a `file` field. Present for `submitted` and `used`, for an API key that can also use the secure link.
              */
-            secureTokens?: components["schemas"]["SecureToken"][];
+            secureTokens?: (components["schemas"]["SecureToken"] | components["schemas"]["SecureLinkFile"])[];
         };
         /**
          * SecureTokenBinding
@@ -3370,15 +3444,15 @@ export interface components {
         RunSecureTokensRequest: {
             /**
              * Securetokens
-             * @description The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new.
+             * @description The secrets to add: inline values, submitted secure links without `browserId`, and uploaded files. Each item, except a file, has the same form as in the create of a run. The run has at most 20 secrets, old and new.
              */
-            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[];
+            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"] | components["schemas"]["SecureFileBinding"])[];
         };
         /** RunSecureTokensResponse */
         RunSecureTokensResponse: {
             /**
              * Securetokens
-             * @description The secure token of each secret of the run, old and new.
+             * @description The secure token of each secret of the run, old and new. A file has no token, so it is not in this list.
              */
             secureTokens: components["schemas"]["SecureToken"][];
         };
@@ -3386,17 +3460,96 @@ export interface components {
         BrowserSecureTokensRequest: {
             /**
              * Securetokens
-             * @description The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a browser. The browser has at most 20 secrets, old and new.
+             * @description The secrets to add: inline values, submitted secure links without `browserId`, and uploaded files. Each item, except a file, has the same form as in the create of a browser. The browser has at most 20 secrets, old and new.
              */
-            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"])[];
+            secureTokens: (components["schemas"]["SecureTokenBinding"] | components["schemas"]["SecureLinkBinding"] | components["schemas"]["SecureFileBinding"])[];
         };
         /** BrowserSecureTokensResponse */
         BrowserSecureTokensResponse: {
             /**
              * Securetokens
-             * @description The secure token of each secret of the browser, old and new.
+             * @description The secure token of each secret of the browser, old and new. A file has no token, so it is not in this list.
              */
             secureTokens: components["schemas"]["SecureToken"][];
+        };
+        /** UploadSource */
+        UploadSource: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "upload";
+            /**
+             * Id
+             * Format: uuid
+             * @description The `id` of the upload answer. A file works one time, for 10 minutes, and only for the browser or the run of its upload.
+             */
+            id: string;
+        };
+        /**
+         * SecureFileBinding
+         * @description **Public beta.** One uploaded file that the browser or the run holds as a dummy file. A binding needs `allowedDomains` or `swapRules`. See [Secure files](/cloud/guides/secure-files).
+         */
+        SecureFileBinding: {
+            /**
+             * Alias
+             * @description Name of the file: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.
+             */
+            alias: string;
+            /**
+             * Category
+             * @constant
+             */
+            category: "file";
+            source: components["schemas"]["UploadSource"];
+            /**
+             * Alloweddomains
+             * @description Hostnames that can get the file. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.
+             */
+            allowedDomains?: string[];
+            /**
+             * Swaprules
+             * @description Where the relay can write the real file. When present, only these rules decide.
+             */
+            swapRules?: components["schemas"]["SwapRule"][] | null;
+            /**
+             * Ttl
+             * @description Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.
+             */
+            ttl?: number | null;
+        };
+        /** SecureFile */
+        SecureFile: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Size
+             * @description Size of the file in bytes. The dummy has the same size.
+             */
+            size: number;
+            /**
+             * Expiresat
+             * Format: date-time
+             * @description Add the file with a secure token before this time. A file that nobody added does not work after it.
+             */
+            expiresAt: string;
+        };
+        /**
+         * SecureLinkFile
+         * @description A file that a person sent on the secure page. It has a dummy file and no token.
+         */
+        SecureLinkFile: {
+            /** Alias */
+            alias: string;
+            /**
+             * Fileid
+             * Format: uuid
+             * @description Get the dummy with `GET /browsers/{browser_id}/secure-files/{file_id}`.
+             */
+            fileId: string;
         };
     };
     responses: never;
@@ -6769,6 +6922,303 @@ export interface operations {
             };
             /** @description Browser Use cannot add or encrypt secrets now. Send the call again. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    upload_browser_secure_file_browsers__browser_id__secure_files_post: {
+        parameters: {
+            query: {
+                /** @description A name with the ending of the file, such as `file.docx`. The ending selects the form of the dummy for an Office file. Do not send the real name, because access logs keep the URL. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                browser_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The file is stored encrypted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecureFile"];
+                };
+            };
+            /** @description The body does not have the size of the `Content-Length` header. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The API key lacks the permission `browsers:create`, or the project cannot create files. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The browser does not exist, or the API key is missing, wrong, or of the other deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The browser stopped or belongs to a run. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request has no `Content-Length` header. */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The name is missing or too long, the file has less than 96 bytes or more than 50 MB, or the files of the browser have more than 100 MB together. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The project created too many secure links and files in 1 hour or in 24 hours. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Browser Use cannot encrypt files now. Send the call again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    upload_run_secure_file_runs__run_id__secure_files_post: {
+        parameters: {
+            query: {
+                /** @description A name with the ending of the file, such as `file.docx`. The ending selects the form of the dummy for an Office file. Do not send the real name, because access logs keep the URL. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The file is stored encrypted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecureFile"];
+                };
+            };
+            /** @description The body does not have the size of the `Content-Length` header. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The API key lacks the permission `runs:create`, or the project cannot create files. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The run does not exist, or the API key is missing, wrong, or of the other deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The run ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The request has no `Content-Length` header. */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The name is missing or too long, the file has less than 96 bytes or more than 50 MB, or the files of the run have more than 100 MB together. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The project created too many secure links and files in 1 hour or in 24 hours. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Browser Use cannot encrypt files now. Send the call again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    get_secure_file_browsers__browser_id__secure_files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                browser_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dummy file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description The API key lacks the permission `browsers:read`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Detail */
+                        detail: string;
+                    };
+                };
+            };
+            /** @description The browser or the file does not exist, the browser stopped, or the API key is missing, wrong, or of the other deployment. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

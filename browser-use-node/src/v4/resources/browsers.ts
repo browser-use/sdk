@@ -28,7 +28,7 @@ export type BrowserAccessEventList = Omit<components["schemas"]["BrowserAccessEv
 type CreateBrowserSessionRequest = components["schemas"]["CreateBrowserSessionRequest"];
 export type CreateBrowserBody = Partial<CreateBrowserSessionRequest>;
 
-export type BrowserSecureTokensBody = { secureTokens: NonNullable<CreateBrowserBody["secureTokens"]> };
+export type BrowserSecureTokensBody = components["schemas"]["BrowserSecureTokensRequest"];
 
 export interface CreateBrowserOptions {
   /** Key that makes a repeat of the create return the first browser, for a restricted credential; the default is a new UUID. */

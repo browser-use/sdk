@@ -1627,6 +1627,7 @@ class Category(Enum):
     token = 'token'
     username = 'username'
     email = 'email'
+    file = 'file'
 
 
 class SecureTokenField(BaseModel):
@@ -1640,7 +1641,7 @@ class SecureTokenField(BaseModel):
     )
     category: Category = Field(
         ...,
-        description='The form of the value and of its token: a `token` such as a password or an API key, a `username`, or an `email`.',
+        description='The form of the value and of its token: a `token` such as a password or an API key, a `username`, an `email`, or a `file`. A `file` needs `browserId`, and one link can have 5 `file` fields.',
         title='Category',
     )
     label: str = Field(
@@ -1721,20 +1722,10 @@ class Status6(Enum):
     failed = 'failed'
 
 
-class SecureTokenView(BaseModel):
-    id: UUID = Field(..., title='Id')
-    status: Status6 = Field(
-        ...,
-        description='`pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. `failed`: Browser Use could not link the values to the browser of `browserId`.',
-        title='Status',
-    )
-    expires_at: AwareDatetime = Field(..., alias='expiresAt', title='Expiresat')
-    secure_tokens: List[SecureToken] | None = Field(
-        None,
-        alias='secureTokens',
-        description='The secure token of each field. Present for `submitted` and `used`, for an API key that can also use the secure link.',
-        title='Securetokens',
-    )
+class Category1(Enum):
+    token = 'token'
+    username = 'username'
+    email = 'email'
 
 
 class SecureTokenBinding(BaseModel):
@@ -1746,7 +1737,7 @@ class SecureTokenBinding(BaseModel):
         description='Name of the secret: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.',
         title='Alias',
     )
-    category: Category = Field(
+    category: Category1 = Field(
         ..., description='The form of the value and of its token.', title='Category'
     )
     source: InlineSecretSource
@@ -1794,39 +1785,11 @@ class SecureLinkBinding(BaseModel):
     source: SecureLinkSource
 
 
-class RunSecureTokensRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    secure_tokens: List[SecureTokenBinding | SecureLinkBinding] = Field(
-        ...,
-        alias='secureTokens',
-        description='The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a run. The run has at most 20 secrets, old and new.',
-        max_length=20,
-        min_length=1,
-        title='Securetokens',
-    )
-
-
 class RunSecureTokensResponse(BaseModel):
     secure_tokens: List[SecureToken] = Field(
         ...,
         alias='secureTokens',
-        description='The secure token of each secret of the run, old and new.',
-        title='Securetokens',
-    )
-
-
-class BrowserSecureTokensRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    secure_tokens: List[SecureTokenBinding | SecureLinkBinding] = Field(
-        ...,
-        alias='secureTokens',
-        description='The secrets to add: inline values, and submitted secure links without `browserId`. Each item has the same form as in the create of a browser. The browser has at most 20 secrets, old and new.',
-        max_length=20,
-        min_length=1,
+        description='The secure token of each secret of the run, old and new. A file has no token, so it is not in this list.',
         title='Securetokens',
     )
 
@@ -1835,8 +1798,81 @@ class BrowserSecureTokensResponse(BaseModel):
     secure_tokens: List[SecureToken] = Field(
         ...,
         alias='secureTokens',
-        description='The secure token of each secret of the browser, old and new.',
+        description='The secure token of each secret of the browser, old and new. A file has no token, so it is not in this list.',
         title='Securetokens',
+    )
+
+
+class UploadSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    type: Literal['upload'] = Field(..., title='Type')
+    id: UUID = Field(
+        ...,
+        description='The `id` of the upload answer. A file works one time, for 10 minutes, and only for the browser or the run of its upload.',
+        title='Id',
+    )
+
+
+class SecureFileBinding(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alias: str = Field(
+        ...,
+        description='Name of the file: 1 to 64 lower-case letters, digits, hyphens, or underscores. It starts with a letter or a digit.',
+        title='Alias',
+    )
+    category: Literal['file'] = Field(..., title='Category')
+    source: UploadSource
+    allowed_domains: List[str] | None = Field(
+        None,
+        alias='allowedDomains',
+        description='Hostnames that can get the file. Each one gives a rule for the host and a rule for its subdomains, both without a path. The API changes upper case and Unicode to the lower-case punycode form.',
+        max_length=20,
+        min_length=1,
+        title='Alloweddomains',
+    )
+    swap_rules: List[SwapRule] | None = Field(
+        None,
+        alias='swapRules',
+        description='Where the relay can write the real file. When present, only these rules decide.',
+        max_length=20,
+        min_length=1,
+        title='Swaprules',
+    )
+    ttl: int | None = Field(
+        None,
+        description='Life of the token in seconds. It starts when the run or the browser gets the secret. Without it, the token lives as long as the run or the browser.',
+        ge=60,
+        le=14400,
+        title='Ttl',
+    )
+
+
+class SecureFile(BaseModel):
+    id: UUID = Field(..., title='Id')
+    size: int = Field(
+        ...,
+        description='Size of the file in bytes. The dummy has the same size.',
+        title='Size',
+    )
+    expires_at: AwareDatetime = Field(
+        ...,
+        alias='expiresAt',
+        description='Add the file with a secure token before this time. A file that nobody added does not work after it.',
+        title='Expiresat',
+    )
+
+
+class SecureLinkFile(BaseModel):
+    alias: str = Field(..., title='Alias')
+    file_id: UUID = Field(
+        ...,
+        alias='fileId',
+        description='Get the dummy with `GET /browsers/{browser_id}/secure-files/{file_id}`.',
+        title='Fileid',
     )
 
 
@@ -2360,3 +2396,51 @@ class RunListResponse(BaseModel):
 
 class WorkspaceFileUploadResponse(BaseModel):
     files: List[WorkspaceFileUploadResponseItem] = Field(..., title='Files')
+
+
+class SecureTokenView(BaseModel):
+    id: UUID = Field(..., title='Id')
+    status: Status6 = Field(
+        ...,
+        description='`pending`: no submit yet. `submitted`: the values are in. `used`: a run or a browser has the secrets. `expired`: the link reached `expiresAt` before a submit, or before a run or a browser used the values. A submit does not extend this time. Browser Use deletes the values. `failed`: Browser Use could not link the values to the browser of `browserId`.',
+        title='Status',
+    )
+    expires_at: AwareDatetime = Field(..., alias='expiresAt', title='Expiresat')
+    secure_tokens: List[SecureToken | SecureLinkFile] | None = Field(
+        None,
+        alias='secureTokens',
+        description='The secure token of each field, or the file ID of a `file` field. Present for `submitted` and `used`, for an API key that can also use the secure link.',
+        title='Securetokens',
+    )
+
+
+class RunSecureTokensRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    secure_tokens: List[SecureTokenBinding | SecureLinkBinding | SecureFileBinding] = (
+        Field(
+            ...,
+            alias='secureTokens',
+            description='The secrets to add: inline values, submitted secure links without `browserId`, and uploaded files. Each item, except a file, has the same form as in the create of a run. The run has at most 20 secrets, old and new.',
+            max_length=20,
+            min_length=1,
+            title='Securetokens',
+        )
+    )
+
+
+class BrowserSecureTokensRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    secure_tokens: List[SecureTokenBinding | SecureLinkBinding | SecureFileBinding] = (
+        Field(
+            ...,
+            alias='secureTokens',
+            description='The secrets to add: inline values, submitted secure links without `browserId`, and uploaded files. Each item, except a file, has the same form as in the create of a browser. The browser has at most 20 secrets, old and new.',
+            max_length=20,
+            min_length=1,
+            title='Securetokens',
+        )
+    )

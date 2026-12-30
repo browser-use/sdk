@@ -22,6 +22,7 @@ from ...generated.v4.models import (
     RunStatusResponse,
     RunSummary,
     SecretBinding,
+    SecureFileBinding,
     SecureLinkBinding,
     SecureTokenBinding,
 )
@@ -45,13 +46,13 @@ _EVENT_ALIASES = {"browser.ready": {"browser.ready", "browser.reattached"}}
 
 
 def _secure_tokens_body(
-    items: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
+    items: Sequence[SecureTokenBinding | SecureLinkBinding | SecureFileBinding | dict[str, Any]],
 ) -> list[dict[str, Any]]:
     if isinstance(items, str):
         raise TypeError("secure_tokens takes a list, not a string")
     body: list[dict[str, Any]] = []
     for item in items:
-        if not isinstance(item, (SecureTokenBinding, SecureLinkBinding)):
+        if not isinstance(item, (SecureTokenBinding, SecureLinkBinding, SecureFileBinding)):
             body.append(item)
             continue
         wire = item.model_dump(by_alias=True, exclude_none=True, mode="json")
@@ -310,7 +311,7 @@ class Runs:
     def add_secure_tokens(
         self,
         run_id: str | UUID,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | SecureFileBinding | dict[str, Any]],
         **extra: Any,
     ) -> RunSecureTokensResponse:
         """Add secure tokens to a run while it runs. Returns all secure tokens of the run."""
@@ -532,7 +533,7 @@ class AsyncRuns:
     async def add_secure_tokens(
         self,
         run_id: str | UUID,
-        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | dict[str, Any]],
+        secure_tokens: Sequence[SecureTokenBinding | SecureLinkBinding | SecureFileBinding | dict[str, Any]],
         **extra: Any,
     ) -> RunSecureTokensResponse:
         """Add secure tokens to a run while it runs. Returns all secure tokens of the run."""

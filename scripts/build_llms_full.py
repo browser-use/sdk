@@ -184,6 +184,7 @@ TOPICS = {
     "cloud/browser/proxies": "Residential proxies, rotation and BYO",
     "cloud/guides/secure-tokens": "Secure tokens",
     "cloud/guides/secure-tokens-quickstart": "Secure token login",
+    "cloud/guides/secure-files": "Secure file upload",
     "cloud/guides/secure-tokens-reference": "Secure token reference",
     "cloud/agent/quickstart": "Hosted Agent API runs",
     "cloud/agent/observability": "Run events and tracing",
