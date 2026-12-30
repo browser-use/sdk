@@ -3254,7 +3254,8 @@ The page sends only the ending of the file name, not the name. A secure link wit
 | The file as the request body, such as a `PUT` to a presigned URL | Works |
 | Upload in parts, with `Content-Range` or the tus protocol | Works. The relay can refuse a part smaller than 2 KB. |
 | The file as base64 text in JSON | Works |
-| A signed checksum of the body, such as from the AWS S3 library, or a `Content-MD5` or `Digest` header | The relay refuses it. The checksum is of the dummy, so the site cannot accept the real file. |
+| A signed checksum of the body, such as from the AWS S3 library, or a header such as `Content-MD5`, `Digest`, `x-goog-hash`, or `Upload-Checksum` | The relay refuses it. The checksum is of the dummy, so the site cannot accept the real file. |
+| The file in an `application/x-www-form-urlencoded` form, or as plain text in JSON | The relay refuses it. |
 | A page that changes the file first, such as a photo that it makes smaller or crops | Cannot work. The site gets the changed dummy, or the relay refuses the upload. |
 | A page that compresses or encrypts the file | Cannot work. The site gets the dummy. |
 | An upload through a WebSocket | Cannot work. The site gets the dummy. |
@@ -3273,13 +3274,14 @@ The dummy shows the size of the real file. The agent also gets the type.
 ## Storage and limits
 
 - Browser Use keeps the file encrypted with its own key. Only the relay reads it, for an upload that your rules allow.
-- The stop of the browser or the end of the run deletes the file. After a timeout or a crash, the delete can take a few minutes. For a file that nobody adds in 10 minutes, Browser Use deletes the key first, so nobody can open it.
+- Browser Use deletes the file about 1 minute after the browser stops or the run ends. After a timeout or a crash, the delete can take a few minutes. For a file that nobody adds in 10 minutes, Browser Use deletes the key first, so nobody can open it.
 
 | Limit | Value |
 | --- | --- |
 | Size of one file | 96 bytes to 50 MB |
 | Files of one browser or run together | 100 MB |
 | Secrets and files of one browser or run | 20 |
+| Bytes that the relay reads for all uploads of one browser or run | About 1000 MB. Then it refuses more uploads. |
 | Time of one upload to Browser Use | 5 minutes |
 | New secure links and files in one project | 200 in 1 hour and 1000 in 24 hours. More get `429`. |
 | Fields with the category `file` in one secure link | 5 |
@@ -3677,7 +3679,7 @@ a form. A `text/plain` body that starts with `{` or `[` counts as JSON.
 `email` token, a token in a `%XX` form, and a `token` secret whose token
 has the form of a user name token or an email token: only 12 characters
 from `a-z` and `0-9`, or only 10 such characters before an `@`.
-- In JSON text inside a JSON string, or inside a field of a form, the relay
+- In JSON text inside a JSON string, or inside a `multipart/form-data` field, the relay
 writes the value without the inner JSON form. The site then gets invalid JSON
 for a value with a quote, a backslash, or a line break.
 - A streamed body without a `Content-Length` gets its swaps at each size.
@@ -7746,7 +7748,7 @@ Paths are under `/api/v4`.
 | Permission | What it permits | Endpoints |
 |---|---|---|
 | `browsers:list` | See which browsers exist: ID, status, and times only | `GET /browsers` |
-| `browsers:read` | See the detail of a browser, its downloads, and its recording | `GET /browsers/{id}`, `GET /browsers/{id}/downloads` |
+| `browsers:read` | See the detail of a browser, its downloads, and its recording | `GET /browsers/{id}`, `GET /browsers/{id}/downloads`, `GET /browsers/{id}/secure-files/{file_id}` |
 | `browsers:create` | Start a browser, and add secure tokens and files to a browser | `POST /browsers`, `POST /browsers/{id}/secure-tokens`, `POST /browsers/{id}/secure-files` |
 | `browsers:stop` | Stop a browser | `PATCH /browsers/{id}` |
 | `browsers:update` | Read and change the proxy of a running browser, and upload a file to it (not open to all projects) | `GET /browsers/{id}/proxy`, `PATCH /browsers/{id}/proxy`, `POST /browsers/{id}/files` |

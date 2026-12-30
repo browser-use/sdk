@@ -7045,7 +7045,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Browser Use cannot store or encrypt files now. Send the call again. */
+            /** @description Browser Use cannot encrypt files now. Send the call again. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7170,7 +7170,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Browser Use cannot store or encrypt files now. Send the call again. */
+            /** @description Browser Use cannot encrypt files now. Send the call again. */
             503: {
                 headers: {
                     [name: string]: unknown;
