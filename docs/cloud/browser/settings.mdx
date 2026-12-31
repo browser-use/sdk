@@ -19,6 +19,7 @@ runs take a smaller set in `browserSettings` ([Create run](/cloud/api-v4/runs/cr
 | Saved logins | `profileId` | [Profiles](/cloud/browser/sticky-identity). |
 | Allowed domains | `networkPolicyId` | [Network policies](/cloud/browser/network-policies). |
 | Extensions | `extensionIds` | Up to 3. [Extensions](/cloud/browser/extensions). |
+| No images | `blockImages` | Default `false`. `true` saves proxy traffic. See [Browse without images](#browse-without-images). |
 | CAPTCHA solving | `solveCaptchas` | Default `true`. [CAPTCHA solving](/cloud/browser/captcha-handling). |
 | Recording | `enableRecording` | Default `false`. [Live view and recording](/cloud/browser/live-preview). |
 | In-tab PDF viewer | `pdfRendererEnabled` | Default `true`. `false` still saves PDFs to downloads. |
@@ -36,9 +37,19 @@ curl https://api.browser-use.com/api/v4/browsers \
 
 ## Settings for agent runs
 
-`browserSettings` on `POST /api/v4/runs` takes these fields: `profileId`, `networkPolicyId`, `proxyCountryCode`, `customProxy`, `extensionIds`, `allowResizing`, `solveCaptchas`, `screenWidth`, `screenHeight` and `record`. The last three have other names than above. Some US projects get `422` for `solveCaptchas`. A run has no `timeout`: use [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs) for the time after it (free and zero data retention projects always use 120 seconds).
+`browserSettings` on `POST /api/v4/runs` takes these fields: `profileId`, `networkPolicyId`, `proxyCountryCode`, `customProxy`, `extensionIds`, `allowResizing`, `solveCaptchas`, `blockImages`, `screenWidth`, `screenHeight` and `record`. The last three have other names than above. Some US projects get `422` for `solveCaptchas`. A run has no `timeout`: use [`keepAlive`](/cloud/agent/sessions#keep-the-browser-open-between-runs) for the time after it (free and zero data retention projects always use 120 seconds).
 
 `bu-ultrafast` and `bu-fast` sessions start with no proxy. They ignore `solveCaptchas`: the agent asks for a solve when it meets a CAPTCHA, and the image can leave the EU. See [Presets](/cloud/agent/models#presets).
+
+## Browse without images
+
+Set `blockImages: true` to load no images in any tab, popup or iframe. The image requests never reach the proxy, so you do not pay for them. In our tests this cut the traffic of a demo shop by 76% and of Wikipedia articles by 35%.
+
+- **CAPTCHAs:** picture challenges stay blank, so nobody can solve them, and other CAPTCHAs can fail. Leave images on for sites that show them.
+- **Screenshots:** pictures are missing in the live view, in recordings and in what the agent sees.
+- **Detection:** a page can see that its images did not load, as with a person who turned images off in Chrome.
+
+You cannot change it while the browser runs. On a V4 run, follow-up runs keep the setting, and a follow-up that changes it starts a new browser.
 
 ## Viewport and device emulation
 
