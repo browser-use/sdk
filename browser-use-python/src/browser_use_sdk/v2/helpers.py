@@ -54,7 +54,10 @@ def _poll_output(
         if status.status.value in TERMINAL_STATUSES:
             result = tasks.get(task_id)
             return TaskResult(result, _parse_output(result.output, output_schema))
-        time.sleep(interval)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(interval, remaining))
     raise TimeoutError(f"Task {task_id} did not complete within {timeout}s")
 
 
@@ -73,7 +76,10 @@ async def _async_poll_output(
         if status.status.value in TERMINAL_STATUSES:
             result = await tasks.get(task_id)
             return TaskResult(result, _parse_output(result.output, output_schema))
-        await asyncio.sleep(interval)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        await asyncio.sleep(min(interval, remaining))
     raise TimeoutError(f"Task {task_id} did not complete within {timeout}s")
 
 
@@ -124,7 +130,10 @@ class TaskStream(Generic[T]):
                 self.result = TaskResult(task, _parse_output(task.output, self._output_schema))
                 return
 
-            time.sleep(self._interval)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(self._interval, remaining))
 
         raise TimeoutError(
             f"Task {self.task_id} did not complete within {self._timeout}s"
@@ -218,7 +227,10 @@ class AsyncTaskRun(Generic[T]):
                 self.result = TaskResult(task, _parse_output(task.output, self._output_schema))
                 return
 
-            await asyncio.sleep(self._interval)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(self._interval, remaining))
 
         raise TimeoutError(
             f"Task {task_id} did not complete within {self._timeout}s"
