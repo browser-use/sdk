@@ -260,10 +260,11 @@ describe("V2 SDK coverage", () => {
     expect(unmapped).toEqual([]);
   });
 
-  it.each(endpoints)("$method $path -> SDK method exists", (ep) => {
+  const mapped = endpoints.flatMap((ep) => {
     const mapping = v2EndpointToSdkMethod(ep);
-    if (!mapping) return;
-
+    return mapping ? [{ ...ep, mapping }] : [];
+  });
+  it.each(mapped)("$method $path -> SDK method exists", ({ mapping }) => {
     const resource = (client as any)[mapping.resource];
     expect(resource).toBeDefined();
     expect(typeof resource[mapping.method]).toBe("function");
@@ -292,10 +293,11 @@ describe("V4 SDK coverage", () => {
     expect(unmapped).toEqual([]);
   });
 
-  it.each(endpoints)("$method $path -> SDK method exists", (ep) => {
+  const mapped = endpoints.flatMap((ep) => {
     const mapping = v4EndpointToSdkMethod(ep);
-    if (!mapping) return;
-
+    return mapping ? [{ ...ep, mapping }] : [];
+  });
+  it.each(mapped)("$method $path -> SDK method exists", ({ mapping }) => {
     const resource = (client as any)[mapping.resource];
     expect(resource).toBeDefined();
     expect(typeof resource[mapping.method]).toBe("function");
@@ -481,10 +483,11 @@ describe("V3 SDK coverage", () => {
     expect(unmapped).toEqual([]);
   });
 
-  it.each(endpoints)("$method $path -> SDK method exists", (ep) => {
+  const mapped = endpoints.flatMap((ep) => {
     const mapping = v3EndpointToSdkMethod(ep);
-    if (!mapping) return;
-
+    return mapping ? [{ ...ep, mapping }] : [];
+  });
+  it.each(mapped)("$method $path -> SDK method exists", ({ mapping }) => {
     const resource = (client as any)[mapping.resource];
     expect(resource).toBeDefined();
     expect(typeof resource[mapping.method]).toBe("function");
