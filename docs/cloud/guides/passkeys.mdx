@@ -1,0 +1,217 @@
+---
+title: "Passkeys in cloud browsers"
+sidebarTitle: "Passkeys"
+description: "Why navigator.credentials fails in Browser Use browsers, how Browser Use passkeys sign in for your agent, and how to answer passkey requests yourself with a custom extension (tested example)."
+icon: "fingerprint"
+---
+
+Browser Use browsers refuse native WebAuthn. Every `navigator.credentials.create()` and `get()` that reaches the browser's own authenticator fails at once with `NotAllowedError`. That includes a CDP virtual authenticator (`WebAuthn.addVirtualAuthenticator`). Passkeys still work through Chrome's WebAuthn proxy: an extension with the `webAuthenticationProxy` permission receives each request before the browser refuses it and answers it.
+
+There are two ways to use that:
+
+| | Browser Use passkeys | Your own extension |
+| --- | --- | --- |
+| Who holds the keys | Browser Use, sealed per profile | You |
+| Setup | Turn passkeys on for a profile | Upload an extension, load it on each browser |
+| Works with | Browsers and agent runs with a profile, US projects | Any browser you create, US and EU |
+| Zero Data Retention | No | With **Zero Data Retention, except profiles and extensions** |
+
+## Browser Use passkeys
+
+Turn passkeys on for a browser profile and every browser that uses the profile answers passkey requests. The keys never leave Browser Use: the browser asks a signer in our control plane, which keeps one key per site and profile, sealed with a key only the signer can use.
+
+Each profile has a mode:
+
+| Mode | Meaning |
+| --- | --- |
+| `off` | Default. Passkey requests are refused. |
+| `a` | Password + passkey. The passkey proves presence only, so sites treat it as a second factor. |
+| `b` | Passkey only. The passkey also counts as user verification, so sites accept it instead of a password. |
+
+Set the mode with `PUT /api/v4/passkeys/profiles/{profileId}?projectId={projectId}` and a body of `{"mode": "b"}`. `GET` on the same path returns the mode and the profile's passkeys, and `DELETE .../credentials/{passkeyId}` removes one. Switching between `a` and `b` needs the profile's passkeys deleted first, because a passkey signs only under the mode it was created with.
+
+Then:
+
+1. Run a task with the profile that signs in to the site and adds a passkey (usually under the account's security settings). The site's `create()` goes to the signer, which stores the new key.
+2. Later runs with the same profile sign in with it: the site's `get()` is signed by the signer.
+
+Limits:
+
+- Only browsers with a profile get passkeys. Projects with Zero Data Retention keep none, and EU projects don't have the feature.
+- Chrome doesn't hand conditional requests (the passkey suggestions in a username field) to the proxy. Sites that only offer those need the "Sign in with a passkey" button.
+- Some sites hold a new passkey for a while when the account already has older ones (Google calls this a security delay) and only offer the older ones until it's approved.
+- Only one extension can answer passkey requests in a browser. Don't load your own passkey extension on a profile that has passkeys on.
+
+## Your own passkey extension
+
+If you want to keep the keys yourself, or need passkeys outside a profile or in the EU, answer the requests with your own extension. Browser Use passkeys work the same way, so this is the same path, with your extension in place of ours.
+
+The extension:
+
+1. Calls `chrome.webAuthenticationProxy.attach()` when its service worker starts.
+2. Gets each request in `onCreateRequest` / `onGetRequest` as `requestDetailsJson` (the page's options in WebAuthn JSON form).
+3. Builds `clientDataJSON` from the challenge and the caller origin Chrome reports in `extensions.remoteDesktopClientOverride.origin`, signs, and answers with `completeCreateRequest` / `completeGetRequest` and a `PublicKeyCredential` in JSON form.
+
+The example below keeps P-256 keys in the extension's own storage. We tested it on a Browser Use browser: it registered and then signed in on [webauthn.io](https://webauthn.io), checked by the site's server. It is an example, not a password manager: for real accounts keep the keys on your server and have the extension ask it to sign, the way Browser Use passkeys do.
+
+<CodeGroup>
+```json manifest.json
+{
+  "manifest_version": 3,
+  "name": "Example Passkey Provider",
+  "version": "0.1.0",
+  "description": "Answers WebAuthn requests in a Browser Use cloud browser with keys kept in this extension.",
+  "permissions": ["webAuthenticationProxy", "storage"],
+  "background": { "service_worker": "worker.js" }
+}
+```
+```javascript worker.js
+// Example passkey provider for Browser Use cloud browsers.
+// Chrome hands every navigator.credentials.create()/get() to the extension attached to
+// chrome.webAuthenticationProxy; this one signs with P-256 keys kept in chrome.storage.local.
+// Demo only: a real provider should keep keys on your own server and sign there.
+const api = chrome.webAuthenticationProxy;
+const attached = api.attach().catch(e => console.warn('attach failed', e));
+
+// ---------- helpers ----------
+const enc = new TextEncoder();
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const sha256 = async data => new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+const concat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { out.set(p, i); i += p.length; } return out; };
+const u32 = n => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+
+// Minimal CBOR: unsigned/negative ints, byte strings, text strings, maps.
+function cbor(v) {
+  const head = (major, n) => n < 24 ? [major << 5 | n] : n < 256 ? [major << 5 | 24, n] : [major << 5 | 25, n >> 8, n & 255];
+  if (typeof v === 'number') return new Uint8Array(v >= 0 ? head(0, v) : head(1, -1 - v));
+  if (v instanceof Uint8Array) return concat(new Uint8Array(head(2, v.length)), v);
+  if (typeof v === 'string') { const b = enc.encode(v); return concat(new Uint8Array(head(3, b.length)), b); }
+  const entries = v instanceof Map ? [...v] : Object.entries(v);
+  return concat(new Uint8Array(head(5, entries.length)), ...entries.flatMap(([k, x]) => [cbor(k), cbor(x)]));
+}
+
+// WebCrypto returns r||s; WebAuthn wants an ASN.1 DER signature.
+function der(raw) {
+  const int = b => { let i = 0; while (i < b.length - 1 && b[i] === 0) i++; b = b.slice(i); return b[0] & 0x80 ? concat(new Uint8Array([0]), b) : b; };
+  const r = int(raw.slice(0, 32)), s = int(raw.slice(32));
+  return concat(new Uint8Array([0x30, r.length + s.length + 4, 0x02, r.length]), r, new Uint8Array([0x02, s.length]), s);
+}
+
+// Chrome reports the calling page's origin here; never trust an origin from anywhere else.
+function callerOrigin(o) {
+  const ov = o.extensions && o.extensions.remoteDesktopClientOverride;
+  if (!ov || !ov.origin || ov.sameOriginWithAncestors === false) throw new Error('no caller origin');
+  return ov.origin;
+}
+
+async function load() { return (await chrome.storage.local.get('creds')).creds || []; }
+async function save(creds) { await chrome.storage.local.set({ creds }); }
+
+// ---------- create ----------
+async function onCreate(o) {
+  const origin = callerOrigin(o);
+  const rpId = (o.rp && o.rp.id) || new URL(origin).hostname;
+  if (!(o.pubKeyCredParams || []).some(p => p.alg === -7)) throw new Error('only ES256 supported');
+  const creds = await load();
+  const excluded = new Set((o.excludeCredentials || []).map(c => c.id));
+  if (creds.some(c => c.rpId === rpId && excluded.has(c.id))) throw Object.assign(new Error('excluded'), { name: 'InvalidStateError' });
+
+  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', keys.privateKey);
+  const credId = crypto.getRandomValues(new Uint8Array(16));
+  const cose = cbor(new Map([[1, 2], [3, -7], [-1, 1], [-2, unb64u(jwk.x)], [-3, unb64u(jwk.y)]]));
+  const authData = concat(await sha256(enc.encode(rpId)), new Uint8Array([0x45]), u32(0), new Uint8Array(16),
+    new Uint8Array([0, credId.length]), credId, cose); // flags: UP | UV | AT
+  const clientDataJSON = enc.encode(JSON.stringify({ type: 'webauthn.create', challenge: o.challenge, origin, crossOrigin: false }));
+
+  creds.push({ id: b64u(credId), rpId, userHandle: o.user.id, userName: o.user.name, jwk, signCount: 0 });
+  await save(creds);
+  return {
+    id: b64u(credId), rawId: b64u(credId), type: 'public-key', authenticatorAttachment: 'platform',
+    response: {
+      clientDataJSON: b64u(clientDataJSON),
+      attestationObject: b64u(cbor({ fmt: 'none', attStmt: {}, authData })),
+      authenticatorData: b64u(authData), transports: ['internal'], publicKeyAlgorithm: -7,
+      publicKey: b64u(await crypto.subtle.exportKey('spki', keys.publicKey)),
+    },
+    clientExtensionResults: o.extensions && o.extensions.credProps ? { credProps: { rk: true } } : {},
+  };
+}
+
+// ---------- get ----------
+async function onGet(o) {
+  const origin = callerOrigin(o);
+  const rpId = o.rpId || new URL(origin).hostname;
+  const allowed = new Set((o.allowCredentials || []).map(c => c.id));
+  const creds = await load();
+  const cred = creds.find(c => c.rpId === rpId && (allowed.size === 0 || allowed.has(c.id)));
+  if (!cred) throw new Error('no passkey for ' + rpId);
+
+  cred.signCount += 1;
+  await save(creds);
+  const authData = concat(await sha256(enc.encode(rpId)), new Uint8Array([0x05]), u32(cred.signCount)); // UP | UV
+  const clientDataJSON = enc.encode(JSON.stringify({ type: 'webauthn.get', challenge: o.challenge, origin, crossOrigin: false }));
+  const key = await crypto.subtle.importKey('jwk', cred.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const raw = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, concat(authData, await sha256(clientDataJSON))));
+  return {
+    id: cred.id, rawId: cred.id, type: 'public-key', authenticatorAttachment: 'platform',
+    response: { clientDataJSON: b64u(clientDataJSON), authenticatorData: b64u(authData), signature: b64u(der(raw)), userHandle: cred.userHandle },
+    clientExtensionResults: {},
+  };
+}
+
+// ---------- wiring ----------
+function answer(handler, complete) {
+  return async ({ requestId, requestDetailsJson }) => {
+    await attached;
+    try {
+      const result = await handler(JSON.parse(requestDetailsJson));
+      await complete({ requestId, responseJson: JSON.stringify(result) });
+    } catch (e) {
+      console.warn('passkey request refused', e);
+      await complete({ requestId, error: { name: e.name === 'InvalidStateError' ? e.name : 'NotAllowedError', message: String(e.message) } });
+    }
+  };
+}
+// Register listeners synchronously so a restarted service worker still gets the event that woke it.
+api.onCreateRequest.addListener(answer(onCreate, d => api.completeCreateRequest(d)));
+api.onGetRequest.addListener(answer(onGet, d => api.completeGetRequest(d)));
+api.onIsUvpaaRequest.addListener(({ requestId }) => api.completeIsUvpaaRequest({ requestId, isUvpaa: true }));
+```
+</CodeGroup>
+
+Zip the two files (`manifest.json` at the root), upload the ZIP once and load it on a browser. See [Extensions](/cloud/browser/extensions) for limits.
+
+```python
+import asyncio
+from browser_use_sdk.v4 import AsyncBrowserUse
+from playwright.async_api import async_playwright
+
+async def main():
+    client = AsyncBrowserUse()
+    extension = await client.extensions.create("passkey-provider.zip")
+    browser = await client.browsers.create(extension_ids=[extension.id])
+    try:
+        async with async_playwright() as p:
+            chrome = await p.chromium.connect_over_cdp(browser.cdp_url)
+            page = await chrome.contexts[0].new_page()
+            await page.goto("https://webauthn.io")
+            await page.fill("#input-email", "passkey-test-user")
+            await page.click("#register-button")
+            await page.wait_for_selector("text=Success")
+            await page.click("#login-button")
+            await page.wait_for_url("**/profile")
+            print("signed in with a passkey")
+    finally:
+        await client.browsers.stop(browser.id)
+
+asyncio.run(main())
+```
+
+Things to know:
+
+- Keys in `chrome.storage.local` live in that one browser. Keep them on your server if later browsers must sign in with the same passkey.
+- Only one extension can attach to the proxy, so don't combine yours with Browser Use passkeys on the same browser.
+- In agent runs, pass the extension in `browserSettings.extensionIds`.
+- Zero Data Retention projects need the **Zero Data Retention, except profiles and extensions** option, because full ZDR blocks extensions.
