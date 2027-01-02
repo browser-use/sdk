@@ -10,15 +10,19 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
+import anyio
 import httpx
 from pydantic import BaseModel
 
 from .errors import APIKeySpendLimitError, BrowserUseError, CredentialNotSupportedError
+from .x402 import _PerLoop
 
 _RETRY_GET_STATUSES = {502, 503, 504}
 _DEFAULT_MAX_RETRIES = 3
 _BACKOFF_BASE = 0.5
 _MAX_RETRY_DELAY = 10.0
+# The connection limit of httpx. Its pool scans all queued calls each time a call starts or ends, so calls wait in front of it.
+_MAX_CONCURRENT = 100
 
 
 def _clean_json(data: Any) -> Any:
@@ -250,6 +254,29 @@ class AsyncHttpClient:
                 auth=auth,
                 timeout=timeout,
             )
+        # OAuth and x402 sign in inside the call, so it would hold a slot while it has no connection.
+        self._slots = None if auth or x402_client is not None else _PerLoop(lambda: anyio.Semaphore(_MAX_CONCURRENT))
+
+    async def _send(self, request: httpx.Request) -> httpx.Response:
+        if self._slots is None:
+            return await self._client.send(request)
+        slots = self._slots.get()
+        acquired = slots.value > 0
+        if acquired:
+            slots.acquire_nowait()
+        else:
+            # Not fail_after: in anyio 3 it can raise after the slot was granted, and the slot would be lost.
+            with anyio.move_on_after(self._client.timeout.pool) as wait:
+                await slots.acquire()
+                acquired = True
+            # The pool gets only the rest of the time, so a call never waits longer than the timeout.
+            request.extensions["timeout"]["pool"] = max(0.0, wait.deadline - anyio.current_time())
+        if not acquired:
+            raise httpx.PoolTimeout("", request=request)
+        try:
+            return await self._client.send(request)
+        finally:
+            slots.release()
 
     async def request(
         self,
@@ -265,9 +292,10 @@ class AsyncHttpClient:
         cleaned_params = _clean_params(params)
         for attempt in range(self._max_retries + 1):
             try:
-                response = await self._client.request(
+                request = self._client.build_request(
                     method, path, json=json, params=cleaned_params, headers=headers, files=files
                 )
+                response = await self._send(request)
             except httpx.TransportError as error:
                 if self._retry_transport and attempt < self._max_retries and _should_retry_transport(method, error):
                     await asyncio.sleep(_backoff_delay(attempt))

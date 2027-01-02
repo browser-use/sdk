@@ -6,9 +6,9 @@ authenticated by signing a small USDC payment. See
 https://www.x402.org for details.
 
 The ``x402`` extra (``pip install "browser-use-sdk[x402]"``) pulls in the
-real ``x402`` and ``eth-account`` packages. Until the user actually opts in
-to x402 mode (by passing ``x402=`` or ``x402_private_key=`` to a client),
-nothing in this file is imported.
+real ``x402`` and ``eth-account`` packages. Neither package is imported until
+the user passes ``x402=`` or ``x402_private_key=`` to a client or calls a
+helper of this module.
 """
 
 from __future__ import annotations
