@@ -167,6 +167,28 @@ V2 and V3 use a provider-neutral `thinkingLevel` instead: see [Thinking levels (
 - **Not in the dashboard picker:** `gpt-6.2-astra` is API-only for now.
 - **LLM gateway:** send GPT-6.2 tool calls to `/responses`; `/chat/completions` with tools returns 422.
 
+### See which models your project can use
+
+`GET /api/v4/models` lists the models for agent runs in your project, in the US and the EU. It starts no run and costs nothing. For an EU project, use `https://api.eu.browser-use.com` with your EU API key.
+
+```bash
+curl https://api.browser-use.com/api/v4/models \
+  -H "X-Browser-Use-API-Key: $BROWSER_USE_API_KEY"
+```
+
+`defaultModel` is the model of a new session without `model`, or `null` if your project cannot use its default. Each entry in `models` has:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name` | The value for `model`, and its display name. |
+| `allowed`, `reason` | If your project can use the model, and why not. Credits and session limits are not checked here. |
+| `default` | `true` for the default model of your project. |
+| `price` | USD per million tokens for your project, as decimal strings: `inputUsdPerMillion`, `cachedInputUsdPerMillion`, `cacheWriteUsdPerMillion` and `outputUsdPerMillion`. A cache rate is `null` if it has no separate charge or no fixed price. `price` is `null` if no price is known. Long prompts can cost more. Models that run through OpenRouter show the list price; the charge follows the cost that OpenRouter reports. |
+| `usesOwnKey` | `true` if your project has its own provider key for this model. `price` is then only the Browser Use fee. |
+| `effort` | The accepted effort `values`, the `default` (`null` if the provider decides), and `param`, the `modelParams` path (`null` if a preset fixes the effort). `null` if the model takes no effort. |
+
+A restricted API key needs the `runs:create` permission.
+
 ## Bring your own key
 
 BYOK needs purchased credits first, then add an Anthropic, OpenAI or Google API key (a Claude or ChatGPT subscription is not an API key) under **Settings > API Keys > Bring Your Own Key**. V4 uses it automatically for matching models. You pay the provider directly, plus a 0.2x Browser Use orchestration fee.

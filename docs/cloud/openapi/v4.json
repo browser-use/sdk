@@ -17,6 +17,70 @@
         }
     ],
     "paths": {
+        "/models": {
+            "get": {
+                "tags": [
+                    "Models"
+                ],
+                "summary": "List Models",
+                "description": "List the models of agent runs with what this project pays, the efforts of each model and whether a new run of this project can use it. Requires runs:create (legacy scope v4:runs:create). Prices are decimal strings in USD per million tokens for Standard processing; bu-ultrafast shows its own faster processing. With usesOwnKey the price is the Browser Use fee on your provider key, without the bill of your provider. Long prompts can cost more.",
+                "operationId": "list_models_models_get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Models of agent runs",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ModelList"
+                                },
+                                "example": {
+                                    "defaultModel": "gpt-6-luna",
+                                    "models": [
+                                        {
+                                            "id": "gpt-6-luna",
+                                            "name": "GPT-6 Luna",
+                                            "default": true,
+                                            "allowed": true,
+                                            "reason": null,
+                                            "usesOwnKey": false,
+                                            "price": {
+                                                "inputUsdPerMillion": "0.12",
+                                                "cachedInputUsdPerMillion": "0.012",
+                                                "cacheWriteUsdPerMillion": "0.15",
+                                                "outputUsdPerMillion": "0.6"
+                                            },
+                                            "effort": {
+                                                "param": "reasoning.effort",
+                                                "values": [
+                                                    "none",
+                                                    "low",
+                                                    "medium",
+                                                    "high",
+                                                    "xhigh",
+                                                    "max"
+                                                ],
+                                                "default": "high"
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid or missing credentials"
+                    },
+                    "403": {
+                        "description": "Missing runs:create permission"
+                    }
+                }
+            }
+        },
         "/runs": {
             "post": {
                 "tags": [
@@ -4952,6 +5016,174 @@
     },
     "components": {
         "schemas": {
+            "ModelList": {
+                "type": "object",
+                "required": [
+                    "defaultModel",
+                    "models"
+                ],
+                "properties": {
+                    "defaultModel": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Model of a new session that omits model. Null when the project cannot use its default."
+                    },
+                    "models": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ModelInfo"
+                        }
+                    }
+                }
+            },
+            "ModelInfo": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "default",
+                    "allowed",
+                    "reason",
+                    "usesOwnKey",
+                    "price",
+                    "effort"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Value for model in POST /runs. A model that is on only for your project can be missing from the values named there."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "default": {
+                        "type": "boolean"
+                    },
+                    "allowed": {
+                        "type": "boolean",
+                        "description": "Whether a new run of this project can use the model. Credits and session limits are not part of this check."
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Why the project cannot use the model. Null when allowed."
+                    },
+                    "usesOwnKey": {
+                        "type": "boolean",
+                        "description": "Whether the project has its own provider key for this model."
+                    },
+                    "price": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ModelPrice"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Null while no price is known."
+                    },
+                    "effort": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ModelEffort"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Null when the model takes no effort."
+                    }
+                }
+            },
+            "ModelPrice": {
+                "type": "object",
+                "required": [
+                    "inputUsdPerMillion",
+                    "cachedInputUsdPerMillion",
+                    "cacheWriteUsdPerMillion",
+                    "outputUsdPerMillion"
+                ],
+                "properties": {
+                    "inputUsdPerMillion": {
+                        "type": "string"
+                    },
+                    "cachedInputUsdPerMillion": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "cacheWriteUsdPerMillion": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "outputUsdPerMillion": {
+                        "type": "string"
+                    }
+                },
+                "description": "A null rate has no separate charge or no fixed price. Models that run through OpenRouter show the list price; the charge follows the cost that OpenRouter reports."
+            },
+            "ModelEffort": {
+                "type": "object",
+                "required": [
+                    "param",
+                    "values",
+                    "default"
+                ],
+                "properties": {
+                    "param": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Path in modelParams that takes the value. Null when the preset fixes the effort."
+                    },
+                    "values": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "default": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Null when the provider decides."
+                    }
+                }
+            },
             "APIKeySpendLimitDetail": {
                 "properties": {
                     "code": {
