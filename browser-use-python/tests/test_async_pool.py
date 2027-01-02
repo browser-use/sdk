@@ -54,8 +54,8 @@ def test_waiting_calls_keep_the_timeout_and_give_their_slots_back() -> None:
         client, transport = _client(timeout=0.5)
         transport.answer = False
         calls = [asyncio.create_task(client.request("POST", "/runs")) for _ in range(250)]
-        while transport.inside < _LIMIT:
-            await asyncio.sleep(0)
+        await asyncio.sleep(0.05)
+        assert transport.inside == _LIMIT
         # 20 calls inside end, so the first 20 waiting calls take their place. 50 waiting calls end too.
         for call in calls[:20] + calls[200:]:
             call.cancel()
