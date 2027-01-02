@@ -8,7 +8,7 @@ https://www.x402.org for details.
 The ``x402`` extra (``pip install "browser-use-sdk[x402]"``) pulls in the
 real ``x402`` and ``eth-account`` packages. Until the user actually opts in
 to x402 mode (by passing ``x402=`` or ``x402_private_key=`` to a client),
-nothing in this file is imported.
+neither package is imported.
 """
 
 from __future__ import annotations
